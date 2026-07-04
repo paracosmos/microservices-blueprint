@@ -9,4 +9,7 @@ interface UserQueryPort : QueryPort<User> {
 
     fun existsByEmail(email: String): Boolean
     fun restoreByUserId(userId: IdType): Int
+
+    // 탈퇴(soft-delete) 계정의 userId 조회. 활성 계정/미존재면 null.
+    fun findDeletedUserIdByEmail(email: String): IdType?
 }

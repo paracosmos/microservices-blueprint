@@ -43,6 +43,7 @@ class UserApplicationServiceSignupLocalTest {
         override fun findById(id: IdType): User? = existing?.takeIf { it.userId == id }
         override fun existsByEmail(email: String): Boolean = existing?.email == email
         override fun restoreByUserId(userId: IdType): Int = 0
+        override fun findDeletedUserIdByEmail(email: String): IdType? = null
         override fun save(data: User): User = data.also { saved.add(it) }
         override fun deleteById(id: IdType) {}
     }

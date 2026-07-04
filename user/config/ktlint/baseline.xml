@@ -46,9 +46,18 @@
     </file>
     <file name="src/main/kotlin/com/matoo/user/adapter/in/event/redis/handler/CommentCreatedHandler.kt">
         <error line="1" column="9" source="standard:package-name" />
-        <error line="9" column="28" source="standard:class-signature" />
-        <error line="27" column="30" source="standard:argument-list-wrapping" />
-        <error line="27" column="42" source="standard:trailing-comma-on-call-site" />
+        <error line="15" column="71" source="standard:trailing-comma-on-declaration-site" />
+        <error line="17" column="1" source="standard:no-empty-first-line-in-class-body" />
+        <error line="26" column="40" source="standard:trailing-comma-on-call-site" />
+        <error line="27" column="14" source="standard:trailing-comma-on-call-site" />
+    </file>
+    <file name="src/main/kotlin/com/matoo/user/adapter/in/web/AccountRecoveryController.kt">
+        <error line="1" column="9" source="standard:package-name" />
+        <error line="23" column="1" source="standard:no-empty-first-line-in-class-body" />
+        <error line="26" column="23" source="standard:multiline-expression-wrapping" />
+        <error line="27" column="51" source="standard:trailing-comma-on-call-site" />
+        <error line="40" column="23" source="standard:multiline-expression-wrapping" />
+        <error line="41" column="66" source="standard:trailing-comma-on-call-site" />
     </file>
     <file name="src/main/kotlin/com/matoo/user/adapter/in/web/PushController.kt">
         <error line="1" column="9" source="standard:package-name" />
@@ -112,6 +121,12 @@
         <error line="13" column="19" source="standard:trailing-comma-on-declaration-site" />
         <error line="19" column="25" source="standard:trailing-comma-on-declaration-site" />
     </file>
+    <file name="src/main/kotlin/com/matoo/user/adapter/in/web/dto/RecoveryConfirmRequest.kt">
+        <error line="1" column="9" source="standard:package-name" />
+    </file>
+    <file name="src/main/kotlin/com/matoo/user/adapter/in/web/dto/RecoveryRequestRequest.kt">
+        <error line="1" column="9" source="standard:package-name" />
+    </file>
     <file name="src/main/kotlin/com/matoo/user/adapter/in/web/dto/TermsResponse.kt">
         <error line="1" column="9" source="standard:package-name" />
         <error line="16" column="28" source="standard:trailing-comma-on-declaration-site" />
@@ -119,6 +134,14 @@
     </file>
     <file name="src/main/kotlin/com/matoo/user/adapter/out/cache/Key.kt">
         <error line="9" column="22" source="standard:trailing-comma-on-declaration-site" />
+    </file>
+    <file name="src/main/kotlin/com/matoo/user/adapter/out/cache/RecoveryCodeRedisAdapter.kt">
+        <error line="21" column="1" source="standard:no-empty-first-line-in-class-body" />
+        <error line="24" column="32" source="standard:function-signature" />
+        <error line="24" column="47" source="standard:function-signature" />
+        <error line="24" column="63" source="standard:function-signature" />
+        <error line="31" column="56" source="standard:function-signature" />
+        <error line="49" column="5" source="standard:blank-line-before-declaration" />
     </file>
     <file name="src/main/kotlin/com/matoo/user/adapter/out/client/GmailSmtpEmailClientAdapter.kt">
         <error line="14" column="36" source="standard:trailing-comma-on-declaration-site" />
@@ -290,7 +313,9 @@
         <error line="43" column="52" source="standard:function-signature" />
         <error line="55" column="27" source="standard:trailing-comma-on-call-site" />
         <error line="58" column="40" source="standard:trailing-comma-on-declaration-site" />
-        <error line="60" column="1" source="standard:no-blank-line-before-rbrace" />
+        <error line="71" column="27" source="standard:trailing-comma-on-call-site" />
+        <error line="74" column="38" source="standard:trailing-comma-on-declaration-site" />
+        <error line="76" column="1" source="standard:no-blank-line-before-rbrace" />
     </file>
     <file name="src/main/kotlin/com/matoo/user/adapter/out/persistence/user/UserMapper.kt">
         <error line="10" column="1" source="standard:no-empty-first-line-in-class-body" />
@@ -308,6 +333,7 @@
         <error line="29" column="1" source="standard:no-consecutive-blank-lines" />
         <error line="30" column="56" source="standard:function-expression-body" />
         <error line="34" column="55" source="standard:function-expression-body" />
+        <error line="38" column="67" source="standard:function-expression-body" />
     </file>
     <file name="src/main/kotlin/com/matoo/user/adapter/out/template/ThymeleafTemplateRenderer.kt">
         <error line="11" column="47" source="standard:trailing-comma-on-declaration-site" />
@@ -317,6 +343,9 @@
     </file>
     <file name="src/main/kotlin/com/matoo/user/application/model/AgreeTermCommand.kt">
         <error line="5" column="23" source="standard:trailing-comma-on-declaration-site" />
+    </file>
+    <file name="src/main/kotlin/com/matoo/user/application/model/CommentNotificationCommand.kt">
+        <error line="15" column="25" source="standard:trailing-comma-on-declaration-site" />
     </file>
     <file name="src/main/kotlin/com/matoo/user/application/model/GoogleSignupCommand.kt">
         <error line="6" column="22" source="standard:trailing-comma-on-declaration-site" />
@@ -339,9 +368,19 @@
         <error line="11" column="26" source="standard:argument-list-wrapping" />
         <error line="11" column="39" source="standard:trailing-comma-on-call-site" />
     </file>
+    <file name="src/main/kotlin/com/matoo/user/application/port/in/AccountRecoveryUseCase.kt">
+        <error line="1" column="9" source="standard:package-name" />
+        <error line="14" column="33" source="standard:function-signature" />
+        <error line="14" column="48" source="standard:function-signature" />
+        <error line="14" column="60" source="standard:function-signature" />
+    </file>
+    <file name="src/main/kotlin/com/matoo/user/application/port/in/CommentNotificationUseCase.kt">
+        <error line="1" column="9" source="standard:package-name" />
+    </file>
     <file name="src/main/kotlin/com/matoo/user/application/port/in/EmailUseCase.kt">
         <error line="1" column="9" source="standard:package-name" />
         <error line="14" column="24" source="standard:trailing-comma-on-declaration-site" />
+        <error line="19" column="21" source="standard:trailing-comma-on-declaration-site" />
     </file>
     <file name="src/main/kotlin/com/matoo/user/application/port/in/PushUseCase.kt">
         <error line="1" column="9" source="standard:package-name" />
@@ -391,6 +430,11 @@
         <error line="7" column="62" source="standard:function-signature" />
         <error line="8" column="5" source="standard:blank-line-before-declaration" />
     </file>
+    <file name="src/main/kotlin/com/matoo/user/application/port/out/RecoveryCodeStorePort.kt">
+        <error line="11" column="23" source="standard:function-signature" />
+        <error line="11" column="38" source="standard:function-signature" />
+        <error line="11" column="54" source="standard:function-signature" />
+    </file>
     <file name="src/main/kotlin/com/matoo/user/application/port/out/TemplateRendererPort.kt">
         <error line="4" column="16" source="standard:function-signature" />
         <error line="4" column="34" source="standard:function-signature" />
@@ -425,6 +469,29 @@
         <error line="9" column="54" source="standard:function-signature" />
         <error line="9" column="73" source="standard:function-signature" />
     </file>
+    <file name="src/main/kotlin/com/matoo/user/application/service/AccountRecoveryApplicationService.kt">
+        <error line="37" column="1" source="standard:no-empty-first-line-in-class-body" />
+        <error line="62" column="42" source="standard:function-signature" />
+        <error line="62" column="57" source="standard:function-signature" />
+        <error line="62" column="69" source="standard:function-signature" />
+        <error line="84" column="34" source="standard:function-signature" />
+    </file>
+    <file name="src/main/kotlin/com/matoo/user/application/service/CommentNotificationApplicationService.kt">
+        <error line="28" column="63" source="standard:trailing-comma-on-declaration-site" />
+        <error line="30" column="1" source="standard:no-empty-first-line-in-class-body" />
+        <error line="47" column="36" source="standard:argument-list-wrapping" />
+        <error line="47" column="50" source="standard:trailing-comma-on-call-site" />
+        <error line="63" column="31" source="standard:argument-list-wrapping" />
+        <error line="63" column="48" source="standard:trailing-comma-on-call-site" />
+        <error line="85" column="34" source="standard:trailing-comma-on-call-site" />
+        <error line="90" column="31" source="standard:argument-list-wrapping" />
+        <error line="90" column="50" source="standard:argument-list-wrapping" />
+        <error line="90" column="51" source="standard:trailing-comma-on-call-site" />
+        <error line="101" column="54" source="standard:trailing-comma-on-call-site" />
+        <error line="106" column="31" source="standard:argument-list-wrapping" />
+        <error line="106" column="50" source="standard:argument-list-wrapping" />
+        <error line="106" column="51" source="standard:trailing-comma-on-call-site" />
+    </file>
     <file name="src/main/kotlin/com/matoo/user/application/service/EmailApplicationService.kt">
         <error line="16" column="55" source="standard:trailing-comma-on-declaration-site" />
         <error line="17" column="2" source="standard:colon-spacing" />
@@ -436,6 +503,13 @@
         <error line="39" column="14" source="standard:trailing-comma-on-call-site" />
         <error line="46" column="30" source="standard:trailing-comma-on-call-site" />
         <error line="47" column="14" source="standard:trailing-comma-on-call-site" />
+        <error line="53" column="21" source="standard:trailing-comma-on-declaration-site" />
+        <error line="55" column="20" source="standard:multiline-expression-wrapping" />
+        <error line="57" column="25" source="standard:multiline-expression-wrapping" />
+        <error line="58" column="31" source="standard:trailing-comma-on-call-site" />
+        <error line="59" column="14" source="standard:trailing-comma-on-call-site" />
+        <error line="66" column="30" source="standard:trailing-comma-on-call-site" />
+        <error line="67" column="14" source="standard:trailing-comma-on-call-site" />
     </file>
     <file name="src/main/kotlin/com/matoo/user/application/service/PushApplicationService.kt">
         <error line="18" column="39" source="standard:trailing-comma-on-declaration-site" />
@@ -515,6 +589,13 @@
         <error line="5" column="38" source="standard:class-signature" />
         <error line="8" column="15" source="standard:trailing-comma-on-declaration-site" />
     </file>
+    <file name="src/main/kotlin/com/matoo/user/domain/model/recovery/RecoveryCode.kt">
+        <error line="38" column="22" source="standard:multiline-expression-wrapping" />
+        <error line="38" column="35" source="standard:chain-method-continuation" />
+        <error line="43" column="17" source="standard:function-signature" />
+        <error line="43" column="30" source="standard:function-signature" />
+        <error line="43" column="48" source="standard:function-signature" />
+    </file>
     <file name="src/main/kotlin/com/matoo/user/domain/model/terms/TermType.kt">
         <error line="4" column="10" source="standard:enum-wrapping" />
     </file>
@@ -573,6 +654,9 @@
         <error line="16" column="39" source="standard:trailing-comma-on-declaration-site" />
         <error line="21" column="30" source="standard:trailing-comma-on-call-site" />
     </file>
+    <file name="src/main/kotlin/com/matoo/user/infrastructure/config/notification/NotificationProperties.kt">
+        <error line="14" column="50" source="standard:trailing-comma-on-declaration-site" />
+    </file>
     <file name="src/main/kotlin/com/matoo/user/infrastructure/config/redis/AbstractRedisEventListener.kt">
         <error line="38" column="5" source="standard:blank-line-before-declaration" />
         <error line="38" column="50" source="standard:function-signature" />
@@ -604,6 +688,14 @@
         <error line="10" column="1" source="standard:no-empty-first-line-in-class-body" />
         <error line="14" column="1" source="standard:no-blank-line-before-rbrace" />
     </file>
+    <file name="src/test/kotlin/com/matoo/user/adapter/out/persistence/user/UserJpaRepositoryFindDeletedTest.kt">
+        <error line="28" column="1" source="standard:no-empty-first-line-in-class-body" />
+        <error line="38" column="25" source="standard:function-signature" />
+        <error line="38" column="41" source="standard:function-signature" />
+        <error line="38" column="54" source="standard:function-signature" />
+        <error line="38" column="58" source="standard:multiline-expression-wrapping" />
+        <error line="38" column="58" source="standard:function-signature" />
+    </file>
     <file name="src/test/kotlin/com/matoo/user/adapter/out/persistence/user/UserJpaRepositoryRestoreTest.kt">
         <error line="30" column="1" source="standard:no-empty-first-line-in-class-body" />
         <error line="46" column="25" source="standard:function-signature" />
@@ -611,6 +703,109 @@
         <error line="46" column="54" source="standard:function-signature" />
         <error line="46" column="58" source="standard:multiline-expression-wrapping" />
         <error line="46" column="58" source="standard:function-signature" />
+    </file>
+    <file name="src/test/kotlin/com/matoo/user/application/service/AccountRecoveryApplicationServiceTest.kt">
+        <error line="31" column="1" source="standard:no-empty-first-line-in-class-body" />
+        <error line="36" column="9" source="standard:blank-line-before-declaration" />
+        <error line="37" column="9" source="standard:blank-line-before-declaration" />
+        <error line="38" column="9" source="standard:blank-line-before-declaration" />
+        <error line="39" column="9" source="standard:blank-line-before-declaration" />
+        <error line="40" column="9" source="standard:blank-line-before-declaration" />
+        <error line="54" column="36" source="standard:function-signature" />
+        <error line="54" column="51" source="standard:function-signature" />
+        <error line="54" column="67" source="standard:function-signature" />
+        <error line="75" column="9" source="standard:blank-line-before-declaration" />
+        <error line="76" column="9" source="standard:blank-line-before-declaration" />
+        <error line="85" column="54" source="standard:function-signature" />
+        <error line="85" column="66" source="standard:function-signature" />
+        <error line="85" column="78" source="standard:function-signature" />
+        <error line="111" column="82" source="standard:multiline-expression-wrapping" />
+        <error line="111" column="82" source="standard:function-signature" />
+        <error line="128" column="75" source="standard:multiline-expression-wrapping" />
+        <error line="128" column="75" source="standard:function-signature" />
+        <error line="140" column="66" source="standard:multiline-expression-wrapping" />
+        <error line="140" column="66" source="standard:function-signature" />
+        <error line="154" column="88" source="standard:multiline-expression-wrapping" />
+        <error line="154" column="88" source="standard:function-signature" />
+        <error line="167" column="70" source="standard:multiline-expression-wrapping" />
+        <error line="167" column="70" source="standard:function-signature" />
+        <error line="180" column="77" source="standard:multiline-expression-wrapping" />
+        <error line="180" column="77" source="standard:function-signature" />
+        <error line="185" column="18" source="standard:multiline-expression-wrapping" />
+        <error line="194" column="69" source="standard:multiline-expression-wrapping" />
+        <error line="194" column="69" source="standard:function-signature" />
+        <error line="199" column="18" source="standard:multiline-expression-wrapping" />
+        <error line="210" column="83" source="standard:multiline-expression-wrapping" />
+        <error line="210" column="83" source="standard:function-signature" />
+        <error line="217" column="18" source="standard:multiline-expression-wrapping" />
+        <error line="228" column="92" source="standard:multiline-expression-wrapping" />
+        <error line="228" column="92" source="standard:function-signature" />
+        <error line="232" column="25" source="standard:multiline-expression-wrapping" />
+        <error line="237" column="23" source="standard:multiline-expression-wrapping" />
+    </file>
+    <file name="src/test/kotlin/com/matoo/user/application/service/CommentNotificationApplicationServiceTest.kt">
+        <error line="27" column="1" source="standard:no-empty-first-line-in-class-body" />
+        <error line="29" column="58" source="standard:trailing-comma-on-declaration-site" />
+        <error line="32" column="9" source="standard:blank-line-before-declaration" />
+        <error line="33" column="9" source="standard:blank-line-before-declaration" />
+        <error line="34" column="9" source="standard:blank-line-before-declaration" />
+        <error line="35" column="9" source="standard:blank-line-before-declaration" />
+        <error line="39" column="56" source="standard:trailing-comma-on-declaration-site" />
+        <error line="49" column="54" source="standard:function-signature" />
+        <error line="49" column="66" source="standard:function-signature" />
+        <error line="49" column="78" source="standard:function-signature" />
+        <error line="57" column="28" source="standard:trailing-comma-on-declaration-site" />
+        <error line="69" column="49" source="standard:trailing-comma-on-declaration-site" />
+        <error line="72" column="9" source="standard:blank-line-before-declaration" />
+        <error line="72" column="40" source="standard:function-signature" />
+        <error line="72" column="56" source="standard:function-signature" />
+        <error line="72" column="85" source="standard:function-signature" />
+        <error line="73" column="9" source="standard:blank-line-before-declaration" />
+        <error line="73" column="42" source="standard:function-signature" />
+        <error line="73" column="58" source="standard:function-signature" />
+        <error line="73" column="74" source="standard:function-signature" />
+        <error line="74" column="9" source="standard:blank-line-before-declaration" />
+        <error line="74" column="41" source="standard:function-signature" />
+        <error line="74" column="57" source="standard:function-signature" />
+        <error line="74" column="72" source="standard:function-signature" />
+        <error line="74" column="84" source="standard:function-signature" />
+        <error line="82" column="22" source="standard:function-signature" />
+        <error line="82" column="34" source="standard:function-signature" />
+        <error line="82" column="49" source="standard:function-signature" />
+        <error line="82" column="62" source="standard:function-signature" />
+        <error line="82" column="71" source="standard:function-signature" />
+        <error line="88" column="26" source="standard:trailing-comma-on-declaration-site" />
+        <error line="94" column="44" source="standard:trailing-comma-on-call-site" />
+        <error line="101" column="35" source="standard:trailing-comma-on-declaration-site" />
+        <error line="108" column="26" source="standard:trailing-comma-on-call-site" />
+        <error line="112" column="55" source="standard:multiline-expression-wrapping" />
+        <error line="112" column="55" source="standard:function-signature" />
+        <error line="115" column="21" source="standard:multiline-expression-wrapping" />
+        <error line="118" column="86" source="standard:trailing-comma-on-call-site" />
+        <error line="119" column="14" source="standard:trailing-comma-on-call-site" />
+        <error line="134" column="48" source="standard:multiline-expression-wrapping" />
+        <error line="134" column="48" source="standard:function-signature" />
+        <error line="137" column="21" source="standard:multiline-expression-wrapping" />
+        <error line="138" column="80" source="standard:trailing-comma-on-call-site" />
+        <error line="141" column="19" source="standard:multiline-expression-wrapping" />
+        <error line="150" column="70" source="standard:multiline-expression-wrapping" />
+        <error line="150" column="70" source="standard:function-signature" />
+        <error line="163" column="54" source="standard:multiline-expression-wrapping" />
+        <error line="163" column="54" source="standard:function-signature" />
+        <error line="176" column="67" source="standard:multiline-expression-wrapping" />
+        <error line="176" column="67" source="standard:function-signature" />
+        <error line="179" column="21" source="standard:multiline-expression-wrapping" />
+        <error line="182" column="86" source="standard:trailing-comma-on-call-site" />
+        <error line="183" column="14" source="standard:trailing-comma-on-call-site" />
+        <error line="193" column="71" source="standard:multiline-expression-wrapping" />
+        <error line="193" column="71" source="standard:function-signature" />
+        <error line="196" column="21" source="standard:multiline-expression-wrapping" />
+        <error line="199" column="86" source="standard:trailing-comma-on-call-site" />
+        <error line="200" column="14" source="standard:trailing-comma-on-call-site" />
+        <error line="210" column="60" source="standard:multiline-expression-wrapping" />
+        <error line="210" column="60" source="standard:function-signature" />
+        <error line="213" column="21" source="standard:multiline-expression-wrapping" />
+        <error line="215" column="79" source="standard:trailing-comma-on-call-site" />
     </file>
     <file name="src/test/kotlin/com/matoo/user/application/service/UserApplicationServiceSignupLocalTest.kt">
         <error line="30" column="1" source="standard:no-empty-first-line-in-class-body" />
@@ -628,13 +823,14 @@
         <error line="45" column="9" source="standard:blank-line-before-declaration" />
         <error line="46" column="9" source="standard:blank-line-before-declaration" />
         <error line="47" column="9" source="standard:blank-line-before-declaration" />
-        <error line="50" column="44" source="standard:function-signature" />
-        <error line="55" column="24" source="standard:multiline-expression-wrapping" />
-        <error line="61" column="121" source="standard:trailing-comma-on-call-site" />
-        <error line="65" column="18" source="standard:multiline-expression-wrapping" />
-        <error line="68" column="111" source="standard:trailing-comma-on-call-site" />
-        <error line="84" column="22" source="standard:multiline-expression-wrapping" />
-        <error line="86" column="102" source="standard:trailing-comma-on-call-site" />
+        <error line="48" column="9" source="standard:blank-line-before-declaration" />
+        <error line="51" column="44" source="standard:function-signature" />
+        <error line="56" column="24" source="standard:multiline-expression-wrapping" />
+        <error line="62" column="121" source="standard:trailing-comma-on-call-site" />
+        <error line="66" column="18" source="standard:multiline-expression-wrapping" />
+        <error line="69" column="111" source="standard:trailing-comma-on-call-site" />
+        <error line="85" column="22" source="standard:multiline-expression-wrapping" />
+        <error line="87" column="102" source="standard:trailing-comma-on-call-site" />
     </file>
     <file name="src/test/kotlin/com/matoo/user/application/service/UserSignupLocalAtomicityTest.kt">
         <error line="33" column="1" source="standard:no-empty-first-line-in-class-body" />
@@ -646,15 +842,15 @@
         <error line="62" column="80" source="standard:function-signature" />
         <error line="62" column="92" source="standard:function-signature" />
         <error line="72" column="24" source="standard:class-signature" />
-        <error line="98" column="63" source="standard:function-signature" />
-        <error line="101" column="52" source="standard:multiline-expression-wrapping" />
-        <error line="101" column="52" source="standard:function-signature" />
-        <error line="107" column="117" source="standard:trailing-comma-on-call-site" />
-        <error line="134" column="18" source="standard:multiline-expression-wrapping" />
-        <error line="152" column="22" source="standard:multiline-expression-wrapping" />
-        <error line="168" column="21" source="standard:multiline-expression-wrapping" />
-        <error line="175" column="18" source="standard:multiline-expression-wrapping" />
-        <error line="195" column="21" source="standard:multiline-expression-wrapping" />
+        <error line="100" column="63" source="standard:function-signature" />
+        <error line="103" column="52" source="standard:multiline-expression-wrapping" />
+        <error line="103" column="52" source="standard:function-signature" />
+        <error line="109" column="117" source="standard:trailing-comma-on-call-site" />
+        <error line="136" column="18" source="standard:multiline-expression-wrapping" />
+        <error line="154" column="22" source="standard:multiline-expression-wrapping" />
+        <error line="170" column="21" source="standard:multiline-expression-wrapping" />
+        <error line="177" column="18" source="standard:multiline-expression-wrapping" />
+        <error line="197" column="21" source="standard:multiline-expression-wrapping" />
     </file>
     <file name="src/test/kotlin/com/matoo/user/application/service/UserTxRollbackTest.kt">
         <error line="31" column="1" source="standard:no-empty-first-line-in-class-body" />
@@ -665,6 +861,9 @@
         <error line="40" column="58" source="standard:function-signature" />
         <error line="65" column="76" source="standard:trailing-comma-on-call-site" />
         <error line="79" column="51" source="standard:trailing-comma-on-call-site" />
+    </file>
+    <file name="src/test/kotlin/com/matoo/user/domain/model/recovery/RecoveryCodeTest.kt">
+        <error line="17" column="1" source="standard:no-empty-first-line-in-class-body" />
     </file>
     <file name="src/test/kotlin/com/matoo/user/domain/model/user/UserRegisterLocalTest.kt">
         <error line="21" column="1" source="standard:no-empty-first-line-in-class-body" />

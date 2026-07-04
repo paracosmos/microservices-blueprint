@@ -84,6 +84,16 @@ aws:
     secret-key: ${AWS_SES_SECRET_KEY}
     region: ap-northeast-2
 
+# 탈퇴 계정 복구 코드 정책. 코드는 Redis TTL 로 저장(스키마/Flyway 무관).
+recovery:
+  code-length: ${RECOVERY_CODE_LENGTH:8}
+  ttl-seconds: ${RECOVERY_CODE_TTL_SECONDS:600}
+  max-attempts: ${RECOVERY_MAX_ATTEMPTS:5}
+
+# 댓글 알림 메일의 게시글 링크 베이스 URL.
+notification:
+  post-url-base: ${NOTIFICATION_POST_URL_BASE:https://matoo.app}
+
 eureka:
   client:
     register-with-eureka: true

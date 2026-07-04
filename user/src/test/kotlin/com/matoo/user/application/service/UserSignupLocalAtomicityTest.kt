@@ -86,6 +86,8 @@ class UserSignupLocalAtomicityTest {
 
         override fun restoreByUserId(userId: IdType): Int = 0
 
+        override fun findDeletedUserIdByEmail(email: String): IdType? = null
+
         override fun save(data: User): User {
             events.add("save")
             onSave?.invoke()

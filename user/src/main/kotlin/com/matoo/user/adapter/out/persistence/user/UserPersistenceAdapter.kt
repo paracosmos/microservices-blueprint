@@ -35,6 +35,10 @@ class UserPersistenceAdapter(
         return userJpaRepository.restoreByUserId(userId)
     }
 
+    override fun findDeletedUserIdByEmail(email: String): IdType? {
+        return userJpaRepository.findDeletedUserIdByEmail(email)
+    }
+
     override fun deleteById(id: IdType) {
         userJpaRepository.softDeleteById(id)
     }

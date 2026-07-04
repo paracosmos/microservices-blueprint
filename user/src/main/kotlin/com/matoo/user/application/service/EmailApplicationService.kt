@@ -47,4 +47,24 @@ class EmailApplicationService(
             )
         )
     }
+
+    override suspend fun sendAccountRecoveryMail(
+        to: String,
+        code: String
+    ) {
+        val html = templateRenderer.render(
+            template = "mail/account-recovery",
+            variables = mapOf(
+                "code" to code
+            )
+        )
+        smtpEmailSender.send(
+            EmailMessage(
+                to = to,
+                subject = "계정 복구 코드",
+                body = html,
+                isHtml = true
+            )
+        )
+    }
 }

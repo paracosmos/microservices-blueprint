@@ -13,4 +13,9 @@ interface EmailUseCase {
         commentContent: String,
         postUrl: String
     )
+
+    suspend fun sendAccountRecoveryMail(
+        to: String,
+        code: String
+    )
 }

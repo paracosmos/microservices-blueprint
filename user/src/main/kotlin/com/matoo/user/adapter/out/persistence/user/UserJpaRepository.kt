@@ -58,4 +58,20 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
         @Param("userId") userId: IdType
     ): Int
 
+    // 탈퇴(soft-delete) 계정만 조회한다. deleted_at 조건이 있는 @SQLRestriction 을 우회해야
+    // 하므로 native query 를 사용한다. email 은 unique 라 행은 최대 1개.
+    @Query(
+        value = """
+        select user_id
+          from users
+         where email = :email
+           and deleted_at is not null
+         limit 1
+        """,
+        nativeQuery = true
+    )
+    fun findDeletedUserIdByEmail(
+        @Param("email") email: String
+    ): String?
+
 }
