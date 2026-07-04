@@ -7,6 +7,10 @@ spring:
     loadbalancer:
       enabled: false
 
+springdoc:
+  api-docs:
+    enabled: false
+
 # Do not contact the discovery server in tests.
 eureka:
   client:

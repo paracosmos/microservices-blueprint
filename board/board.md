@@ -94,6 +94,7 @@ com.matoo.board
 └─ infrastructure
 ├─ config
 │   ├─ BoardModuleConfig.kt
+│   ├─ OpenApiConfig.kt
 │   └─ QueryDslConfig.kt
 └─ storage
     ├─ S3ClientConfig.kt

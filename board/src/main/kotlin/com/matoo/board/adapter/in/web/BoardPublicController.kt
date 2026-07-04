@@ -3,6 +3,8 @@ package com.matoo.board.adapter.`in`.web
 import com.matoo.board.adapter.`in`.web.dto.PostCommentResponse
 import com.matoo.board.adapter.`in`.web.dto.PostSummaryResponse
 import com.matoo.board.application.port.`in`.BoardQueryUseCase
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.http.ResponseEntity
 import org.springframework.validation.annotation.Validated
 import org.springframework.web.bind.annotation.GetMapping
@@ -11,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
+@Tag(name = "Board Public", description = "게시글 조회 API (비인증 공개)")
 @Validated
 @RestController
 @RequestMapping("/api/v1/board/public")
@@ -22,6 +25,7 @@ class BoardPublicController(
     }
 
     // 리스트: 게시글 + 댓글 수 (댓글 본문 제외). 공개 엔드포인트이므로 페이지 크기를 상한으로 제한.
+    @Operation(summary = "게시글 목록 조회", description = "게시글 목록과 각 게시글의 댓글 수를 페이지 단위로 조회한다. (size 최대 100)")
     @GetMapping
     suspend fun getPosts(
         @RequestParam(defaultValue = "0") page: Int,
@@ -36,6 +40,7 @@ class BoardPublicController(
     }
 
     // 상세: 게시글 + 댓글 (작성자 내부 식별자 미노출)
+    @Operation(summary = "게시글 상세 조회", description = "게시글 본문과 댓글 목록을 조회한다. 작성자 내부 식별자는 노출하지 않는다.")
     @GetMapping("/{postId}")
     suspend fun getPost(
         @PathVariable postId: String

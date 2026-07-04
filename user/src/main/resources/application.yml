@@ -54,6 +54,13 @@ spring:
           timeout: 5000
           writetimeout: 5000
 
+# 기본(prod 포함)에서는 API 문서 비노출. local 프로파일에서만 활성화한다.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
 webpush:
   vapid:
     public-key: ${VAPID_PUBLIC_KEY}

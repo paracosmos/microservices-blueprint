@@ -51,6 +51,7 @@ com.matoo.auth
 ├─ infrastructure
     └─ config
         ├─ AuthModuleConfig.kt
+        ├─ OpenApiConfig.kt
         └─ client
             ├─ ExternalWebClientConfig.kt
             ├─ InternalWebClientConfig.kt

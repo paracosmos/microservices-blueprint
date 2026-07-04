@@ -9,6 +9,12 @@ spring:
   reactor:
     context-propagation: auto
 
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
 eureka:
   instance:
     prefer-ip-address: true

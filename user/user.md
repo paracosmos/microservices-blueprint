@@ -4,6 +4,7 @@ com.matoo.user
 ├─ adapter
 │   ├─ in
 │   │   ├─ api
+│   │   │   ├─ EmailInternalController.kt
 │   │   │   └─ UserInternalController.kt
 │   │   ├─ event
 │   │   │   ├─ UserEventDispatcher.kt
@@ -15,7 +16,6 @@ com.matoo.user
 │   │   │           └─ CommentCreatedHandler.kt
 │   │   ├─ scheduler
 │   │   └─ web
-│   │       ├─ EmailController.kt
 │   │       ├─ PushController.kt
 │   │       ├─ TermsController.kt
 │   │       ├─ UserController.kt
@@ -26,7 +26,6 @@ com.matoo.user
 │   │           ├─ GoogleSignupRequest.kt
 │   │           ├─ LocalSignupRequest.kt
 │   │           ├─ PushSubscribeRequest.kt
-│   │           ├─ RestoreRequest.kt
 │   │           └─ TermsResponse.kt
 │   │
 │   └─ out
@@ -119,6 +118,7 @@ com.matoo.user
 │
 ├─ infrastructure
     ├─ config
+    │   ├─ OpenApiConfig.kt
     │   ├─ UserModuleConfig.kt
     │   ├─ email
     │   │   ├─ AwsSesConfig.kt

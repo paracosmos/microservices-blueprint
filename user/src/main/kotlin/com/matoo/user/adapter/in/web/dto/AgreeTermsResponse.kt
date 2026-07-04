@@ -1,8 +1,10 @@
 package com.matoo.user.adapter.`in`.web.dto
 
 import com.matoo.user.domain.model.terms.UserTermsAgreement
+import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
 
+@Schema(description = "사용자 약관 동의 응답")
 data class AgreeTermsResponse(
     val userId: String,
     val termsId: String,

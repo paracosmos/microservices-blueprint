@@ -26,6 +26,9 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-data-redis-reactive")
     implementation("org.springframework.cloud:spring-cloud-starter-netflix-eureka-client")
 
+    // openapi / swagger (WebFlux)
+    implementation("org.springdoc:springdoc-openapi-starter-webflux-ui:${property("springdoc")}")
+
     // repository
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("org.postgresql:postgresql")

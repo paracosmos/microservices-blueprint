@@ -38,6 +38,13 @@ spring:
 server:
   port: 8083
 
+# OpenAPI/Swagger 는 기본(default=운영 가능) 프로파일에서 OFF. local 에서만 활성화한다.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
 eureka:
   client:
     register-with-eureka: true

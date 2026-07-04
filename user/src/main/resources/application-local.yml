@@ -8,6 +8,12 @@ spring:
   application:
     name: user
 
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
 eureka:
   instance:
     prefer-ip-address: true

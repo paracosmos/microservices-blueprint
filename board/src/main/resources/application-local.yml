@@ -16,3 +16,10 @@ eureka:
     registry-fetch-interval-seconds: 3
     service-url:
       defaultZone: http://localhost:8761/eureka
+
+# local 에서만 Swagger UI / OpenAPI 스펙 노출.
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true

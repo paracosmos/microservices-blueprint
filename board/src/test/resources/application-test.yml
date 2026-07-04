@@ -33,6 +33,11 @@ spring:
     loadbalancer:
       enabled: false
 
+# Keep OpenAPI generation off in tests for deterministic offline context load.
+springdoc:
+  api-docs:
+    enabled: false
+
 # Do not contact the discovery server in tests.
 eureka:
   client:

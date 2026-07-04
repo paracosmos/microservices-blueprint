@@ -19,6 +19,7 @@ dependencies {
     implementation(libs.bundles.springFramework)
 
     implementation("org.springframework.cloud:spring-cloud-starter-netflix-eureka-client")
+    implementation("org.springdoc:springdoc-openapi-starter-webflux-ui:${property("springdoc")}")
 
     testImplementation(libs.bundles.test)
     testRuntimeOnly(libs.junit.platform.launcher)
