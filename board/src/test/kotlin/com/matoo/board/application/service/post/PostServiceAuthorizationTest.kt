@@ -1,0 +1,105 @@
+package com.matoo.board.application.service.post
+
+import com.matoo.board.application.port.out.PostCommandPort
+import com.matoo.board.application.port.out.PostQueryPort
+import com.matoo.board.domain.model.Post
+import com.matoo.core.constant.IdType
+import com.matoo.core.support.exception.DomainException
+import com.matoo.core.support.exception.ErrorCode
+import kotlinx.coroutines.runBlocking
+import java.time.Instant
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * fake 포트로 대체한 application 서비스 단위 테스트(외부 인프라 불필요).
+ * 소유권 인가는 도메인(Post.assertOwnedBy/editBy)에 위임되었으므로, 예외 타입은
+ * DomainException + errorCode 기준으로 단언한다(외부 동작: 403/404 불변).
+ */
+class PostServiceAuthorizationTest {
+
+    private class FakePorts(private val stored: Post?) : PostQueryPort, PostCommandPort {
+        val saved = mutableListOf<Post>()
+        var deletedId: IdType? = null
+
+        override fun findById(id: IdType): Post? = stored?.takeIf { it.postId == id }
+        override fun save(data: Post): Post = data.also { saved.add(it) }
+        override fun deleteById(id: IdType) {
+            deletedId = id
+        }
+    }
+
+    private fun ownedPost(postId: String = "post-1", ownerId: String = "owner") = Post(
+        postId = postId,
+        userId = ownerId,
+        title = "old title",
+        content = "old content",
+        createdAt = Instant.now(),
+    )
+
+    private fun service(ports: FakePorts) = PostService(ports, ports)
+
+    @Test
+    fun `update by a non-owner throws FORBIDDEN`() {
+        val ports = FakePorts(ownedPost())
+
+        val ex = assertFailsWith<DomainException> {
+            runBlocking { service(ports).update("post-1", userId = "attacker", title = "x", content = "y") }
+        }
+
+        assertEquals(ErrorCode.FORBIDDEN, ex.errorCode)
+        assertTrue(ports.saved.isEmpty(), "no save must happen on authorization failure")
+    }
+
+    @Test
+    fun `update of a missing post throws NOT_FOUND`() {
+        val ports = FakePorts(stored = null)
+
+        val ex = assertFailsWith<DomainException> {
+            runBlocking { service(ports).update("missing", userId = "owner", title = "x", content = "y") }
+        }
+
+        assertEquals(ErrorCode.NOT_FOUND, ex.errorCode)
+    }
+
+    @Test
+    fun `delete by a non-owner throws FORBIDDEN`() {
+        val ports = FakePorts(ownedPost())
+
+        val ex = assertFailsWith<DomainException> {
+            runBlocking { service(ports).delete("post-1", userId = "attacker") }
+        }
+
+        assertEquals(ErrorCode.FORBIDDEN, ex.errorCode)
+        assertNull(ports.deletedId, "delete must not be issued on authorization failure")
+    }
+
+    @Test
+    fun `delete of a missing post throws NOT_FOUND`() {
+        val ports = FakePorts(stored = null)
+
+        val ex = assertFailsWith<DomainException> {
+            runBlocking { service(ports).delete("missing", userId = "owner") }
+        }
+
+        assertEquals(ErrorCode.NOT_FOUND, ex.errorCode)
+    }
+
+    @Test
+    fun `update by the owner applies changes and saves`() {
+        val ports = FakePorts(ownedPost())
+
+        val result = runBlocking {
+            service(ports).update("post-1", userId = "owner", title = "new title", content = "new content")
+        }
+
+        assertEquals("new title", result.title)
+        assertEquals("new content", result.content)
+        assertEquals("owner", result.userId)
+        assertEquals(1, ports.saved.size)
+        assertEquals("new title", ports.saved.single().title)
+    }
+}

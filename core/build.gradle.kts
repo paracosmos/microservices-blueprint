@@ -39,6 +39,8 @@ dependencies {
     // logback
     api("net.logstash.logback:logstash-logback-encoder:${property("logbackEncoder")}")
 
+    testImplementation(libs.bundles.test)
+    testRuntimeOnly(libs.junit.platform.launcher)
 }
 
 dependencyManagement {
