@@ -39,6 +39,11 @@ java -jar user/build/libs/user-0.0.1-SNAPSHOT.jar
 ./gradlew :board:test           # one module
 ./gradlew :board:test --tests "com.matoo.board.BoardApplicationTests"
 
+# Quality gate — `./gradlew check` (and thus `build`) runs ktlint + detekt (baseline-frozen)
+# and the ArchUnit hexagonal rules (auth/user/board) alongside the tests.
+./gradlew check
+./gradlew ktlintFormat           # auto-fix new ktlint findings before committing
+
 # Clean / housekeeping
 ./gradlew clean
 ./gradlew --stop                # stop the Gradle daemon

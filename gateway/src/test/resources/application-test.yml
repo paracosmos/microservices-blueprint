@@ -19,3 +19,12 @@ eureka:
 jwt:
   access:
     public-key: test
+
+# NOTE: a blank value does NOT un-separate the management port — Spring parses it as 0,
+# which starts a *separate* management server on a random port. It is kept only so tests
+# never bind the fixed 8090 from application.yml (parallel-safe). Tests that assert
+# actuator behavior must set management.server.port explicitly (see ManagementPortTest,
+# which pins it to the same value as server.port to exercise the un-separated layout).
+management:
+  server:
+    port:

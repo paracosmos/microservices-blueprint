@@ -1,0 +1,15 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>EmptyClassBlock:OAuthResponseModel.kt$OAuthResponseModel${ }</ID>
+    <ID>EmptyDefaultConstructor:AppleOAuthStrategyAdapter.kt$AppleOAuthStrategyAdapter$( )</ID>
+    <ID>EmptyDefaultConstructor:AuthModuleConfig.kt$AuthModuleConfig$()</ID>
+    <ID>EmptyFunctionBlock:AuthApplicationTests.kt$AuthApplicationTests${ }</ID>
+    <ID>SpreadOperator:AuthApplication.kt$(*args)</ID>
+    <ID>ThrowingExceptionsWithoutMessageOrCause:GoogleOAuthStrategyAdapter.kt$GoogleOAuthStrategyAdapter$IllegalArgumentException()</ID>
+    <ID>ThrowingExceptionsWithoutMessageOrCause:OAuthClientAdapter.kt$OAuthClientAdapter$IllegalArgumentException()</ID>
+    <ID>UnusedPrivateProperty:AuthController.kt$AuthController$private val logger = LoggerFactory.getLogger(this::class.java)</ID>
+    <ID>UseCheckOrError:AuthApplicationServiceTest.kt$AuthApplicationServiceTest.FakeUserClientPort$throw IllegalStateException("downstream user service down")</ID>
+  </CurrentIssues>
+</SmellBaseline>

@@ -22,6 +22,9 @@ dependencies {
     implementation("org.springframework.cloud:spring-cloud-starter-netflix-eureka-client")
     implementation("org.springframework.cloud:spring-cloud-starter-gateway-server-webflux")
 
+    // observability: Prometheus scrape endpoint (registry autoconfigured at runtime)
+    runtimeOnly(libs.micrometer.registry.prometheus)
+
     testImplementation(libs.bundles.test)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

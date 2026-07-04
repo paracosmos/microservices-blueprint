@@ -65,3 +65,33 @@ router:
     - /api/v1/auth/**
     - /api/v1/board/public/**
     - /api/v1/user/signup/local
+
+# Observability (safe operational defaults). local profile widens exposure.
+# Actuator is served on a separate management port so it is not exposed on the public
+# data port (8080). The test profile un-separates it (see application-test.yml).
+management:
+  server:
+    port: ${MANAGEMENT_SERVER_PORT:8090}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState
+  # Tracer/Propagator beans stay present; sampling 0.0 means no spans are exported,
+  # so no collector is required.
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLE_RATE:0.0}

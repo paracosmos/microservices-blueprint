@@ -1,0 +1,36 @@
+# Detekt configuration for matoo-api.
+# buildUponDefaultConfig = true (see root build.gradle.kts) — this file only overrides
+# the defaults. Existing findings are frozen per-module in detekt-baseline.xml; these
+# tweaks keep the rule set sensible for a Kotlin + WebFlux/Spring codebase so that NEW
+# code is gated without drowning in style-only noise (ktlint already owns formatting).
+
+build:
+  maxIssues: 0
+
+complexity:
+  LongParameterList:
+    # Constructor injection and command/query DTOs legitimately carry many params.
+    ignoreDefaultParameters: true
+    functionThreshold: 8
+    constructorThreshold: 12
+  TooManyFunctions:
+    thresholdInFiles: 20
+    thresholdInClasses: 20
+    thresholdInInterfaces: 20
+    thresholdInObjects: 20
+
+style:
+  MaxLineLength:
+    maxLineLength: 140
+  ReturnCount:
+    max: 4
+  ForbiddenComment:
+    active: false
+  # Wildcard imports are already enforced by ktlint (no-wildcard-imports).
+  WildcardImport:
+    active: false
+
+naming:
+  # Backtick-quoted `fun \`does something\`()` test names are the project convention.
+  FunctionNaming:
+    excludes: ['**/test/**', '**/testFixtures/**']

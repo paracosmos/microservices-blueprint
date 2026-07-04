@@ -1,0 +1,8 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>EmptyFunctionBlock:EurekaApplicationTests.kt$EurekaApplicationTests${ }</ID>
+    <ID>SpreadOperator:EurekaApplication.kt$(*args)</ID>
+  </CurrentIssues>
+</SmellBaseline>

@@ -12,7 +12,13 @@ springBootVersion = "3.5.0"
 springCloudVersion = "2025.0.0"
 resilience4j = "2.3.0"
 
-# ktlint = "12.1.0"
+# quality gate
+# ktlint = gradle-plugin version; the ktlint tool itself is pinned in build.gradle.kts.
+# 14.x is the first line that ships a ktlint (1.7+) compatible with Kotlin 2.2 — the
+# stubbed 12.1.x bundles ktlint 1.4.x which crashes on Kotlin 2.2 (removed HEADER_KEYWORD).
+ktlint = "14.2.0"
+detekt = "1.23.8"
+archunit = "1.3.0"
 
 [libraries]
 kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
@@ -31,6 +37,10 @@ spring-aop = { module = "org.springframework.boot:spring-boot-starter-aop", vers
 spring-actuator = { module = "org.springframework.boot:spring-boot-starter-actuator", version.ref = "springBootVersion" }
 spring-cache = { module = "org.springframework.boot:spring-boot-starter-cache", version.ref = "springBootVersion" }
 spring-redis-reactive = { module = "org.springframework.boot:spring-boot-starter-data-redis-reactive", version.ref = "springBootVersion" }
+
+# observability (versions managed by the Spring Boot BOM)
+micrometer-registry-prometheus = { module = "io.micrometer:micrometer-registry-prometheus" }
+opentelemetry-exporter-otlp = { module = "io.opentelemetry:opentelemetry-exporter-otlp" }
 #
 spring-eureka-server = { module = "org.springframework.cloud:spring-cloud-starter-netflix-eureka-server", version.ref = "springCloudVersion" }
 spring-eureka-client = { module = "org.springframework.cloud:spring-cloud-starter-netflix-eureka-client", version.ref = "springCloudVersion" }
@@ -39,6 +49,9 @@ spring-eureka-client = { module = "org.springframework.cloud:spring-cloud-starte
 spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-starter-test" }
 kotlin-test-junit5 = { module = "org.jetbrains.kotlin:kotlin-test-junit5", version.ref = "kotlin" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+
+# ArchUnit — hexagonal dependency-direction rules (see core testFixtures)
+archunit-junit5 = { module = "com.tngtech.archunit:archunit-junit5", version.ref = "archunit" }
 
 # Libraries can be bundled together for easier import
 [bundles]
@@ -74,7 +87,8 @@ kotlin-allopen = { id = "org.jetbrains.kotlin.plugin.allopen", version.ref = "ko
 kotlin-jpa = { id = "org.jetbrains.kotlin.plugin.jpa", version.ref = "kotlin" }
 # kapt ships with the Kotlin plugin (already on the classpath), so it is declared without a version.
 kotlin-kapt = { id = "org.jetbrains.kotlin.kapt" }
-#ktlint = { id = "org.jlleitschuh.gradle.ktlint", version.ref = "ktlint" }
+ktlint = { id = "org.jlleitschuh.gradle.ktlint", version.ref = "ktlint" }
+detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }
 
 spring-boot = { id = "org.springframework.boot", version.ref = "springBootVersion" }
 spring-dependency-management = { id = "io.spring.dependency-management", version.ref = "springDependencyManagement" }

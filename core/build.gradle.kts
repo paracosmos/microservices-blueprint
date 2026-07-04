@@ -3,6 +3,10 @@ plugins {
     alias(libs.plugins.kotlin.spring)
     alias(libs.plugins.spring.boot)
     alias(libs.plugins.spring.dependency.management)
+
+    // Publishes the shared ArchUnit hexagonal rules as a test-fixtures artifact
+    // consumed by auth/user/board via testFixtures(project(":core")).
+    `java-test-fixtures`
 }
 
 description = "core"
@@ -38,10 +42,18 @@ dependencies {
     // micrometer-tracing
     api("io.micrometer:micrometer-observation")
     api("io.micrometer:micrometer-tracing")
-    api("io.micrometer:micrometer-tracing-bridge-brave")
+    // OpenTelemetry bridge (W3C traceparent). Neutral tracer/propagator types keep
+    // TraceWebClientFilter/WebClientTracingConfig unchanged across the brave->otel swap.
+    api("io.micrometer:micrometer-tracing-bridge-otel")
+    // OTLP span exporter. Runtime-only: enabled by sampling + endpoint config, otherwise silent.
+    runtimeOnly(libs.opentelemetry.exporter.otlp)
     api("io.micrometer:context-propagation")
     // logback
     api("net.logstash.logback:logstash-logback-encoder:${property("logbackEncoder")}")
+
+    // Shared hexagonal ArchUnit rules live in src/testFixtures. spring-tx (api) is visible
+    // here so the rules can reference @Transactional for the adapter-transaction check.
+    testFixturesImplementation(libs.archunit.junit5)
 
     testImplementation(libs.bundles.test)
     testRuntimeOnly(libs.junit.platform.launcher)

@@ -25,14 +25,20 @@ eureka:
     service-url:
       defaultZone: http://localhost:8761/eureka
 
+# local: full actuator visibility + full-rate tracing to a local OTLP collector.
+# If no collector is running, the OTLP exporter only logs export failures (requests unaffected).
+# OTEL bridge uses W3C traceparent by default (the old B3 propagation note is obsolete).
 management:
-
-#  tracing:
-#    enabled: true
-#    propagation:
-#      type: B3
-
   endpoints:
     web:
       exposure:
         include: "*"
+  endpoint:
+    health:
+      show-details: always
+  tracing:
+    sampling:
+      probability: 1.0
+  otlp:
+    tracing:
+      endpoint: ${OTLP_ENDPOINT:http://localhost:4318/v1/traces}

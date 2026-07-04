@@ -36,3 +36,29 @@ google:
     client-id: ${GOOGLE_CLIENT_ID}
     client-secret: ${GOOGLE_CLIENT_SECRET}
     redirect: ${GOOGLE_OAUTH_REDIRECT:http://localhost:3000}
+
+# Observability (safe operational defaults). local profile widens exposure.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState
+  # Tracer/Propagator beans stay present (keeps WebClientTracingConfig active);
+  # sampling 0.0 means no spans are exported, so no collector is required.
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLE_RATE:0.0}

@@ -17,6 +17,11 @@ dependencies {
     implementation(libs.bundles.kotlinxEcosystem)
     implementation("org.springframework.cloud:spring-cloud-starter-netflix-eureka-server")
 
+    // observability: eureka does not depend on core/springFramework bundle, so actuator
+    // must be added explicitly here (plus the Prometheus scrape registry).
+    implementation(libs.spring.actuator)
+    runtimeOnly(libs.micrometer.registry.prometheus)
+
     testImplementation(libs.bundles.test)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

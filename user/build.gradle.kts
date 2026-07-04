@@ -52,6 +52,13 @@ dependencies {
     implementation("io.github.resilience4j:resilience4j-retry")
     implementation("io.github.resilience4j:resilience4j-spring-boot3")
 
+    // observability: Prometheus scrape endpoint (registry autoconfigured at runtime)
+    runtimeOnly(libs.micrometer.registry.prometheus)
+
+    // ArchUnit hexagonal rules (shared factory in core testFixtures)
+    testImplementation(testFixtures(project(":core")))
+    testImplementation(libs.archunit.junit5)
+
     runtimeOnly("com.h2database:h2")
     testImplementation(libs.bundles.test)
     testRuntimeOnly(libs.junit.platform.launcher)

@@ -1,0 +1,20 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>EmptyDefaultConstructor:CommentCreatedHandler.kt$CommentCreatedHandler$()</ID>
+    <ID>EmptyFunctionBlock:UserApplicationServiceSignupLocalTest.kt$UserApplicationServiceSignupLocalTest.FakePorts${}</ID>
+    <ID>EmptyFunctionBlock:UserApplicationTests.kt$UserApplicationTests${ }</ID>
+    <ID>EmptyFunctionBlock:UserSignupLocalAtomicityTest.kt$UserSignupLocalAtomicityTest.FakePorts${}</ID>
+    <ID>MagicNumber:AbstractRedisEventListener.kt$AbstractRedisEventListener$30</ID>
+    <ID>MagicNumber:RedisConfig.kt$RedisConfig$30</ID>
+    <ID>MagicNumber:WebPushClientAdapter.kt$WebPushClientAdapter$200</ID>
+    <ID>MagicNumber:WebPushClientAdapter.kt$WebPushClientAdapter$299</ID>
+    <ID>MatchingDeclarationName:AwsSesProperties.kt$SesProperties</ID>
+    <ID>MaxLineLength:Provider.kt$Provider$return "Provider(id='$providerId', key=$providerKey, uid='$providerUid', providerName='$providerName', providerPicture='$providerPicture')"</ID>
+    <ID>SerialVersionUIDInSerializableClass:UserTermsAgreementId.kt$UserTermsAgreementId : Serializable</ID>
+    <ID>SpreadOperator:AbstractRedisEventListener.kt$AbstractRedisEventListener$(*flows.toTypedArray())</ID>
+    <ID>SpreadOperator:UserApplication.kt$(*args)</ID>
+    <ID>TooGenericExceptionCaught:AbstractRedisEventListener.kt$AbstractRedisEventListener$e: Exception</ID>
+  </CurrentIssues>
+</SmellBaseline>

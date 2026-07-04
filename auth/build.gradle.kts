@@ -21,6 +21,13 @@ dependencies {
     implementation("org.springframework.cloud:spring-cloud-starter-netflix-eureka-client")
     implementation("org.springdoc:springdoc-openapi-starter-webflux-ui:${property("springdoc")}")
 
+    // observability: Prometheus scrape endpoint (registry autoconfigured at runtime)
+    runtimeOnly(libs.micrometer.registry.prometheus)
+
+    // ArchUnit hexagonal rules (shared factory in core testFixtures)
+    testImplementation(testFixtures(project(":core")))
+    testImplementation(libs.archunit.junit5)
+
     testImplementation(libs.bundles.test)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

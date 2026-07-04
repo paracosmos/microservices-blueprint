@@ -25,3 +25,20 @@ eureka:
     registry-fetch-interval-seconds: 3
     service-url:
       defaultZone: http://localhost:8761/eureka
+
+# local: full actuator visibility + full-rate tracing to a local OTLP collector.
+# If no collector is running, the OTLP exporter only logs export failures (requests unaffected).
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "*"
+  endpoint:
+    health:
+      show-details: always
+  tracing:
+    sampling:
+      probability: 1.0
+  otlp:
+    tracing:
+      endpoint: ${OTLP_ENDPOINT:http://localhost:4318/v1/traces}
