@@ -18,18 +18,19 @@ class RecoveryCodeRedisAdapter(
     private val redisTemplate: ReactiveRedisTemplate<String, String>,
     private val recoveryProperties: RecoveryProperties,
 ) : RecoveryCodeStorePort {
-
     private val ttl: Duration = Duration.ofSeconds(recoveryProperties.ttlSeconds)
 
-    override suspend fun issue(email: String, codeHash: String) {
+    override suspend fun issue(
+        email: String,
+        codeHash: String,
+    ) {
         val ops = redisTemplate.opsForValue()
         // 재요청은 단일 활성 코드로 덮어쓰고, 기존 시도 카운터는 초기화한다.
         redisTemplate.delete(attemptsKey(email)).awaitSingleOrNull()
         ops.set(codeKey(email), codeHash, ttl).awaitSingleOrNull()
     }
 
-    override suspend fun find(email: String): String? =
-        redisTemplate.opsForValue().get(codeKey(email)).awaitSingleOrNull()
+    override suspend fun find(email: String): String? = redisTemplate.opsForValue().get(codeKey(email)).awaitSingleOrNull()
 
     override suspend fun incrementAttempts(email: String): Long {
         val key = attemptsKey(email)
@@ -46,6 +47,7 @@ class RecoveryCodeRedisAdapter(
     }
 
     private fun codeKey(email: String) = "$CODE_KEY_PREFIX$email"
+
     private fun attemptsKey(email: String) = "$ATTEMPTS_KEY_PREFIX$email"
 
     companion object {

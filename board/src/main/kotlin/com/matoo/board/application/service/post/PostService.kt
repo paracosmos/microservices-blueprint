@@ -21,19 +21,19 @@ class PostService(
     private val commentCommandPort: CommentCommandPort,
     private val txExecutor: TxExecutor,
 ) : PostUseCase {
-
     override suspend fun create(
         userId: String,
         title: String,
-        content: String
+        content: String,
     ): Post {
-        val post = Post(
-            postId = CoreUtil.generateId(),
-            userId = userId,
-            title = title,
-            content = content,
-            createdAt = Instant.now(),
-        )
+        val post =
+            Post(
+                postId = CoreUtil.generateId(),
+                userId = userId,
+                title = title,
+                content = content,
+                createdAt = Instant.now(),
+            )
 
         return txExecutor.tx { postCommandPort.save(post) }
     }
@@ -42,17 +42,22 @@ class PostService(
         postId: String,
         userId: String,
         title: String,
-        content: String
-    ): Post = txExecutor.tx {
-        val post = postQueryPort.findById(postId).orNotFound()
-        postCommandPort.save(post.editBy(userId, title, content))
-    }
+        content: String,
+    ): Post =
+        txExecutor.tx {
+            val post = postQueryPort.findById(postId).orNotFound()
+            postCommandPort.save(post.editBy(userId, title, content))
+        }
 
-    override suspend fun delete(postId: String, userId: String): Unit = txExecutor.tx {
-        // post soft-delete 와 동일 postId 댓글 cascade 정리를 단일 트랜잭션으로 원자화한다(부분 커밋 방지).
-        val post = postQueryPort.findById(postId).orNotFound()
-        post.assertOwnedBy(userId)
-        postCommandPort.deleteById(postId)
-        commentCommandPort.deleteByPostId(postId)
-    }
+    override suspend fun delete(
+        postId: String,
+        userId: String,
+    ): Unit =
+        txExecutor.tx {
+            // post soft-delete 와 동일 postId 댓글 cascade 정리를 단일 트랜잭션으로 원자화한다(부분 커밋 방지).
+            val post = postQueryPort.findById(postId).orNotFound()
+            post.assertOwnedBy(userId)
+            postCommandPort.deleteById(postId)
+            commentCommandPort.deleteByPostId(postId)
+        }
 }

@@ -24,35 +24,57 @@ import kotlin.test.assertNull
  * port/out 을 손수 작성한 fake 로 대체한 application 서비스 단위 테스트다(외부 인프라 불필요).
  */
 class FileServicePresignCallbackTest {
-
     private class FakeStoragePort : FileStoragePort {
         override fun provider(): StorageProvider = StorageProvider.S3
+
         override fun publicUrl(key: String): String = "https://example/$key"
-        override suspend fun upload(key: String, inputStream: InputStream, contentType: String): StoredFile =
-            throw NotImplementedError("not used")
+
+        override suspend fun upload(
+            key: String,
+            inputStream: InputStream,
+            contentType: String,
+        ): StoredFile = throw NotImplementedError("not used")
+
         override suspend fun download(key: String): ByteArray = throw NotImplementedError("not used")
+
         override suspend fun delete(key: String) = throw NotImplementedError("not used")
+
         // ACTIVE 경로에서는 호출되지 않아야 한다(소유자 검사/ACTIVE 반환이 선행).
         override suspend fun exists(key: String): Boolean = throw NotImplementedError("exists must not be called on ACTIVE path")
-        override suspend fun signUpload(key: String, contentType: String, size: Long): UploadInstructions =
-            throw NotImplementedError("not used")
+
+        override suspend fun signUpload(
+            key: String,
+            contentType: String,
+            size: Long,
+        ): UploadInstructions = throw NotImplementedError("not used")
     }
 
-    private class FakeQueryPort(private val stored: File?) : FileQueryPort {
+    private class FakeQueryPort(
+        private val stored: File?,
+    ) : FileQueryPort {
         override fun findById(id: IdType): File? = stored?.takeIf { it.fileId == id }
     }
 
     private class FakeCommandPort : FileCommandPort {
         var markUploadedCalls = 0
+
         override fun save(data: File): File = data
+
         override fun deleteById(id: IdType) {}
-        override fun markUploaded(fileId: String, userId: String): Boolean {
+
+        override fun markUploaded(
+            fileId: String,
+            userId: String,
+        ): Boolean {
             markUploadedCalls++
             return true
         }
     }
 
-    private fun activeFile(fileId: String, ownerId: String?) = File(
+    private fun activeFile(
+        fileId: String,
+        ownerId: String?,
+    ) = File(
         fileId = fileId,
         userId = ownerId,
         storageKey = "files/$fileId/secret.png",
@@ -63,8 +85,10 @@ class FileServicePresignCallbackTest {
         status = FileStatus.ACTIVE,
     )
 
-    private fun service(query: FakeQueryPort, command: FakeCommandPort) =
-        FileService(FakeStoragePort(), command, query, NoopTxExecutor())
+    private fun service(
+        query: FakeQueryPort,
+        command: FakeCommandPort,
+    ) = FileService(FakeStoragePort(), command, query, NoopTxExecutor())
 
     @Test
     fun `presignCallback returns null for another user's ACTIVE file (no metadata leak)`() {

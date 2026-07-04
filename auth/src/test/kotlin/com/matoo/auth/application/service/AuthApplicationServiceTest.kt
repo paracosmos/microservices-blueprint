@@ -23,7 +23,6 @@ import kotlin.test.assertFailsWith
  * claims 구성, 토큰 발급 subject, 반환 TokenPair, 그리고 포트 실패 전파.
  */
 class AuthApplicationServiceTest {
-
     private class FakeUserClientPort(
         private val response: SigninResponse = SigninResponse("user-1", "res@example.com"),
         private val failLocal: Boolean = false,
@@ -33,7 +32,7 @@ class AuthApplicationServiceTest {
 
         override suspend fun signinLocal(body: LocalSigninRequest): SigninResponse {
             localRequest = body
-            if (failLocal) throw IllegalStateException("downstream user service down")
+            if (failLocal) error("downstream user service down")
             return response
         }
 
@@ -44,16 +43,20 @@ class AuthApplicationServiceTest {
     }
 
     private class FakeOAuthClientPort(
-        val info: OAuthUserInfo = OAuthUserInfo(
-            id = "ext-99",
-            email = "oauth@example.com",
-            provider = OAuthProvider.GOOGLE,
-            name = "kim",
-            picture = "http://pic",
-        ),
+        val info: OAuthUserInfo =
+            OAuthUserInfo(
+                id = "ext-99",
+                email = "oauth@example.com",
+                provider = OAuthProvider.GOOGLE,
+                name = "kim",
+                picture = "http://pic",
+            ),
     ) : OAuthClientPort {
-        override suspend fun getExternalUserInfo(code: String, codeVerifier: String, provider: OAuthProvider): OAuthUserInfo =
-            info
+        override suspend fun getExternalUserInfo(
+            code: String,
+            codeVerifier: String,
+            provider: OAuthProvider,
+        ): OAuthUserInfo = info
     }
 
     private class FakeTokenProviderPort(
@@ -62,7 +65,10 @@ class AuthApplicationServiceTest {
         var subject: String? = null
         var claims: Map<String, Any>? = null
 
-        override fun generate(userId: String, claims: Map<String, Any>?): TokenPair {
+        override fun generate(
+            userId: String,
+            claims: Map<String, Any>?,
+        ): TokenPair {
             this.subject = userId
             this.claims = claims
             return pair
@@ -80,9 +86,10 @@ class AuthApplicationServiceTest {
         val user = FakeUserClientPort(SigninResponse("user-1", "res@example.com"))
         val token = FakeTokenProviderPort()
 
-        val result = runBlocking {
-            service(user, token = token).auth(AuthRequestModel(email = "login@example.com", password = "secret12!"))
-        }
+        val result =
+            runBlocking {
+                service(user, token = token).auth(AuthRequestModel(email = "login@example.com", password = "secret12!"))
+            }
 
         // signinLocal 에 EmailType/PasswordType 로 감싸 전달
         assertEquals("login@example.com", user.localRequest?.email?.value)
@@ -101,11 +108,12 @@ class AuthApplicationServiceTest {
         val oauth = FakeOAuthClientPort()
         val token = FakeTokenProviderPort()
 
-        val result = runBlocking {
-            service(user, oauth, token).oauth(
-                OAuthRequestModel(code = "auth-code", codeVerifier = "verifier", provider = OAuthProvider.GOOGLE)
-            )
-        }
+        val result =
+            runBlocking {
+                service(user, oauth, token).oauth(
+                    OAuthRequestModel(code = "auth-code", codeVerifier = "verifier", provider = OAuthProvider.GOOGLE),
+                )
+            }
 
         // 외부 유저정보 → signinOAuth 요청 매핑
         assertEquals(oauth.info.email, user.oauthRequest?.email?.value)

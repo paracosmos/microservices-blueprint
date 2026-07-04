@@ -9,7 +9,6 @@ import org.junit.jupiter.api.Test
  * defined once in core testFixtures and applied here with the auth base package.
  */
 class ArchitectureTest {
-
     private val basePackage = "com.matoo.auth"
     private val classes = HexagonalArchRules.importProductionClasses(basePackage)
 

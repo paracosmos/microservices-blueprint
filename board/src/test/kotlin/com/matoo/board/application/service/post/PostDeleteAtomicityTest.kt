@@ -29,7 +29,6 @@ import kotlin.test.assertNotNull
 @SpringBootTest
 @ActiveProfiles("test")
 class PostDeleteAtomicityTest {
-
     class CascadeBoomException : RuntimeException("comment cascade failed")
 
     @TestConfiguration
@@ -37,11 +36,14 @@ class PostDeleteAtomicityTest {
         // @Primary 로 PostService 에 주입되는 CommentCommandPort 를 cascade 실패 스텁으로 교체한다.
         @Bean
         @Primary
-        fun throwingCommentCommandPort(): CommentCommandPort = object : CommentCommandPort {
-            override fun save(data: Comment): Comment = data
-            override fun deleteById(id: IdType) {}
-            override fun deleteByPostId(id: IdType): Unit = throw CascadeBoomException()
-        }
+        fun throwingCommentCommandPort(): CommentCommandPort =
+            object : CommentCommandPort {
+                override fun save(data: Comment): Comment = data
+
+                override fun deleteById(id: IdType) {}
+
+                override fun deleteByPostId(id: IdType): Unit = throw CascadeBoomException()
+            }
     }
 
     @Autowired
@@ -61,7 +63,7 @@ class PostDeleteAtomicityTest {
                 title = "t",
                 content = "c",
                 createdAt = null,
-            )
+            ),
         )
 
         assertFailsWith<CascadeBoomException> {
@@ -72,7 +74,7 @@ class PostDeleteAtomicityTest {
         // @SQLRestriction(deleted_at IS NULL) 하에서 조회가 non-null 이면 soft-delete 가 롤백된 것이다.
         assertNotNull(
             postJpaRepository.findByIdOrNull(postId),
-            "post soft-delete must be rolled back when the comment cascade fails"
+            "post soft-delete must be rolled back when the comment cascade fails",
         )
     }
 }

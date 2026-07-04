@@ -24,11 +24,13 @@ import kotlin.test.assertNull
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("test")
 class CommentJpaRepositoryCascadeDeleteTest {
-
     @Autowired
     lateinit var commentRepository: CommentJpaRepository
 
-    private fun newComment(commentId: String, postId: String) = CommentEntity(
+    private fun newComment(
+        commentId: String,
+        postId: String,
+    ) = CommentEntity(
         commentId = commentId,
         postId = postId,
         userId = "user-1",

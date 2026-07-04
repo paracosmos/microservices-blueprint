@@ -21,20 +21,19 @@ import org.springframework.web.bind.annotation.RestController
 @RestController
 @RequestMapping("/api/v1/user/internal/email")
 class EmailInternalController(
-    private val emailUseCase: EmailUseCase
+    private val emailUseCase: EmailUseCase,
 ) {
-
     @PostMapping("/send")
     suspend fun send(
-        @RequestBody req: EmailRequest
+        @RequestBody req: EmailRequest,
     ): ResponseEntity<Void> {
         emailUseCase.send(
             EmailMessage(
                 to = req.to,
                 subject = req.subject,
                 body = req.body,
-                isHtml = req.isHtml
-            )
+                isHtml = req.isHtml,
+            ),
         )
         return ResponseEntity.ok().build()
     }

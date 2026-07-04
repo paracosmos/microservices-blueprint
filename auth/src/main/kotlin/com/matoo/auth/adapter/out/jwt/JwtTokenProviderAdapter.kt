@@ -10,27 +10,29 @@ import org.springframework.stereotype.Component
 @Component
 class JwtTokenProviderAdapter(
     @param:Value("\${jwt.access.private-key}") private val accessPrivateKey: String,
-    @param:Value("\${jwt.refresh.private-key}") private val refreshPrivateKey: String
+    @param:Value("\${jwt.refresh.private-key}") private val refreshPrivateKey: String,
 ) : TokenProviderPort {
-
-    override fun generate(userId: String, claims: Map<String, Any>?): TokenPair {
+    override fun generate(
+        userId: String,
+        claims: Map<String, Any>?,
+    ): TokenPair {
         val accessToken =
             JwtUtil.generateToken(
                 subject = userId,
                 privateKeyString = accessPrivateKey,
                 claims = claims,
-                TraceConstants.ACCESS_TOKEN_TTL
+                TraceConstants.ACCESS_TOKEN_TTL,
             )
         val refreshToken =
             JwtUtil.generateToken(
                 subject = userId,
                 privateKeyString = refreshPrivateKey,
                 claims = claims,
-                TraceConstants.REFRESH_TOKEN_TTL
+                TraceConstants.REFRESH_TOKEN_TTL,
             )
         return TokenPair(
             accessToken = accessToken,
-            refreshToken = refreshToken
+            refreshToken = refreshToken,
         )
     }
 }

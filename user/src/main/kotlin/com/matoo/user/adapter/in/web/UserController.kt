@@ -24,33 +24,34 @@ import org.springframework.web.bind.annotation.RestController
 @RestController
 @RequestMapping("/api/v1/user")
 class UserController(
-    private val userUseCase: UserUseCase
+    private val userUseCase: UserUseCase,
 ) {
-
     @Operation(
         summary = "로컬 회원가입",
-        description = "이메일/비밀번호로 신규 계정을 생성한다. 인증 없이 호출 가능하다. " +
-            "이미 등록된 이메일이면 409 Conflict 로 거부한다(탈퇴 계정은 복구 필요)."
+        description =
+            "이메일/비밀번호로 신규 계정을 생성한다. 인증 없이 호출 가능하다. " +
+                "이미 등록된 이메일이면 409 Conflict 로 거부한다(탈퇴 계정은 복구 필요).",
     )
     @PostMapping("/signup/local")
     suspend fun signupLocal(
         @Valid
-        @RequestBody req: LocalSignupRequest
+        @RequestBody req: LocalSignupRequest,
     ): ResponseEntity<Void> {
-        val isNew = userUseCase.signupLocal(
-            LocalSignupCommand(
-                email = req.email.value,
-                password = req.password.value,
-                name = req.name
+        val isNew =
+            userUseCase.signupLocal(
+                LocalSignupCommand(
+                    email = req.email.value,
+                    password = req.password.value,
+                    name = req.name,
+                ),
             )
-        )
         val status = if (isNew) HttpStatus.CREATED else HttpStatus.OK
         return ResponseEntity.status(status).build()
     }
 
     @Operation(
         summary = "회원 탈퇴",
-        description = "호출자 본인(X-User-Id) 계정을 soft-delete 한다."
+        description = "호출자 본인(X-User-Id) 계정을 soft-delete 한다.",
     )
     @SecurityRequirement(name = "bearerAuth")
     @DeleteMapping("/signoff")
@@ -63,7 +64,7 @@ class UserController(
 
     @Operation(
         summary = "계정 복구",
-        description = "호출자 본인(X-User-Id)의 탈퇴 계정을 복구한다. 타인 계정은 복구할 수 없다."
+        description = "호출자 본인(X-User-Id)의 탈퇴 계정을 복구한다. 타인 계정은 복구할 수 없다.",
     )
     @SecurityRequirement(name = "bearerAuth")
     @PatchMapping("/restore")

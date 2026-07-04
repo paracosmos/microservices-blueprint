@@ -10,25 +10,29 @@ import org.springframework.stereotype.Repository
 @Repository
 class PushSubscriptionPersistenceAdapter(
     private val pushSubscriptionJpaRepository: PushSubscriptionJpaRepository,
-) : PushSubscriptionCommandPort, PushSubscriptionQueryPort {
-
+) : PushSubscriptionCommandPort,
+    PushSubscriptionQueryPort {
     /**
      * upsert 기준:
      * - endpoint는 브라우저 구독의 유니크 키로 보고 전역 unique 처리(권장)
      * - endpoint가 이미 있으면 p256dh/auth 갱신 + active=true + userId 갱신(공용PC 등 케이스 허용)
      * - 없으면 신규 생성
      */
-    override fun upsert(userId: String, command: PushSubscribeCommand) {
+    override fun upsert(
+        userId: String,
+        command: PushSubscribeCommand,
+    ) {
         val existing = pushSubscriptionJpaRepository.findByEndpoint(command.endpoint)
         if (existing == null) {
-            val entity = PushSubscriptionEntity(
-                pushSubscriptionId = CoreUtil.generateId(), // ULID(26) 생성기 사용
-                userId = userId,
-                endpoint = command.endpoint,
-                p256dh = command.p256dh,
-                auth = command.auth,
-                active = true,
-            )
+            val entity =
+                PushSubscriptionEntity(
+                    pushSubscriptionId = CoreUtil.generateId(), // ULID(26) 생성기 사용
+                    userId = userId,
+                    endpoint = command.endpoint,
+                    p256dh = command.p256dh,
+                    auth = command.auth,
+                    active = true,
+                )
             pushSubscriptionJpaRepository.save(entity)
             return
         }
@@ -42,7 +46,10 @@ class PushSubscriptionPersistenceAdapter(
         pushSubscriptionJpaRepository.save(existing)
     }
 
-    override fun deactivateByEndpoint(userId: String, endpoint: String) {
+    override fun deactivateByEndpoint(
+        userId: String,
+        endpoint: String,
+    ) {
         val entity = pushSubscriptionJpaRepository.findByUserIdAndEndpoint(userId, endpoint) ?: return
         if (!entity.active) return
         entity.active = false
@@ -59,9 +66,8 @@ class PushSubscriptionPersistenceAdapter(
         pushSubscriptionJpaRepository.save(entity)
     }
 
-    override fun findActiveByUserId(userId: String): List<PushSubscription> {
-        return pushSubscriptionJpaRepository
+    override fun findActiveByUserId(userId: String): List<PushSubscription> =
+        pushSubscriptionJpaRepository
             .findAllByUserIdAndActiveIsTrue(userId)
             .map(PushSubscriptionMapper::toDomain)
-    }
 }

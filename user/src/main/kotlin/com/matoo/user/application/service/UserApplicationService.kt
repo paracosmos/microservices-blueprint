@@ -7,9 +7,9 @@ import com.matoo.core.support.exception.requireStatus
 import com.matoo.core.support.transaction.TxExecutor
 import com.matoo.core.util.CoreUtil
 import com.matoo.user.application.model.LocalSigninCommand
-import com.matoo.user.application.model.SigninQuery
 import com.matoo.user.application.model.LocalSignupCommand
 import com.matoo.user.application.model.OAuthSigninCommand
+import com.matoo.user.application.model.SigninQuery
 import com.matoo.user.application.port.`in`.UserUseCase
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
@@ -26,7 +26,6 @@ class UserApplicationService(
     private val txExecutor: TxExecutor,
 //    @PersistenceContext private val em: EntityManager
 ) : UserUseCase {
-
     override suspend fun signupLocal(command: LocalSignupCommand): Boolean {
         // 이미 활성 계정이 존재하는 이메일로의 signup/local 은 거부한다(익명 공개 엔드포인트).
         //  - LOCAL 보유 계정: 비밀번호를 덮어써 계정을 탈취하는 것을 막는다.
@@ -34,13 +33,14 @@ class UserApplicationService(
         //    (기존 계정에 로컬 비밀번호를 추가하는 계정 연동은 인증된 별도 흐름이어야 한다.)
         // soft-delete 된 계정은 findByEmail(@SQLRestriction) 에서 제외되므로 여기서 걸리지 않고,
         // 새 계정 저장 시 email unique 충돌 → DB unique 제약이 최종 방어선이다.
-        val user = User.create(
-            userId = CoreUtil.generateId(),
-            email = command.email,
-            name = command.name
-        )
+        val user =
+            User.create(
+                userId = CoreUtil.generateId(),
+                email = command.email,
+                name = command.name,
+            )
         user.registerLocal(
-            encodedPassword = passwordEncoder.encode(command.password)
+            encodedPassword = passwordEncoder.encode(command.password),
         )
         try {
             // check-then-act(findByEmail + save)를 단일 tx 로 원자화해 두-커넥션 창을 없앤다.
@@ -60,45 +60,49 @@ class UserApplicationService(
     }
 
     override suspend fun signinLocal(command: LocalSigninCommand): SigninQuery {
-        val user = txExecutor.readTx { userQueryPort.findByEmail(command.email) }
-            ?: throw DomainException(ErrorCode.NOT_FOUND)
+        val user =
+            txExecutor.readTx { userQueryPort.findByEmail(command.email) }
+                ?: throw DomainException(ErrorCode.NOT_FOUND)
         // 비밀번호 매칭은 순수 함수이므로 tx 밖에서 검증한다.
         try {
             user.verifyPassword(
                 raw = command.password,
-                matcher = { raw, encoded -> passwordEncoder.matches(raw, encoded) }
+                matcher = { raw, encoded -> passwordEncoder.matches(raw, encoded) },
             )
         } catch (_: IllegalArgumentException) {
             throw DomainException(ErrorCode.UNAUTHORIZED)
         }
         return SigninQuery(
             userId = user.userId,
-            email = user.email
+            email = user.email,
         )
     }
 
-    override suspend fun signinOAuth(command: OAuthSigninCommand): SigninQuery = txExecutor.tx {
-        // find + 조건부 save 를 단일 tx 로 원자화한다.
-        val user = userQueryPort.findByEmail(command.email)
-            ?: User.create(
-                userId = CoreUtil.generateId(),
-                email = command.email,
-                name = null
+    override suspend fun signinOAuth(command: OAuthSigninCommand): SigninQuery =
+        txExecutor.tx {
+            // find + 조건부 save 를 단일 tx 로 원자화한다.
+            val user =
+                userQueryPort.findByEmail(command.email)
+                    ?: User.create(
+                        userId = CoreUtil.generateId(),
+                        email = command.email,
+                        name = null,
+                    )
+            val touched =
+                user.registerOAuth(
+                    oauthProvider = command.oauthProvider,
+                    providerUid = command.providerUid,
+                    providerName = command.providerName,
+                    providerPicture = command.providerPicture,
+                )
+            if (touched) {
+                userCommandPort.save(user)
+            }
+            SigninQuery(
+                userId = user.userId,
+                email = user.email,
             )
-        val touched = user.registerOAuth(
-            oauthProvider = command.oauthProvider,
-            providerUid = command.providerUid,
-            providerName = command.providerName,
-            providerPicture = command.providerPicture
-        )
-        if (touched) {
-            userCommandPort.save(user)
         }
-        SigninQuery(
-            userId = user.userId,
-            email = user.email
-        )
-    }
 
     override suspend fun signoff(userId: IdType) {
         txExecutor.tx { userCommandPort.deleteById(userId) }
@@ -112,6 +116,5 @@ class UserApplicationService(
         }
     }
 
-    private suspend fun readExistsByEmail(email: String): Boolean =
-        txExecutor.readTx { userQueryPort.existsByEmail(email) }
+    private suspend fun readExistsByEmail(email: String): Boolean = txExecutor.readTx { userQueryPort.existsByEmail(email) }
 }

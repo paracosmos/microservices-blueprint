@@ -27,49 +27,61 @@ import kotlin.test.assertTrue
  * "save 가 호출되지 않았음"을 명시적으로 기록하기 위함.
  */
 class UserApplicationServiceSignupLocalTest {
-
     /** 요청 raw password 를 "enc:" 접두로 인코딩하는 결정론적 fake. */
     private class FakePasswordEncoder : PasswordEncoder {
         override fun encode(rawPassword: CharSequence): String = "enc:$rawPassword"
-        override fun matches(rawPassword: CharSequence, encodedPassword: String): Boolean =
-            encodedPassword == "enc:$rawPassword"
+
+        override fun matches(
+            rawPassword: CharSequence,
+            encodedPassword: String,
+        ): Boolean = encodedPassword == "enc:$rawPassword"
     }
 
     /** findByEmail 결과를 주입하고 save 호출을 기록하는 fake. */
-    private class FakePorts(private val existing: User?) : UserQueryPort, UserCommandPort {
+    private class FakePorts(
+        private val existing: User?,
+    ) : UserQueryPort,
+        UserCommandPort {
         val saved = mutableListOf<User>()
 
         override fun findByEmail(email: String): User? = existing?.takeIf { it.email == email }
+
         override fun findById(id: IdType): User? = existing?.takeIf { it.userId == id }
+
         override fun existsByEmail(email: String): Boolean = existing?.email == email
+
         override fun restoreByUserId(userId: IdType): Int = 0
+
         override fun findDeletedUserIdByEmail(email: String): IdType? = null
+
         override fun save(data: User): User = data.also { saved.add(it) }
+
         override fun deleteById(id: IdType) {}
     }
 
-    private fun service(ports: FakePorts) =
-        UserApplicationService(ports, ports, FakePasswordEncoder(), NoopTxExecutor())
+    private fun service(ports: FakePorts) = UserApplicationService(ports, ports, FakePasswordEncoder(), NoopTxExecutor())
 
     @Test
     fun `signupLocal rejects an already-registered active email with 409 CONFLICT`() {
-        val existing = User.retrieve(
-            userId = "u-existing",
-            email = "taken@example.com",
-            password = "enc:ORIGINAL",
-            name = null,
-            createdAt = Instant.now(),
-            providers = setOf(Provider(providerId = "p-1", providerKey = ProviderKey.LOCAL, providerUid = "u-existing"))
-        )
+        val existing =
+            User.retrieve(
+                userId = "u-existing",
+                email = "taken@example.com",
+                password = "enc:ORIGINAL",
+                name = null,
+                createdAt = Instant.now(),
+                providers = setOf(Provider(providerId = "p-1", providerKey = ProviderKey.LOCAL, providerUid = "u-existing")),
+            )
         val ports = FakePorts(existing)
 
-        val ex = assertFailsWith<DomainException> {
-            runBlocking {
-                service(ports).signupLocal(
-                    LocalSignupCommand(email = "taken@example.com", password = "newpass1!", name = "attacker")
-                )
+        val ex =
+            assertFailsWith<DomainException> {
+                runBlocking {
+                    service(ports).signupLocal(
+                        LocalSignupCommand(email = "taken@example.com", password = "newpass1!", name = "attacker"),
+                    )
+                }
             }
-        }
 
         assertEquals(ErrorCode.CONFLICT, ex.errorCode)
         assertTrue(ex.message?.contains("EMAIL_ALREADY_REGISTERED") == true)
@@ -82,11 +94,12 @@ class UserApplicationServiceSignupLocalTest {
     fun `signupLocal saves a new local user when the email is free`() {
         val ports = FakePorts(existing = null)
 
-        val result = runBlocking {
-            service(ports).signupLocal(
-                LocalSignupCommand(email = "fresh@example.com", password = "secret12!", name = "kim")
-            )
-        }
+        val result =
+            runBlocking {
+                service(ports).signupLocal(
+                    LocalSignupCommand(email = "fresh@example.com", password = "secret12!", name = "kim"),
+                )
+            }
 
         assertTrue(result)
         assertEquals(1, ports.saved.size)

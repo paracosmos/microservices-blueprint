@@ -15,35 +15,43 @@ class PushApplicationService(
     private val queryPort: PushSubscriptionQueryPort,
     private val senderPort: WebPushSenderPort,
     private val objectMapper: ObjectMapper,
-    private val txExecutor: TxExecutor
+    private val txExecutor: TxExecutor,
 ) : PushUseCase {
-
     override suspend fun subscribe(
         userId: String,
-        command: PushSubscribeCommand
+        command: PushSubscribeCommand,
     ) {
         txExecutor.tx {
             commandPort.upsert(userId, command)
         }
     }
 
-    override suspend fun unsubscribe(userId: String, endpoint: String) {
+    override suspend fun unsubscribe(
+        userId: String,
+        endpoint: String,
+    ) {
         txExecutor.tx {
             commandPort.deactivateByEndpoint(userId, endpoint)
         }
     }
 
-    override suspend fun sendToUser(userId: String, title: String, body: String) {
-        val subs = txExecutor.readTx {
-            queryPort.findActiveByUserId(userId)
-        }
+    override suspend fun sendToUser(
+        userId: String,
+        title: String,
+        body: String,
+    ) {
+        val subs =
+            txExecutor.readTx {
+                queryPort.findActiveByUserId(userId)
+            }
         if (subs.isEmpty()) return
-        val payload = objectMapper.writeValueAsString(
-            mapOf(
-                "title" to title,
-                "body" to body
+        val payload =
+            objectMapper.writeValueAsString(
+                mapOf(
+                    "title" to title,
+                    "body" to body,
+                ),
             )
-        )
         // todo 각 subscription에 전송 (병렬 필요하면 async로 확장 가능)
         subs.forEach { sub ->
             // 외부 웹푸시 전송(suspend)은 tx 밖에서 수행한다.
@@ -56,6 +64,4 @@ class PushApplicationService(
             }
         }
     }
-
-
 }

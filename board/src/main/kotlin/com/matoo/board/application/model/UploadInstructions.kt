@@ -10,5 +10,5 @@ data class UploadInstructions(
     val token: String? = null,
     val key: String,
     val expiresInSec: Long? = null,
-    val url: String
+    val url: String,
 )

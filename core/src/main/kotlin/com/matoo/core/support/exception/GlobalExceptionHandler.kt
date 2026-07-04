@@ -14,8 +14,9 @@ import org.springframework.web.server.ResponseStatusException
 import org.springframework.web.server.ServerWebInputException
 
 @ControllerAdvice
-class GlobalExceptionHandler(private val objectMapper: ObjectMapper) {
-
+class GlobalExceptionHandler(
+    private val objectMapper: ObjectMapper,
+) {
     private val logger = LoggerFactory.getLogger(this::class.java)
 
     @ExceptionHandler(ServerWebInputException::class)
@@ -26,12 +27,14 @@ class GlobalExceptionHandler(private val objectMapper: ObjectMapper) {
 
     @ExceptionHandler(WebExchangeBindException::class)
     fun handleWebExchangeBindException(e: WebExchangeBindException): ResponseEntity<ProblemDetail> {
-        val error = e.bindingResult.fieldErrors.associate {
-            it.field to (it.defaultMessage ?: HttpStatus.BAD_REQUEST.reasonPhrase)
-        }
-        val problemDetail = ProblemDetail.forStatus(e.statusCode).apply {
-            setProperty("error", error)
-        }
+        val error =
+            e.bindingResult.fieldErrors.associate {
+                it.field to (it.defaultMessage ?: HttpStatus.BAD_REQUEST.reasonPhrase)
+            }
+        val problemDetail =
+            ProblemDetail.forStatus(e.statusCode).apply {
+                setProperty("error", error)
+            }
         return ResponseEntity.badRequest().body(problemDetail)
     }
 
@@ -49,19 +52,21 @@ class GlobalExceptionHandler(private val objectMapper: ObjectMapper) {
         val httpStatusEnum: HttpStatus? = HttpStatus.resolve(upstreamStatus.value())
         val fallbackError = httpStatusEnum?.reasonPhrase ?: HttpStatus.BAD_GATEWAY.reasonPhrase
         val content = e.responseBodyAsString
-        val error = runCatching {
-            val node = objectMapper.readTree(content)
-            when {
-                node.has("error") -> node["error"].asText()
-                node.has("detail") -> node["detail"].asText()
-                node.has("reason") -> node["reason"].asText()
-                node.has("message") -> node["message"].asText()
-                else -> fallbackError
+        val error =
+            runCatching {
+                val node = objectMapper.readTree(content)
+                when {
+                    node.has("error") -> node["error"].asText()
+                    node.has("detail") -> node["detail"].asText()
+                    node.has("reason") -> node["reason"].asText()
+                    node.has("message") -> node["message"].asText()
+                    else -> fallbackError
+                }
+            }.getOrElse { fallbackError }
+        val problemDetail =
+            ProblemDetail.forStatus(upstreamStatus).apply {
+                setProperty("error", error)
             }
-        }.getOrElse { fallbackError }
-        val problemDetail = ProblemDetail.forStatus(upstreamStatus).apply {
-            setProperty("error", error)
-        }
         return ResponseEntity.status(upstreamStatus).body(problemDetail)
     }
 

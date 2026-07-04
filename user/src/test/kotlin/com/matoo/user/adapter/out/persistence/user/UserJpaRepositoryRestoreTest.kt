@@ -27,7 +27,6 @@ import kotlin.test.assertNull
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("test")
 class UserJpaRepositoryRestoreTest {
-
     /**
      * UserApplication 이 @Import(UserModuleConfig) 를 통해 core 의 GlobalExceptionHandler
      * (ObjectMapper 의존)를 명시적으로 등록하므로, JPA 슬라이스에도 이 빈이 로드된다.
@@ -43,7 +42,10 @@ class UserJpaRepositoryRestoreTest {
     @Autowired
     lateinit var userRepository: UserJpaRepository
 
-    private fun newUser(userId: String, email: String) = UserEntity(
+    private fun newUser(
+        userId: String,
+        email: String,
+    ) = UserEntity(
         userId = userId,
         email = email,
         name = null,

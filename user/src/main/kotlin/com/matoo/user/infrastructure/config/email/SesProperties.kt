@@ -6,5 +6,5 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 data class SesProperties(
     val region: String = "ap-northeast-2",
     val accessKey: String,
-    val secretKey: String
+    val secretKey: String,
 )

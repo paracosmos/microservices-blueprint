@@ -14,7 +14,7 @@ class WebClientTracingConfig {
     @Bean
     fun tracingWebClientCustomizer(
         tracer: Tracer,
-        propagator: Propagator
+        propagator: Propagator,
     ): WebClientCustomizer =
         WebClientCustomizer { builder ->
             builder.filter(TraceWebClientFilter(tracer, propagator))

@@ -30,39 +30,45 @@ class CommentService(
     override suspend fun addComment(
         postId: String,
         userId: String,
-        content: String
+        content: String,
     ): Comment {
-        val comment = Comment(
-            commentId = CoreUtil.generateId(),
-            postId = postId,
-            userId = userId,
-            content = content
-        )
+        val comment =
+            Comment(
+                commentId = CoreUtil.generateId(),
+                postId = postId,
+                userId = userId,
+                content = content,
+            )
         // post 존재 확인 + comment 저장을 단일 트랜잭션으로 원자화한다.
         // 알림 수신자(게시글 작성자)·제목을 이벤트에 채우려면 이미 조회하는 post 값을 tx 밖으로 반출한다.
-        val (post, saved) = txExecutor.tx {
-            val foundPost = repositoryPort.findById(postId).orNotFound()
-            val savedComment = commentCommandPort.save(comment)
-            foundPost to savedComment
-        }
+        val (post, saved) =
+            txExecutor.tx {
+                val foundPost = repositoryPort.findById(postId).orNotFound()
+                val savedComment = commentCommandPort.save(comment)
+                foundPost to savedComment
+            }
         // 저장이 성공한 뒤에 이벤트를 발행해야 유령 알림/카운트 불일치를 막을 수 있다(커밋 후 tx 밖).
-        val published = eventPublisher.publish(
-            topic = UserEventTopic.COMMENT_CREATED,
-            data = CommentCreatedEvent(
-                commentId = saved.commentId,
-                postId = saved.postId,
-                userId = saved.userId, // 댓글 작성자(commenter)
-                postAuthorId = post.userId, // 알림 수신자(게시글 작성자)
-                postTitle = post.title,
-                content = saved.content,
+        val published =
+            eventPublisher.publish(
+                topic = UserEventTopic.COMMENT_CREATED,
+                data =
+                    CommentCreatedEvent(
+                        commentId = saved.commentId,
+                        postId = saved.postId,
+                        userId = saved.userId, // 댓글 작성자(commenter)
+                        postAuthorId = post.userId, // 알림 수신자(게시글 작성자)
+                        postTitle = post.title,
+                        content = saved.content,
+                    ),
             )
-        )
         // 댓글은 이미 커밋됐으나 이벤트 발행이 실패하면 알림/카운트가 유실된다.
         // 아웃박스/재시도는 범위 밖이므로, 최소한 운영이 감지·복구할 수 있도록 error 로 남긴다.
         if (!published) {
             logger.error(
                 "Failed to publish COMMENT_CREATED event after comment commit. commentId={}, postId={}, topic={}",
-                saved.commentId, saved.postId, UserEventTopic.COMMENT_CREATED.value
+                saved.commentId,
+                saved.postId,
+                UserEventTopic.COMMENT_CREATED.value,
             )
         }
         return saved

@@ -27,10 +27,11 @@ import kotlin.test.assertNull
  * Bearer 누락/무효 401, OPTIONS 프리플라이트 통과.
  */
 class JwtAuthenticationFilterTest {
-
-    private val keyPair: KeyPair = KeyPairGenerator.getInstance("EC")
-        .apply { initialize(ECGenParameterSpec("secp256r1")) }
-        .generateKeyPair()
+    private val keyPair: KeyPair =
+        KeyPairGenerator
+            .getInstance("EC")
+            .apply { initialize(ECGenParameterSpec("secp256r1")) }
+            .generateKeyPair()
 
     private val publicPem: String = Base64.getEncoder().encodeToString(keyPair.public.encoded)
     private val privatePem: String = Base64.getEncoder().encodeToString(keyPair.private.encoded)
@@ -44,14 +45,14 @@ class JwtAuthenticationFilterTest {
     /** 하위 체인이 받은 exchange 를 캡처한다. 호출되지 않으면 captured 는 null 로 남는다. */
     private class CapturingChain : WebFilterChain {
         var captured: ServerWebExchange? = null
+
         override fun filter(exchange: ServerWebExchange): Mono<Void> {
             captured = exchange
             return Mono.empty()
         }
     }
 
-    private fun validToken(subject: String): String =
-        JwtUtil.generateToken(subject = subject, privateKeyString = privatePem, ttl = 60_000L)
+    private fun validToken(subject: String): String = JwtUtil.generateToken(subject = subject, privateKeyString = privatePem, ttl = 60_000L)
 
     @Test
     fun `whitelisted path skips auth and passes through`() {
@@ -62,22 +63,37 @@ class JwtAuthenticationFilterTest {
 
         assertNotNull(chain.captured, "whitelisted request must reach the chain")
         // 인증 스킵 → 헤더 주입 없음
-        assertNull(chain.captured!!.request.headers.getFirst(TraceConstants.HEADER_USER_ID))
+        assertNull(
+            chain.captured!!
+                .request.headers
+                .getFirst(TraceConstants.HEADER_USER_ID),
+        )
     }
 
     @Test
     fun `valid bearer token injects X-User-Id and X-Request-Id`() {
-        val exchange = MockServerWebExchange.from(
-            MockServerHttpRequest.get("/api/v1/board/posts")
-                .header(HttpHeaders.AUTHORIZATION, "${TraceConstants.HEADER_PREFIX_BEARER}${validToken("user-123")}")
-        )
+        val exchange =
+            MockServerWebExchange.from(
+                MockServerHttpRequest
+                    .get("/api/v1/board/posts")
+                    .header(HttpHeaders.AUTHORIZATION, "${TraceConstants.HEADER_PREFIX_BEARER}${validToken("user-123")}"),
+            )
         val chain = CapturingChain()
 
         filter().filter(exchange, chain).block()
 
         assertNotNull(chain.captured, "authenticated request must reach the chain")
-        assertEquals("user-123", chain.captured!!.request.headers.getFirst(TraceConstants.HEADER_USER_ID))
-        assertNotNull(chain.captured!!.request.headers.getFirst(TraceConstants.HEADER_REQUEST_ID))
+        assertEquals(
+            "user-123",
+            chain.captured!!
+                .request.headers
+                .getFirst(TraceConstants.HEADER_USER_ID),
+        )
+        assertNotNull(
+            chain.captured!!
+                .request.headers
+                .getFirst(TraceConstants.HEADER_REQUEST_ID),
+        )
     }
 
     @Test
@@ -93,10 +109,12 @@ class JwtAuthenticationFilterTest {
 
     @Test
     fun `invalid token returns 401`() {
-        val exchange = MockServerWebExchange.from(
-            MockServerHttpRequest.get("/api/v1/board/posts")
-                .header(HttpHeaders.AUTHORIZATION, "${TraceConstants.HEADER_PREFIX_BEARER}not-a-real-token")
-        )
+        val exchange =
+            MockServerWebExchange.from(
+                MockServerHttpRequest
+                    .get("/api/v1/board/posts")
+                    .header(HttpHeaders.AUTHORIZATION, "${TraceConstants.HEADER_PREFIX_BEARER}not-a-real-token"),
+            )
         val chain = CapturingChain()
 
         filter().filter(exchange, chain).block()

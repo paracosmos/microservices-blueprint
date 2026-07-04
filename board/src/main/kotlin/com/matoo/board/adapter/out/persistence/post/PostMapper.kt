@@ -5,26 +5,23 @@ import org.springframework.stereotype.Component
 
 @Component
 class PostMapper {
-
-    fun toEntity(data: Post): PostEntity {
-        return PostEntity(
+    fun toEntity(data: Post): PostEntity =
+        PostEntity(
             postId = data.postId,
             userId = data.userId,
             title = data.title,
             content = data.content,
             createdAt = data.createdAt,
-            updatedAt = data.updatedAt
+            updatedAt = data.updatedAt,
         )
-    }
 
-    fun toDomain(data: PostEntity): Post {
-        return Post(
+    fun toDomain(data: PostEntity): Post =
+        Post(
             postId = data.postId,
             userId = data.userId,
             title = data.title,
             content = data.content,
             createdAt = data.createdAt,
-            updatedAt = data.updatedAt
+            updatedAt = data.updatedAt,
         )
-    }
 }

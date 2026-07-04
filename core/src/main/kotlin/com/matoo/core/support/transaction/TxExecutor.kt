@@ -11,5 +11,6 @@ package com.matoo.core.support.transaction
  */
 interface TxExecutor {
     suspend fun <T> tx(block: () -> T): T
+
     suspend fun <T> readTx(block: () -> T): T
 }

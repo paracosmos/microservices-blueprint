@@ -9,7 +9,7 @@ import org.springframework.web.reactive.function.client.WebClient
 
 @Configuration
 class InternalWebClientConfig(
-    private val internalBuilder: WebClient.Builder
+    private val internalBuilder: WebClient.Builder,
 ) {
     @Bean
     fun userClient(): WebClient {

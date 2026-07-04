@@ -4,5 +4,5 @@ data class PresignResult(
     val uploadUrl: String,
     val fileId: String,
     val expiresInSec: Long?,
-    val url: String
+    val url: String,
 )

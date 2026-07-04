@@ -5,25 +5,24 @@ import com.matoo.board.application.model.PresignCommand
 import com.matoo.board.application.model.PresignResult
 import org.springframework.http.codec.multipart.FilePart
 
-
 interface FileUseCase {
     suspend fun upload(
         userId: String,
-        filePart: FilePart
+        filePart: FilePart,
     ): FileInfo
 
     suspend fun delete(
         userId: String,
-        fileId: String
+        fileId: String,
     ): Boolean
 
     suspend fun presign(
         userId: String,
-        command: PresignCommand
+        command: PresignCommand,
     ): PresignResult
 
     suspend fun presignCallback(
         userId: String,
-        fileId: String
+        fileId: String,
     ): FileInfo?
 }

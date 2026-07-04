@@ -11,17 +11,20 @@ interface FileStoragePort {
     suspend fun upload(
         key: String,
         inputStream: InputStream,
-        contentType: String
+        contentType: String,
     ): StoredFile
 
     suspend fun download(key: String): ByteArray
+
     suspend fun delete(key: String)
+
     suspend fun exists(key: String): Boolean
+
     fun publicUrl(key: String): String
 
     suspend fun signUpload(
         key: String,
         contentType: String,
-        size: Long
+        size: Long,
     ): UploadInstructions
 }

@@ -1,9 +1,9 @@
 package com.matoo.board.adapter.`in`.web
 
 import com.matoo.board.application.model.FileInfo
-import com.matoo.board.application.port.`in`.FileUseCase
 import com.matoo.board.application.model.PresignCommand
 import com.matoo.board.application.model.PresignResult
+import com.matoo.board.application.port.`in`.FileUseCase
 import com.matoo.board.infrastructure.config.OpenApiConfig
 import com.matoo.core.constant.TraceConstants
 import io.swagger.v3.oas.annotations.Operation
@@ -30,15 +30,14 @@ import org.springframework.web.bind.annotation.RestController
 @RestController
 @RequestMapping("/api/v1/board/files")
 class BoardFileController(
-    private val fileUseCase: FileUseCase
+    private val fileUseCase: FileUseCase,
 ) {
-
     @Operation(summary = "파일 직접 업로드", description = "멀티파트 파일을 직접 업로드한다. local 프로파일에서만 노출된다.")
     @Profile("local")
     @PostMapping
     suspend fun uploadFile(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
-        @RequestPart("file") filePart: FilePart
+        @RequestPart("file") filePart: FilePart,
     ): ResponseEntity<FileInfo> {
         val file = fileUseCase.upload(userId, filePart)
         return ResponseEntity.ok(file)
@@ -59,7 +58,7 @@ class BoardFileController(
     suspend fun presign(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
         @Valid @RequestBody
-        presignRequest: PresignCommand
+        presignRequest: PresignCommand,
     ): ResponseEntity<PresignResult> {
         val body = fileUseCase.presign(userId, presignRequest)
         return ResponseEntity.status(HttpStatus.CREATED).body(body)
@@ -74,5 +73,4 @@ class BoardFileController(
         val body = fileUseCase.presignCallback(userId, fileId)
         return ResponseEntity.ok(body)
     }
-
 }

@@ -13,10 +13,11 @@ class BoardQueryService(
     private val postReadPort: PostReadPort,
     private val txExecutor: TxExecutor,
 ) : BoardQueryUseCase {
-
     // 리스트: QueryDSL 집계 쿼리(게시글 + 댓글 수)
-    override suspend fun getPostList(limit: Int, offset: Long): List<PostSummary> =
-        txExecutor.readTx { postReadPort.findSummaries(limit, offset) }
+    override suspend fun getPostList(
+        limit: Int,
+        offset: Long,
+    ): List<PostSummary> = txExecutor.readTx { postReadPort.findSummaries(limit, offset) }
 
     // 상세: 게시글 + 댓글 projection (readTx 읽기 트랜잭션 안에서 2개 쿼리를 일관되게 실행)
     override suspend fun getPostWithComments(postId: String): PostWithComments =

@@ -8,18 +8,16 @@ import org.springframework.web.reactive.function.client.WebClient
 
 @Configuration
 class SupabaseClientConfig {
-
     @Bean
     @Qualifier("supabaseWebClient")
     fun supabaseWebClient(
         @Qualifier("externalWebClientBuilder") webClientBuilder: WebClient.Builder,
         @Value("\${cloud.supabase.storage.url}") supabaseUrl: String,
-        @Value("\${cloud.supabase.storage.service-role-key}") serviceRoleKey: String
-    ): WebClient {
-        return webClientBuilder
+        @Value("\${cloud.supabase.storage.service-role-key}") serviceRoleKey: String,
+    ): WebClient =
+        webClientBuilder
             .baseUrl(supabaseUrl.trimEnd('/'))
             .defaultHeader("apikey", serviceRoleKey)
             .defaultHeader("Authorization", "Bearer $serviceRoleKey")
             .build()
-    }
 }

@@ -1,6 +1,10 @@
 package com.matoo.core.support.exception
 
-enum class ErrorCode(val status: Int) {
+// Standard HTTP status codes are self-documenting; a named constant per code adds no clarity.
+@Suppress("MagicNumber")
+enum class ErrorCode(
+    val status: Int,
+) {
     BAD_REQUEST(400),
     UNAUTHORIZED(401),
     FORBIDDEN(403),

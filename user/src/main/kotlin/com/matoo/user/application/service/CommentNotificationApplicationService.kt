@@ -25,9 +25,8 @@ class CommentNotificationApplicationService(
     private val emailUseCase: EmailUseCase,
     private val pushUseCase: PushUseCase,
     private val txExecutor: TxExecutor,
-    private val notificationProperties: NotificationProperties
+    private val notificationProperties: NotificationProperties,
 ) : CommentNotificationUseCase {
-
     companion object {
         private val logger = LoggerFactory.getLogger(CommentNotificationApplicationService::class.java)
         private const val UNKNOWN_COMMENTER = "누군가"
@@ -36,7 +35,7 @@ class CommentNotificationApplicationService(
 
     // 가드 조기 반환(스키마/자기댓글/수신자 결측)과 발송 실패 격리용 광역 catch 는 이 유스케이스의
     // ack 정책(모든 경로 true) 자체이므로 의도된 스타일이다.
-    @Suppress("TooGenericExceptionCaught", "ReturnCount")
+    @Suppress("TooGenericExceptionCaught", "ReturnCount", "LongMethod")
     override suspend fun notify(command: CommentNotificationCommand): Boolean {
         val postAuthorId = command.postAuthorId
         // 구 스키마 이벤트(필드 결측): 수신자를 영구히 특정할 수 없다(board 재조회 수단 없음).
@@ -44,7 +43,8 @@ class CommentNotificationApplicationService(
         if (postAuthorId == null) {
             logger.warn(
                 "Skipping comment notification: legacy event without postAuthorId. commentId={}, postId={}",
-                command.commentId, command.postId
+                command.commentId,
+                command.postId,
             )
             return true
         }
@@ -60,7 +60,8 @@ class CommentNotificationApplicationService(
             // 탈퇴 등으로 수신자가 없으면 재시도해도 무의미 → WARN 후 ack.
             logger.warn(
                 "Skipping comment notification: recipient(post author) not found. postAuthorId={}, commentId={}",
-                postAuthorId, command.commentId
+                postAuthorId,
+                command.commentId,
             )
             return true
         }
@@ -82,12 +83,14 @@ class CommentNotificationApplicationService(
                 postTitle = postTitle,
                 commenterName = commenterName,
                 commentContent = commentContent,
-                postUrl = postUrl
+                postUrl = postUrl,
             )
         } catch (e: Exception) {
             logger.error(
                 "Failed to send comment notification mail. postAuthorId={}, commentId={}",
-                postAuthorId, command.commentId, e
+                postAuthorId,
+                command.commentId,
+                e,
             )
             // 아웃박스/재시도 범위 밖 → 무한 보존 금지 위해 ack.
             return true
@@ -98,12 +101,14 @@ class CommentNotificationApplicationService(
             pushUseCase.sendToUser(
                 userId = postAuthorId,
                 title = "댓글이 달렸어요",
-                body = "$commenterName 님이 댓글을 남겼습니다."
+                body = "$commenterName 님이 댓글을 남겼습니다.",
             )
         } catch (e: Exception) {
             logger.warn(
                 "Failed to send comment notification web push (email already sent). postAuthorId={}, commentId={}",
-                postAuthorId, command.commentId, e
+                postAuthorId,
+                command.commentId,
+                e,
             )
         }
 

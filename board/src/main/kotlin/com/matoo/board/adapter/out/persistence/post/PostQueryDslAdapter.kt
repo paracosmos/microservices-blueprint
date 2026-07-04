@@ -19,9 +19,8 @@ import org.springframework.stereotype.Component
  */
 @Component
 class PostQueryDslAdapter(
-    private val queryFactory: JPAQueryFactory
+    private val queryFactory: JPAQueryFactory,
 ) : PostReadPort {
-
     private val post = QPostEntity.postEntity
     private val comment = QCommentEntity.commentEntity
 
@@ -30,7 +29,10 @@ class PostQueryDslAdapter(
      * 페이지네이션(limit/offset) 필수 — 공개 엔드포인트에서 전체 테이블 적재를 막는다.
      * 삭제된 댓글은 ON 절의 deleted_at IS NULL 로 제외(LEFT JOIN 유지 → 댓글 없는 글도 count 0 으로 포함).
      */
-    override fun findSummaries(limit: Int, offset: Long): List<PostSummary> =
+    override fun findSummaries(
+        limit: Int,
+        offset: Long,
+    ): List<PostSummary> =
         queryFactory
             .select(
                 Projections.constructor(
@@ -38,14 +40,13 @@ class PostQueryDslAdapter(
                     post.postId,
                     post.title,
                     post.createdAt,
-                    comment.commentId.count()
-                )
-            )
-            .from(post)
-            .leftJoin(comment).on(
-                comment.postId.eq(post.postId).and(comment.deletedAt.isNull)
-            )
-            .where(post.deletedAt.isNull)
+                    comment.commentId.count(),
+                ),
+            ).from(post)
+            .leftJoin(comment)
+            .on(
+                comment.postId.eq(post.postId).and(comment.deletedAt.isNull),
+            ).where(post.deletedAt.isNull)
             .groupBy(post.postId, post.title, post.createdAt)
             .orderBy(post.createdAt.desc(), post.postId.desc())
             .offset(offset)
@@ -57,39 +58,39 @@ class PostQueryDslAdapter(
      * 게시글 projection 1건 + 댓글 projection 리스트, 총 2개의 projection 쿼리로 조회 후 조립한다.
      */
     override fun findDetail(postId: IdType): PostWithComments? {
-        val detail = queryFactory
-            .select(
-                Projections.constructor(
-                    Post::class.java,
-                    post.postId,
-                    post.userId,
-                    post.title,
-                    post.content,
-                    post.createdAt,
-                    post.updatedAt
-                )
-            )
-            .from(post)
-            .where(post.postId.eq(postId), post.deletedAt.isNull)
-            .fetchOne()
-            ?: return null
+        val detail =
+            queryFactory
+                .select(
+                    Projections.constructor(
+                        Post::class.java,
+                        post.postId,
+                        post.userId,
+                        post.title,
+                        post.content,
+                        post.createdAt,
+                        post.updatedAt,
+                    ),
+                ).from(post)
+                .where(post.postId.eq(postId), post.deletedAt.isNull)
+                .fetchOne()
+                ?: return null
 
-        val comments = queryFactory
-            .select(
-                Projections.constructor(
-                    Comment::class.java,
-                    comment.commentId,
-                    comment.postId,
-                    comment.userId,
-                    comment.content,
-                    comment.createdAt,
-                    comment.updatedAt
-                )
-            )
-            .from(comment)
-            .where(comment.postId.eq(postId), comment.deletedAt.isNull)
-            .orderBy(comment.createdAt.asc(), comment.commentId.asc())
-            .fetch()
+        val comments =
+            queryFactory
+                .select(
+                    Projections.constructor(
+                        Comment::class.java,
+                        comment.commentId,
+                        comment.postId,
+                        comment.userId,
+                        comment.content,
+                        comment.createdAt,
+                        comment.updatedAt,
+                    ),
+                ).from(comment)
+                .where(comment.postId.eq(postId), comment.deletedAt.isNull)
+                .orderBy(comment.createdAt.asc(), comment.commentId.asc())
+                .fetch()
 
         return PostWithComments(detail, comments)
     }

@@ -6,11 +6,7 @@ import jakarta.persistence.Converter
 
 @Converter(autoApply = true)
 class ProviderKeyConverter : AttributeConverter<ProviderKey, Char> {
-    override fun convertToDatabaseColumn(attribute: ProviderKey): Char {
-        return attribute.code
-    }
+    override fun convertToDatabaseColumn(attribute: ProviderKey): Char = attribute.code
 
-    override fun convertToEntityAttribute(code: Char): ProviderKey {
-        return ProviderKey.fromCode(code)
-    }
+    override fun convertToEntityAttribute(code: Char): ProviderKey = ProviderKey.fromCode(code)
 }

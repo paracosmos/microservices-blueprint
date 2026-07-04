@@ -8,7 +8,10 @@ package com.matoo.user.application.port.out
  */
 interface RecoveryCodeStorePort {
     /** 코드 해시를 TTL 과 함께 저장한다(재요청 시 덮어쓰기, 기존 시도 카운터 초기화). */
-    suspend fun issue(email: String, codeHash: String)
+    suspend fun issue(
+        email: String,
+        codeHash: String,
+    )
 
     /** 저장된 코드 해시를 반환한다. 만료/미발급이면 null. */
     suspend fun find(email: String): String?

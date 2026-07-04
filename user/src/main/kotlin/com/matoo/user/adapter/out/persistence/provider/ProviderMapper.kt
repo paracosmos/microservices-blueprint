@@ -6,8 +6,11 @@ import org.springframework.stereotype.Component
 
 @Component
 object ProviderMapper {
-    fun toEntity(provider: Provider, userEntity: UserEntity): ProviderEntity {
-        return ProviderEntity(
+    fun toEntity(
+        provider: Provider,
+        userEntity: UserEntity,
+    ): ProviderEntity =
+        ProviderEntity(
             providerId = provider.providerId,
             user = userEntity,
             providerKey = provider.providerKey,
@@ -15,15 +18,13 @@ object ProviderMapper {
             providerName = provider.providerName,
             providerPicture = provider.providerPicture,
         )
-    }
 
-    fun toDomain(entity: ProviderEntity): Provider {
-        return Provider(
+    fun toDomain(entity: ProviderEntity): Provider =
+        Provider(
             providerId = entity.providerId,
             providerKey = entity.providerKey,
             providerUid = entity.providerUid,
             providerName = entity.providerName,
             providerPicture = entity.providerPicture,
         )
-    }
 }

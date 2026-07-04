@@ -10,7 +10,7 @@ import java.time.Instant
 @Schema(description = "게시글 상세 응답 (본문 + 댓글 목록, 작성자 내부 식별자 미노출)")
 data class PostCommentResponse(
     val post: PostView,
-    val comments: List<CommentView>
+    val comments: List<CommentView>,
 ) {
     data class PostView(
         val postId: String,
@@ -27,21 +27,24 @@ data class PostCommentResponse(
     )
 
     companion object {
-        fun from(detail: PostWithComments) = PostCommentResponse(
-            post = PostView(
-                postId = detail.post.postId,
-                title = detail.post.title,
-                content = detail.post.content,
-                createdAt = detail.post.createdAt,
-                updatedAt = detail.post.updatedAt,
-            ),
-            comments = detail.comments.map {
-                CommentView(
-                    commentId = it.commentId,
-                    content = it.content,
-                    createdAt = it.createdAt,
-                )
-            }
-        )
+        fun from(detail: PostWithComments) =
+            PostCommentResponse(
+                post =
+                    PostView(
+                        postId = detail.post.postId,
+                        title = detail.post.title,
+                        content = detail.post.content,
+                        createdAt = detail.post.createdAt,
+                        updatedAt = detail.post.updatedAt,
+                    ),
+                comments =
+                    detail.comments.map {
+                        CommentView(
+                            commentId = it.commentId,
+                            content = it.content,
+                            createdAt = it.createdAt,
+                        )
+                    },
+            )
     }
 }

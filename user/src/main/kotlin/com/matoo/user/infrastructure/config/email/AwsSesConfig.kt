@@ -10,14 +10,15 @@ import software.amazon.awssdk.services.sesv2.SesV2Client
 @Configuration
 @EnableConfigurationProperties(SesProperties::class)
 class AwsSesConfig(
-    private val props: SesProperties
+    private val props: SesProperties,
 ) {
     @Bean
     fun sesV2Client(): SesV2Client {
         val credentials = AwsBasicCredentials.create(props.accessKey, props.secretKey)
-        return SesV2Client.builder()
-            .credentialsProvider { credentials }    // .credentialsProvider(DefaultCredentialsProvider.create())
-            .region(Region.of(props.region))  // .region(Region.AP_NORTHEAST_2)
+        return SesV2Client
+            .builder()
+            .credentialsProvider { credentials } // .credentialsProvider(DefaultCredentialsProvider.create())
+            .region(Region.of(props.region)) // .region(Region.AP_NORTHEAST_2)
             .build()
     }
 }

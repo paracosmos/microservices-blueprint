@@ -17,7 +17,11 @@ data class Post(
         if (this.userId != userId) throw DomainException(ErrorCode.FORBIDDEN, "Forbidden")
     }
 
-    fun editBy(userId: IdType, title: String, content: String): Post {
+    fun editBy(
+        userId: IdType,
+        title: String,
+        content: String,
+    ): Post {
         assertOwnedBy(userId)
         return copy(title = title, content = content, updatedAt = Instant.now())
     }

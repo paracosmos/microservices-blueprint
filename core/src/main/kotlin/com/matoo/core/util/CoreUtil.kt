@@ -6,9 +6,7 @@ import io.github.cdimascio.dotenv.dotenv
 object CoreUtil {
     private val dotenv = dotenv { ignoreIfMissing = true }
 
-    fun generateId(): String {
-        return UlidCreator.getUlid().toString()
-    }
+    fun generateId(): String = UlidCreator.getUlid().toString()
 
     fun initEnv() {
         dotenv.entries().forEach { entry ->

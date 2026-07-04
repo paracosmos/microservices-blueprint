@@ -9,7 +9,6 @@ import org.springframework.data.repository.query.Param
 import java.time.Instant
 
 interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
-
     @EntityGraph(attributePaths = ["providers"])
     fun findByEmail(email: String): UserEntity?
 
@@ -23,11 +22,11 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
            set u.deletedAt = :now
          where u.userId = :id
            and u.deletedAt is null
-        """
+        """,
     )
     fun softDeleteById(
         @Param("id") id: IdType,
-        @Param("now") now: Instant = Instant.now()
+        @Param("now") now: Instant = Instant.now(),
     ): Int
 
     @Query(
@@ -38,9 +37,11 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
             where email = :email
         )
     """,
-        nativeQuery = true
+        nativeQuery = true,
     )
-    fun existsByEmail(@Param("email") email: String): Boolean
+    fun existsByEmail(
+        @Param("email") email: String,
+    ): Boolean
 
     // 복구 대상은 호출자 본인(userId) 계정으로 한정한다. deleted_at 조건이 있는 @SQLRestriction 을
     // 우회해 soft-delete 된 행을 되살려야 하므로 native query 를 사용한다.
@@ -52,10 +53,10 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
          where user_id = :userId
            and deleted_at is not null
         """,
-        nativeQuery = true
+        nativeQuery = true,
     )
     fun restoreByUserId(
-        @Param("userId") userId: IdType
+        @Param("userId") userId: IdType,
     ): Int
 
     // 탈퇴(soft-delete) 계정만 조회한다. deleted_at 조건이 있는 @SQLRestriction 을 우회해야
@@ -68,10 +69,9 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
            and deleted_at is not null
          limit 1
         """,
-        nativeQuery = true
+        nativeQuery = true,
     )
     fun findDeletedUserIdByEmail(
-        @Param("email") email: String
+        @Param("email") email: String,
     ): String?
-
 }

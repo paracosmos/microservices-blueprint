@@ -18,15 +18,16 @@ import kotlin.test.assertTrue
  * 헤더 없는 raw Base64(X509 public / PKCS8 private)를 그대로 넣어도 동작한다.
  */
 class JwtUtilTest {
-
     private val ttl = 60 * 1000L // 1분
 
     private fun generateKeyPair(): KeyPair =
-        KeyPairGenerator.getInstance("EC")
+        KeyPairGenerator
+            .getInstance("EC")
             .apply { initialize(ECGenParameterSpec("secp256r1")) }
             .generateKeyPair()
 
     private fun KeyPair.publicPem(): String = Base64.getEncoder().encodeToString(public.encoded)
+
     private fun KeyPair.privatePem(): String = Base64.getEncoder().encodeToString(private.encoded)
 
     @Test
@@ -70,12 +71,13 @@ class JwtUtilTest {
     @Test
     fun `getClaims extracts subject and custom claim`() {
         val kp = generateKeyPair()
-        val token = JwtUtil.generateToken(
-            subject = "user-42",
-            privateKeyString = kp.privatePem(),
-            claims = mapOf("email" to "user@example.com"),
-            ttl = ttl,
-        )
+        val token =
+            JwtUtil.generateToken(
+                subject = "user-42",
+                privateKeyString = kp.privatePem(),
+                claims = mapOf("email" to "user@example.com"),
+                ttl = ttl,
+            )
 
         val claims = JwtUtil.getClaims(token, kp.publicPem())
 

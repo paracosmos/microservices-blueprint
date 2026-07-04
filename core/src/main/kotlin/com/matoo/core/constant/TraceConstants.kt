@@ -22,5 +22,4 @@ object TraceConstants {
     const val TIMEOUT_SECOND = 30L
 
     const val TTL_MINUTES = 1L
-
 }

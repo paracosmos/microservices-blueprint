@@ -9,11 +9,11 @@ data class FileInfo(
     val url: String?,
     val fileName: String?,
     val mimeType: String?,
-    val fileSize: Long?
+    val fileSize: Long?,
 )
 
-fun File.toFileInfo(): FileInfo {
-    return FileInfo(
+fun File.toFileInfo(): FileInfo =
+    FileInfo(
         fileId = fileId,
         userId = userId,
         storageKey = storageKey,
@@ -22,4 +22,3 @@ fun File.toFileInfo(): FileInfo {
         mimeType = mimeType,
         fileSize = fileSize,
     )
-}

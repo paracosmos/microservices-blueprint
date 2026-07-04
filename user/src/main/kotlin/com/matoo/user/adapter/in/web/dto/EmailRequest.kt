@@ -10,5 +10,5 @@ data class EmailRequest(
     val subject: String,
     @field:NotBlank
     val body: String,
-    val isHtml: Boolean = false
+    val isHtml: Boolean = false,
 )

@@ -5,28 +5,23 @@ import org.springframework.stereotype.Component
 
 @Component
 class CommentMapper {
-
-    fun toEntity(
-        data: Comment,
-    ): CommentEntity {
-        return CommentEntity(
+    fun toEntity(data: Comment): CommentEntity =
+        CommentEntity(
             commentId = data.commentId,
             userId = data.userId,
             content = data.content,
             createdAt = data.createdAt,
             updatedAt = data.updatedAt,
-            postId = data.postId
+            postId = data.postId,
         )
-    }
 
-    fun toDomain(entity: CommentEntity): Comment {
-        return Comment(
+    fun toDomain(entity: CommentEntity): Comment =
+        Comment(
             commentId = entity.commentId,
             postId = entity.postId,
             userId = entity.userId,
             content = entity.content,
             createdAt = entity.createdAt,
-            updatedAt = entity.updatedAt
+            updatedAt = entity.updatedAt,
         )
-    }
 }

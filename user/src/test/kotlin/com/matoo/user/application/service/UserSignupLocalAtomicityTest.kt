@@ -30,9 +30,10 @@ import kotlin.test.assertTrue
  * RecordingTxExecutor 로 "한 블록 안에서 함께 실행"을 이벤트 순서로 증명한다.
  */
 class UserSignupLocalAtomicityTest {
-
     /** tx/readTx 호출 횟수와 진입·종료를 기록하되, 블록은 동기 실행한다(no-op 경계). */
-    private class RecordingTxExecutor(private val events: MutableList<String>) : TxExecutor {
+    private class RecordingTxExecutor(
+        private val events: MutableList<String>,
+    ) : TxExecutor {
         var txCount = 0
         var readTxCount = 0
 
@@ -59,8 +60,11 @@ class UserSignupLocalAtomicityTest {
 
     private class FakePasswordEncoder : PasswordEncoder {
         override fun encode(rawPassword: CharSequence): String = "enc:$rawPassword"
-        override fun matches(rawPassword: CharSequence, encodedPassword: String): Boolean =
-            encodedPassword == "enc:$rawPassword"
+
+        override fun matches(
+            rawPassword: CharSequence,
+            encodedPassword: String,
+        ): Boolean = encodedPassword == "enc:$rawPassword"
     }
 
     /** 포트 호출을 events 에 기록하는 fake. onSave 로 save 시 예외를 주입할 수 있다. */
@@ -69,7 +73,8 @@ class UserSignupLocalAtomicityTest {
         private val existing: User? = null,
         private val existsByEmailResult: Boolean = false,
         private val onSave: (() -> Unit)? = null,
-    ) : UserQueryPort, UserCommandPort {
+    ) : UserQueryPort,
+        UserCommandPort {
         val saved = mutableListOf<User>()
 
         override fun findByEmail(email: String): User? {
@@ -97,17 +102,17 @@ class UserSignupLocalAtomicityTest {
         override fun deleteById(id: IdType) {}
     }
 
-    private fun command(email: String = "fresh@example.com") =
-        LocalSignupCommand(email = email, password = "secret12!", name = "kim")
+    private fun command(email: String = "fresh@example.com") = LocalSignupCommand(email = email, password = "secret12!", name = "kim")
 
-    private fun existingLocalUser(email: String) = User.retrieve(
-        userId = "u-existing",
-        email = email,
-        password = "enc:ORIGINAL",
-        name = null,
-        createdAt = Instant.now(),
-        providers = setOf(Provider(providerId = "p-1", providerKey = ProviderKey.LOCAL, providerUid = "u-existing"))
-    )
+    private fun existingLocalUser(email: String) =
+        User.retrieve(
+            userId = "u-existing",
+            email = email,
+            password = "enc:ORIGINAL",
+            name = null,
+            createdAt = Instant.now(),
+            providers = setOf(Provider(providerId = "p-1", providerKey = ProviderKey.LOCAL, providerUid = "u-existing")),
+        )
 
     @Test
     fun `signupLocal runs findByEmail and save inside a single write tx in order`() {
@@ -133,9 +138,10 @@ class UserSignupLocalAtomicityTest {
         val ports = FakePorts(events, existing = existingLocalUser("taken@example.com"))
         val service = UserApplicationService(ports, ports, FakePasswordEncoder(), tx)
 
-        val ex = assertFailsWith<DomainException> {
-            runBlocking { service.signupLocal(command(email = "taken@example.com")) }
-        }
+        val ex =
+            assertFailsWith<DomainException> {
+                runBlocking { service.signupLocal(command(email = "taken@example.com")) }
+            }
 
         assertEquals(ErrorCode.CONFLICT, ex.errorCode)
         assertEquals(1, tx.txCount)
@@ -151,9 +157,10 @@ class UserSignupLocalAtomicityTest {
         val ports = FakePorts(events, onSave = { throw IllegalStateException("db down") })
         val service = UserApplicationService(ports, ports, FakePasswordEncoder(), tx)
 
-        val thrown = assertFailsWith<IllegalStateException> {
-            runBlocking { service.signupLocal(command()) }
-        }
+        val thrown =
+            assertFailsWith<IllegalStateException> {
+                runBlocking { service.signupLocal(command()) }
+            }
 
         assertEquals("db down", thrown.message)
         assertEquals(1, tx.txCount)
@@ -167,16 +174,18 @@ class UserSignupLocalAtomicityTest {
         val events = mutableListOf<String>()
         val tx = RecordingTxExecutor(events)
         // race: 다른 tx 가 먼저 커밋 → flush-at-commit 로 unique 위반. 재조회 existsByEmail=true 면 CONFLICT.
-        val ports = FakePorts(
-            events,
-            existsByEmailResult = true,
-            onSave = { throw DataIntegrityViolationException("unique violation") },
-        )
+        val ports =
+            FakePorts(
+                events,
+                existsByEmailResult = true,
+                onSave = { throw DataIntegrityViolationException("unique violation") },
+            )
         val service = UserApplicationService(ports, ports, FakePasswordEncoder(), tx)
 
-        val ex = assertFailsWith<DomainException> {
-            runBlocking { service.signupLocal(command()) }
-        }
+        val ex =
+            assertFailsWith<DomainException> {
+                runBlocking { service.signupLocal(command()) }
+            }
 
         assertEquals(ErrorCode.CONFLICT, ex.errorCode)
         assertTrue(ex.message?.contains("ACCOUNT_RECOVERY_REQUIRED") == true)
@@ -194,11 +203,12 @@ class UserSignupLocalAtomicityTest {
         val events = mutableListOf<String>()
         val tx = RecordingTxExecutor(events)
         // 위반은 났지만 재조회 시 존재하지 않으면(다른 제약 등) 원래 예외를 그대로 던진다.
-        val ports = FakePorts(
-            events,
-            existsByEmailResult = false,
-            onSave = { throw DataIntegrityViolationException("some other violation") },
-        )
+        val ports =
+            FakePorts(
+                events,
+                existsByEmailResult = false,
+                onSave = { throw DataIntegrityViolationException("some other violation") },
+            )
         val service = UserApplicationService(ports, ports, FakePasswordEncoder(), tx)
 
         assertFailsWith<DataIntegrityViolationException> {

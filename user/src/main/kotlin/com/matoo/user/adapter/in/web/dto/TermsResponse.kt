@@ -13,7 +13,7 @@ data class TermsResponse(
     val content: String,
     val contentUrl: String?,
     val required: Boolean,
-    val createdAt: Instant?
+    val createdAt: Instant?,
 )
 
 fun Terms.toResponse(): TermsResponse =
@@ -24,5 +24,5 @@ fun Terms.toResponse(): TermsResponse =
         content = content,
         contentUrl = contentUrl,
         required = required,
-        createdAt = createdAt
+        createdAt = createdAt,
     )

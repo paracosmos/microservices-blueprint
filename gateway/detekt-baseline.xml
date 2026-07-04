@@ -1,9 +1,0 @@
-<?xml version="1.0" ?>
-<SmellBaseline>
-  <ManuallySuppressedIssues/>
-  <CurrentIssues>
-    <ID>EmptyClassBlock:GatewayModuleConfig.kt$GatewayModuleConfig${ }</ID>
-    <ID>EmptyFunctionBlock:GatewayApplicationTests.kt$GatewayApplicationTests${ }</ID>
-    <ID>SpreadOperator:GatewayApplication.kt$(*args)</ID>
-  </CurrentIssues>
-</SmellBaseline>

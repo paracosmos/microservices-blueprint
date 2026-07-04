@@ -6,5 +6,5 @@ data class EmailMessage(
     val body: String,
     val isHtml: Boolean = false,
     val from: String? = null,
-    val replyTo: String? = null
+    val replyTo: String? = null,
 )

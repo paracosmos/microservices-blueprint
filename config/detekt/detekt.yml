@@ -7,6 +7,11 @@
 build:
   maxIssues: 0
 
+empty-blocks:
+  # Empty test bodies (contextLoads(), empty stub lambdas) are legitimate test scaffolding.
+  EmptyFunctionBlock:
+    excludes: ['**/test/**', '**/testFixtures/**']
+
 complexity:
   LongParameterList:
     # Constructor injection and command/query DTOs legitimately carry many params.

@@ -6,5 +6,5 @@ data class PushSubscription(
     val endpoint: String,
     val p256dh: String,
     val auth: String,
-    val active: Boolean
+    val active: Boolean,
 )

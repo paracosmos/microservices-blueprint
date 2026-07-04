@@ -12,8 +12,12 @@ import java.security.Security
 
 @Component
 class WebPushClientAdapter(
-    props: WebPushProperties
+    props: WebPushProperties,
 ) : WebPushSenderPort {
+    companion object {
+        private const val HTTP_STATUS_SUCCESS_MIN = 200
+        private const val HTTP_STATUS_SUCCESS_MAX = 299
+    }
 
     private val pushService: PushService
 
@@ -21,22 +25,27 @@ class WebPushClientAdapter(
         if (Security.getProvider(BouncyCastleProvider.PROVIDER_NAME) == null) {
             Security.addProvider(BouncyCastleProvider())
         }
-        pushService = PushService().apply {
-            subject = props.vapid.subject
-            publicKey = Utils.loadPublicKey(props.vapid.publicKey)
-            privateKey = Utils.loadPrivateKey(props.vapid.privateKey)
-        }
+        pushService =
+            PushService().apply {
+                subject = props.vapid.subject
+                publicKey = Utils.loadPublicKey(props.vapid.publicKey)
+                privateKey = Utils.loadPrivateKey(props.vapid.privateKey)
+            }
     }
 
-    override suspend fun send(subscription: PushSubscription, payloadJson: String): Boolean {
-        val notification = Notification(
-            subscription.endpoint,
-            subscription.p256dh,
-            subscription.auth,
-            payloadJson.toByteArray()
-        )
+    override suspend fun send(
+        subscription: PushSubscription,
+        payloadJson: String,
+    ): Boolean {
+        val notification =
+            Notification(
+                subscription.endpoint,
+                subscription.p256dh,
+                subscription.auth,
+                payloadJson.toByteArray(),
+            )
         val response = pushService.send(notification)
         // todo
-        return response.statusLine.statusCode in 200..299
+        return response.statusLine.statusCode in HTTP_STATUS_SUCCESS_MIN..HTTP_STATUS_SUCCESS_MAX
     }
 }

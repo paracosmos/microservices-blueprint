@@ -6,5 +6,8 @@ interface UserTermsAgreementCommandPort {
     /**
      * 멱등(idempotent)하게 동의 처리: 이미 동의되어 있으면 true 반환
      */
-    fun agree(userId: String, agreeTermCommand: AgreeTermCommand)
+    fun agree(
+        userId: String,
+        agreeTermCommand: AgreeTermCommand,
+    )
 }

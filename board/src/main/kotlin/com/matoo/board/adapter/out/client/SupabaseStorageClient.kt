@@ -1,7 +1,6 @@
 package com.matoo.board.adapter.out.client
 
 import com.matoo.board.adapter.out.client.dto.SignedUploadResponse
-import org.springframework.stereotype.Component
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.withContext
@@ -9,6 +8,7 @@ import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
+import org.springframework.stereotype.Component
 import org.springframework.web.reactive.function.client.WebClient
 import org.springframework.web.util.UriUtils
 import java.io.InputStream
@@ -19,9 +19,8 @@ class SupabaseStorageClient(
     @Qualifier("supabaseWebClient")
     private val webClient: WebClient,
     @Value("\${cloud.supabase.storage.url}") private val supabaseUrl: String,
-    @Value("\${cloud.supabase.storage.bucket}") private val bucketName: String
+    @Value("\${cloud.supabase.storage.bucket}") private val bucketName: String,
 ) {
-
     private val baseUrl: String = supabaseUrl.trimEnd('/')
 
     fun publicUrl(key: String): String {
@@ -32,11 +31,12 @@ class SupabaseStorageClient(
     suspend fun putObject(
         key: String,
         inputStream: InputStream,
-        contentType: String
+        contentType: String,
     ) {
         val bytes = withContext(Dispatchers.IO) { inputStream.readAllBytes() }
         val encodedKey = UriUtils.encodePath(key, StandardCharsets.UTF_8)
-        webClient.post()
+        webClient
+            .post()
             .uri("/storage/v1/object/$bucketName/$encodedKey")
             .contentType(MediaType.parseMediaType(contentType))
             .bodyValue(bytes)
@@ -47,7 +47,8 @@ class SupabaseStorageClient(
 
     suspend fun getObjectBytes(key: String): ByteArray {
         val encodedKey = UriUtils.encodePath(key, StandardCharsets.UTF_8)
-        return webClient.get()
+        return webClient
+            .get()
             .uri("/storage/v1/object/$bucketName/$encodedKey")
             .retrieve()
             .bodyToMono(ByteArray::class.java)
@@ -56,7 +57,8 @@ class SupabaseStorageClient(
 
     suspend fun deleteObject(key: String) {
         val encodedKey = UriUtils.encodePath(key, StandardCharsets.UTF_8)
-        webClient.delete()
+        webClient
+            .delete()
             .uri("/storage/v1/object/$bucketName/$encodedKey")
             .retrieve()
             .toBodilessEntity()
@@ -65,12 +67,13 @@ class SupabaseStorageClient(
 
     suspend fun objectExists(key: String): Boolean {
         val encodedKey = UriUtils.encodePath(key, StandardCharsets.UTF_8)
-        val exist = webClient.get()
-            .uri("/storage/v1/object/info/$bucketName/$encodedKey")
-            .exchangeToMono { resp ->
-                resp.toBodilessEntity()
-            }
-            .awaitSingle()
+        val exist =
+            webClient
+                .get()
+                .uri("/storage/v1/object/info/$bucketName/$encodedKey")
+                .exchangeToMono { resp ->
+                    resp.toBodilessEntity()
+                }.awaitSingle()
         return when {
             exist.statusCode.is2xxSuccessful -> true
             exist.statusCode == HttpStatus.NOT_FOUND -> false
@@ -80,16 +83,18 @@ class SupabaseStorageClient(
 
     suspend fun createSignedUploadUrl(
         key: String,
-        upsert: Boolean = false
+        upsert: Boolean = false,
     ): SignedUploadResponse {
         val encodedKey = UriUtils.encodePath(key, StandardCharsets.UTF_8)
-        val res = webClient.post()
-            .uri("/storage/v1/object/upload/sign/$bucketName/$encodedKey")
-            .contentType(MediaType.APPLICATION_JSON)
-            .bodyValue(mapOf("upsert" to upsert))
-            .retrieve()
-            .bodyToMono(SignedUploadResponse::class.java)
-            .awaitSingle()
+        val res =
+            webClient
+                .post()
+                .uri("/storage/v1/object/upload/sign/$bucketName/$encodedKey")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(mapOf("upsert" to upsert))
+                .retrieve()
+                .bodyToMono(SignedUploadResponse::class.java)
+                .awaitSingle()
         return res.copy(url = baseUrl + "/storage/v1" + res.url)
     }
 }

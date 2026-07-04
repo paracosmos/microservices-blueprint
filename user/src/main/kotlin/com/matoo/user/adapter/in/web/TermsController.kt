@@ -15,7 +15,14 @@ import jakarta.validation.Valid
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.springframework.http.ResponseEntity
-import org.springframework.web.bind.annotation.*
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestHeader
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
+import org.springframework.web.bind.annotation.RestController
 
 @Tag(name = "Terms", description = "약관 API (약관 조회, 사용자 동의)")
 @SecurityRequirement(name = "bearerAuth")
@@ -23,7 +30,7 @@ import org.springframework.web.bind.annotation.*
 @RequestMapping("/api/v1/user/terms")
 class TermsController(
     private val termsUseCase: TermsUseCase,
-    private val userTermsUseCase: UserTermsUseCase
+    private val userTermsUseCase: UserTermsUseCase,
 ) {
     /**
      * 최신 약관 조회 (여러 타입 한번에)
@@ -32,10 +39,11 @@ class TermsController(
     @Operation(summary = "최신 약관 조회", description = "여러 타입의 최신 약관을 한 번에 조회한다. 예: types=TOS,PRIVACY")
     @GetMapping("/latest")
     suspend fun latest(
-        @RequestParam types: List<TermType>
+        @RequestParam types: List<TermType>,
     ): ResponseEntity<Map<TermType, TermsResponse>> {
-        val res = withContext(Dispatchers.IO) { termsUseCase.getLatestTerms(types) }
-            .mapValues { (_, t) -> t.toResponse() }
+        val res =
+            withContext(Dispatchers.IO) { termsUseCase.getLatestTerms(types) }
+                .mapValues { (_, t) -> t.toResponse() }
         return ResponseEntity.ok(res)
     }
 
@@ -45,10 +53,11 @@ class TermsController(
     @Operation(summary = "약관 히스토리 조회", description = "특정 타입 약관의 버전 히스토리를 조회한다.")
     @GetMapping("/{type}")
     suspend fun history(
-        @PathVariable type: TermType
+        @PathVariable type: TermType,
     ): ResponseEntity<List<TermsResponse>> {
-        val res = withContext(Dispatchers.IO) { termsUseCase.getTermsHistory(type) }
-            .map { it.toResponse() }
+        val res =
+            withContext(Dispatchers.IO) { termsUseCase.getTermsHistory(type) }
+                .map { it.toResponse() }
         return ResponseEntity.ok(res)
     }
 
@@ -59,7 +68,7 @@ class TermsController(
     @PostMapping("/agreements")
     suspend fun agree(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
-        @Valid @RequestBody req: AgreeTermsRequest
+        @Valid @RequestBody req: AgreeTermsRequest,
     ): ResponseEntity<Void> {
         val agreeTerms = req.agreeTerms.map { it.toCommand() }
         withContext(Dispatchers.IO) { userTermsUseCase.agree(userId, agreeTerms) }
@@ -74,8 +83,9 @@ class TermsController(
     suspend fun agreements(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
     ): ResponseEntity<List<AgreeTermsResponse>> {
-        val body = withContext(Dispatchers.IO) { userTermsUseCase.getAgreements(userId) }
-            .map { model -> AgreeTermsResponse.from(model) }
+        val body =
+            withContext(Dispatchers.IO) { userTermsUseCase.getAgreements(userId) }
+                .map { model -> AgreeTermsResponse.from(model) }
         return ResponseEntity.ok(body)
     }
 }

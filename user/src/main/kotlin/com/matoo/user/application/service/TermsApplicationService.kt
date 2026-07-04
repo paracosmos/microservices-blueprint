@@ -9,18 +9,14 @@ import org.springframework.transaction.annotation.Transactional
 
 @Service
 class TermsApplicationService(
-    private val termsQueryPort: TermsQueryPort
+    private val termsQueryPort: TermsQueryPort,
 ) : TermsUseCase {
+    @Transactional(readOnly = true)
+    override fun getLatestTerms(types: List<TermType>): Map<TermType, Terms> = termsQueryPort.findLatestByTypes(types)
 
     @Transactional(readOnly = true)
-    override fun getLatestTerms(types: List<TermType>): Map<TermType, Terms> =
-        termsQueryPort.findLatestByTypes(types)
+    override fun getLatestTerms(type: TermType): Terms? = termsQueryPort.findLatestByType(type)
 
     @Transactional(readOnly = true)
-    override fun getLatestTerms(type: TermType): Terms? =
-        termsQueryPort.findLatestByType(type)
-
-    @Transactional(readOnly = true)
-    override fun getTermsHistory(type: TermType): List<Terms> =
-        termsQueryPort.findAllByType(type)
+    override fun getTermsHistory(type: TermType): List<Terms> = termsQueryPort.findAllByType(type)
 }

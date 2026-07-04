@@ -25,12 +25,12 @@ import kotlin.test.assertNull
 @SpringBootTest
 @ActiveProfiles("test")
 class RecoveryWhitelistTest {
-
     @Autowired
     lateinit var whitelistConfig: WhitelistConfig
 
     private class CapturingChain : WebFilterChain {
         var captured: ServerWebExchange? = null
+
         override fun filter(exchange: ServerWebExchange): Mono<Void> {
             captured = exchange
             return Mono.empty()
@@ -48,27 +48,37 @@ class RecoveryWhitelistTest {
 
     @Test
     fun `recovery request passes through the filter without auth`() {
-        val exchange = MockServerWebExchange.from(
-            MockServerHttpRequest.post("/api/v1/user/recovery/request")
-        )
+        val exchange =
+            MockServerWebExchange.from(
+                MockServerHttpRequest.post("/api/v1/user/recovery/request"),
+            )
         val chain = CapturingChain()
 
         filter().filter(exchange, chain).block()
 
         assertNotNull(chain.captured, "whitelisted recovery request must reach the chain")
-        assertNull(chain.captured!!.request.headers.getFirst(TraceConstants.HEADER_USER_ID))
+        assertNull(
+            chain.captured!!
+                .request.headers
+                .getFirst(TraceConstants.HEADER_USER_ID),
+        )
     }
 
     @Test
     fun `recovery confirm passes through the filter without auth`() {
-        val exchange = MockServerWebExchange.from(
-            MockServerHttpRequest.post("/api/v1/user/recovery/confirm")
-        )
+        val exchange =
+            MockServerWebExchange.from(
+                MockServerHttpRequest.post("/api/v1/user/recovery/confirm"),
+            )
         val chain = CapturingChain()
 
         filter().filter(exchange, chain).block()
 
         assertNotNull(chain.captured, "whitelisted recovery confirm must reach the chain")
-        assertNull(chain.captured!!.request.headers.getFirst(TraceConstants.HEADER_USER_ID))
+        assertNull(
+            chain.captured!!
+                .request.headers
+                .getFirst(TraceConstants.HEADER_USER_ID),
+        )
     }
 }

@@ -6,5 +6,5 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 @ConfigurationProperties(prefix = "storage")
 data class StorageProperties(
     val provider: StorageProvider = StorageProvider.S3,
-    val publicBaseUrl: String? = null
+    val publicBaseUrl: String? = null,
 )

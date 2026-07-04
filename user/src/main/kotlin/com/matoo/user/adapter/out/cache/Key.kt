@@ -6,5 +6,5 @@ import org.springframework.data.redis.core.RedisHash
 @RedisHash("Key")
 data class Key(
     @Id val id: String,
-    val value: String
+    val value: String,
 )

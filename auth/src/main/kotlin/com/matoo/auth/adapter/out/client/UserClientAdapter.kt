@@ -2,33 +2,32 @@ package com.matoo.auth.adapter.out.client
 
 import com.matoo.auth.application.port.out.UserClientPort
 import com.matoo.core.dto.user.LocalSigninRequest
-import com.matoo.core.dto.user.SigninResponse
 import com.matoo.core.dto.user.OAuthSigninRequest
+import com.matoo.core.dto.user.SigninResponse
 import kotlinx.coroutines.reactor.awaitSingle
 import org.springframework.stereotype.Component
 import org.springframework.web.reactive.function.client.WebClient
 
 @Component
 class UserClientAdapter(
-    private val userClient: WebClient
+    private val userClient: WebClient,
 ) : UserClientPort {
-
-    override suspend fun signinLocal(body: LocalSigninRequest): SigninResponse {
-        return userClient.post()
+    override suspend fun signinLocal(body: LocalSigninRequest): SigninResponse =
+        userClient
+            .post()
             .uri("/internal/signin/local")
             .bodyValue(body)
             .retrieve()
             .bodyToMono(SigninResponse::class.java)
 //            .transformDeferred(RetryOperator.of(defaultRetry))
             .awaitSingle()
-    }
 
-    override suspend fun signinOAuth(body: OAuthSigninRequest): SigninResponse {
-        return userClient.post()
+    override suspend fun signinOAuth(body: OAuthSigninRequest): SigninResponse =
+        userClient
+            .post()
             .uri("/internal/signin/oauth")
             .bodyValue(body)
             .retrieve()
             .bodyToMono(SigninResponse::class.java)
             .awaitSingle()
-    }
 }

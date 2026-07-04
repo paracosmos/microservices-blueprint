@@ -1,0 +1,8 @@
+root = true
+
+[*.{kt,kts}]
+ktlint_code_style = ktlint_official
+# 'in' is a Kotlin keyword used as a deliberate hexagonal package segment
+# (adapter/in, application/port/in). The package-name rule is architecturally
+# incompatible with this layout, so it is disabled project-wide.
+ktlint_standard_package-name = disabled

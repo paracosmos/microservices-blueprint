@@ -2,10 +2,13 @@ package com.matoo.user.domain.model.provider
 
 import com.matoo.core.dto.OAuthProvider
 
-enum class ProviderKey(val code: Char) {
+enum class ProviderKey(
+    val code: Char,
+) {
     GOOGLE('G'),
     APPLE('A'),
-    LOCAL('L');
+    LOCAL('L'),
+    ;
 
     companion object {
         fun fromCode(code: Char): ProviderKey = entries.find { it.code == code } ?: LOCAL

@@ -8,9 +8,12 @@ import java.util.Locale
 
 @Component
 class ThymeleafTemplateRenderer(
-    private val templateEngine: TemplateEngine
+    private val templateEngine: TemplateEngine,
 ) : TemplateRendererPort {
-    override fun render(template: String, variables: Map<String, Any?>): String {
+    override fun render(
+        template: String,
+        variables: Map<String, Any?>,
+    ): String {
         val ctx = Context(Locale.KOREA).apply { setVariables(variables) }
         return templateEngine.process(template, ctx)
     }

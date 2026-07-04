@@ -12,16 +12,21 @@ import reactor.netty.http.client.HttpClient
 import java.time.Duration
 
 @Configuration
-class WebClientProfileConfig() {
-
+class WebClientProfileConfig {
     @Bean
     @Profile("local", "test")
-    fun insecureClientCustomizer(): WebClientCustomizer = WebClientCustomizer { builder ->
-        val sslContext = SslContextBuilder.forClient()
-            .trustManager(InsecureTrustManagerFactory.INSTANCE).build()
-        val httpClient = HttpClient.create()
-            .secure { it.sslContext(sslContext) }
-            .responseTimeout(Duration.ofSeconds(TraceConstants.TIMEOUT_SECOND))
-        builder.clientConnector(ReactorClientHttpConnector(httpClient))
-    }
+    fun insecureClientCustomizer(): WebClientCustomizer =
+        WebClientCustomizer { builder ->
+            val sslContext =
+                SslContextBuilder
+                    .forClient()
+                    .trustManager(InsecureTrustManagerFactory.INSTANCE)
+                    .build()
+            val httpClient =
+                HttpClient
+                    .create()
+                    .secure { it.sslContext(sslContext) }
+                    .responseTimeout(Duration.ofSeconds(TraceConstants.TIMEOUT_SECOND))
+            builder.clientConnector(ReactorClientHttpConnector(httpClient))
+        }
 }

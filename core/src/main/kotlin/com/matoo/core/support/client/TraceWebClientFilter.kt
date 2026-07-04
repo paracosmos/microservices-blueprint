@@ -4,17 +4,22 @@ import com.matoo.core.constant.TraceConstants
 import io.micrometer.tracing.Tracer
 import io.micrometer.tracing.propagation.Propagator
 import org.slf4j.MDC
-import org.springframework.web.reactive.function.client.*
+import org.springframework.web.reactive.function.client.ClientRequest
+import org.springframework.web.reactive.function.client.ClientResponse
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction
+import org.springframework.web.reactive.function.client.ExchangeFunction
 import reactor.core.publisher.Mono
 import reactor.util.context.ContextView
 
 class TraceWebClientFilter(
     private val tracer: Tracer,
-    private val propagator: Propagator
+    private val propagator: Propagator,
 ) : ExchangeFilterFunction {
-
-    override fun filter(request: ClientRequest, next: ExchangeFunction): Mono<ClientResponse> {
-        return Mono.deferContextual { contextView: ContextView ->
+    override fun filter(
+        request: ClientRequest,
+        next: ExchangeFunction,
+    ): Mono<ClientResponse> =
+        Mono.deferContextual { contextView: ContextView ->
             val span = tracer.currentSpan() ?: tracer.nextSpan().name("webclient-span").start()
             val builder = ClientRequest.from(request)
 
@@ -28,5 +33,4 @@ class TraceWebClientFilter(
 
             next.exchange(builder.build())
         }
-    }
 }

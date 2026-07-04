@@ -27,13 +27,12 @@ subprojects {
         version.set("1.8.0")
     }
 
-    // Quality gate: detekt shares a single tuned config, freezes current findings via a
-    // per-module baseline, and hangs off `check` (ktlint plugin wires ktlintCheck into
-    // check automatically). Existing production code is not restyled — baselines absorb it.
+    // Quality gate: detekt shares a single tuned config and hangs off `check` (ktlint plugin wires
+    // ktlintCheck into check automatically). All findings are resolved in-code (fixes or scoped
+    // @Suppress with a reason), so there is no baseline to absorb debt.
     extensions.configure<io.gitlab.arturbosch.detekt.extensions.DetektExtension> {
         buildUponDefaultConfig = true
         config.setFrom(rootProject.files("config/detekt/detekt.yml"))
-        baseline = file("detekt-baseline.xml")
     }
 
     tasks.withType<io.gitlab.arturbosch.detekt.Detekt>().configureEach {

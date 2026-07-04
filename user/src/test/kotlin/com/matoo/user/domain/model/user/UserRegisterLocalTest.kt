@@ -18,7 +18,6 @@ import kotlin.test.assertTrue
  * 외부 인프라가 필요 없는 순수 도메인 단위 테스트다.
  */
 class UserRegisterLocalTest {
-
     @Test
     fun `registerLocal on a fresh account sets password and adds LOCAL provider`() {
         val user = User.create(userId = "u-1", email = "a@example.com", name = "kim")
@@ -34,9 +33,10 @@ class UserRegisterLocalTest {
         val user = User.create(userId = "u-2", email = "b@example.com", name = null)
         user.registerLocal(encodedPassword = "ENC_ORIGINAL")
 
-        val ex = assertFailsWith<IllegalArgumentException> {
-            user.registerLocal(encodedPassword = "ENC_ATTACKER")
-        }
+        val ex =
+            assertFailsWith<IllegalArgumentException> {
+                user.registerLocal(encodedPassword = "ENC_ATTACKER")
+            }
 
         assertEquals("local provider already registered", ex.message)
         // 핵심: 두 번째 등록 시도가 실패해도 원래 비밀번호는 절대 바뀌지 않는다.
@@ -46,19 +46,21 @@ class UserRegisterLocalTest {
     @Test
     fun `registerLocal on an account that already has a LOCAL provider keeps the stored password`() {
         // retrieve 로 이미 LOCAL 비밀번호를 보유한 계정을 복원한다(계정 탈취 시나리오 재현).
-        val existingLocal = Provider(
-            providerId = "p-1",
-            providerKey = ProviderKey.LOCAL,
-            providerUid = "u-3"
-        )
-        val user = User.retrieve(
-            userId = "u-3",
-            email = "c@example.com",
-            password = "ENC_STORED",
-            name = null,
-            createdAt = Instant.now(),
-            providers = setOf(existingLocal)
-        )
+        val existingLocal =
+            Provider(
+                providerId = "p-1",
+                providerKey = ProviderKey.LOCAL,
+                providerUid = "u-3",
+            )
+        val user =
+            User.retrieve(
+                userId = "u-3",
+                email = "c@example.com",
+                password = "ENC_STORED",
+                name = null,
+                createdAt = Instant.now(),
+                providers = setOf(existingLocal),
+            )
 
         assertFailsWith<IllegalArgumentException> {
             user.registerLocal(encodedPassword = "ENC_ATTACKER")

@@ -13,9 +13,8 @@ class EmailApplicationService(
     private val smtpEmailSender: EmailSenderPort,
 //    @Qualifier("sesEmailSender")
 //    private val sesEmailSender: EmailSenderPort,
-    private val templateRenderer: TemplateRendererPort
-): EmailUseCase {
-
+    private val templateRenderer: TemplateRendererPort,
+) : EmailUseCase {
     override suspend fun send(message: EmailMessage) {
         smtpEmailSender.send(message)
     }
@@ -26,45 +25,49 @@ class EmailApplicationService(
         postTitle: String,
         commenterName: String,
         commentContent: String,
-        postUrl: String
+        postUrl: String,
     ) {
-        val html = templateRenderer.render(
-            template = "mail/comment-notification",
-            variables = mapOf(
-                "receiverName" to receiverName,
-                "postTitle" to postTitle,
-                "commenterName" to commenterName,
-                "commentContent" to commentContent,
-                "postUrl" to postUrl
+        val html =
+            templateRenderer.render(
+                template = "mail/comment-notification",
+                variables =
+                    mapOf(
+                        "receiverName" to receiverName,
+                        "postTitle" to postTitle,
+                        "commenterName" to commenterName,
+                        "commentContent" to commentContent,
+                        "postUrl" to postUrl,
+                    ),
             )
-        )
         smtpEmailSender.send(
             EmailMessage(
                 to = to,
                 subject = "댓글이 달렸어요",
                 body = html,
-                isHtml = true
-            )
+                isHtml = true,
+            ),
         )
     }
 
     override suspend fun sendAccountRecoveryMail(
         to: String,
-        code: String
+        code: String,
     ) {
-        val html = templateRenderer.render(
-            template = "mail/account-recovery",
-            variables = mapOf(
-                "code" to code
+        val html =
+            templateRenderer.render(
+                template = "mail/account-recovery",
+                variables =
+                    mapOf(
+                        "code" to code,
+                    ),
             )
-        )
         smtpEmailSender.send(
             EmailMessage(
                 to = to,
                 subject = "계정 복구 코드",
                 body = html,
-                isHtml = true
-            )
+                isHtml = true,
+            ),
         )
     }
 }

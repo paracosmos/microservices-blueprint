@@ -11,11 +11,11 @@ interface EmailUseCase {
         postTitle: String,
         commenterName: String,
         commentContent: String,
-        postUrl: String
+        postUrl: String,
     )
 
     suspend fun sendAccountRecoveryMail(
         to: String,
-        code: String
+        code: String,
     )
 }

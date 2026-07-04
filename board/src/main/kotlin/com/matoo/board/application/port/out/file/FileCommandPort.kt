@@ -4,7 +4,11 @@ import com.matoo.board.domain.model.File
 import com.matoo.core.constant.IdType
 import com.matoo.core.port.CommandPort
 
-interface FileCommandPort : CommandPort<File>{
+interface FileCommandPort : CommandPort<File> {
     fun deleteById(id: IdType)
-    fun markUploaded(fileId: String, userId: String): Boolean
+
+    fun markUploaded(
+        fileId: String,
+        userId: String,
+    ): Boolean
 }

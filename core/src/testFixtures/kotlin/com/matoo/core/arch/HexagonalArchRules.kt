@@ -20,7 +20,6 @@ import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods
  * code without touching production sources (no baseline/freeze needed here).
  */
 object HexagonalArchRules {
-
     /** Imports only the service's production classes (tests excluded) for analysis. */
     fun importProductionClasses(basePackage: String): JavaClasses =
         ClassFileImporter()

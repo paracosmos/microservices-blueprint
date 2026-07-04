@@ -34,8 +34,10 @@ class BoardPublicController(
         val limit = size.coerceIn(1, MAX_PAGE_SIZE)
         // offset 은 Long 으로 끝까지 전달(큰 page 값에서 Int 오버플로로 음수가 되는 것을 방지).
         val offset = page.coerceAtLeast(0).toLong() * limit
-        val body = boardQueryUseCase.getPostList(limit, offset)
-            .map(PostSummaryResponse::from)
+        val body =
+            boardQueryUseCase
+                .getPostList(limit, offset)
+                .map(PostSummaryResponse::from)
         return ResponseEntity.ok(body)
     }
 
@@ -43,7 +45,7 @@ class BoardPublicController(
     @Operation(summary = "게시글 상세 조회", description = "게시글 본문과 댓글 목록을 조회한다. 작성자 내부 식별자는 노출하지 않는다.")
     @GetMapping("/{postId}")
     suspend fun getPost(
-        @PathVariable postId: String
+        @PathVariable postId: String,
     ): ResponseEntity<PostCommentResponse> {
         val result = boardQueryUseCase.getPostWithComments(postId)
         return ResponseEntity.ok(PostCommentResponse.from(result))

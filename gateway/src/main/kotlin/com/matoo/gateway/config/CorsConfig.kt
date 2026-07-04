@@ -14,23 +14,24 @@ import org.springframework.web.reactive.config.WebFluxConfigurer
 @Configuration
 @EnableWebFlux
 class CorsConfig(
-    @param:Value("\${cors.origins}") private val corsOrigins: Array<String>
+    @param:Value("\${cors.origins}") private val corsOrigins: Array<String>,
 ) : WebFluxConfigurer {
+    val allowedMethods =
+        arrayOf(
+            HttpMethod.GET.name(),
+            HttpMethod.POST.name(),
+            HttpMethod.PUT.name(),
+            HttpMethod.DELETE.name(),
+            HttpMethod.PATCH.name(),
+            HttpMethod.OPTIONS.name(),
+        )
 
-    val allowedMethods = arrayOf(
-        HttpMethod.GET.name(),
-        HttpMethod.POST.name(),
-        HttpMethod.PUT.name(),
-        HttpMethod.DELETE.name(),
-        HttpMethod.PATCH.name(),
-        HttpMethod.OPTIONS.name()
-    )
-
-    val allowedHeaders = arrayOf(
-        HttpHeaders.CONTENT_TYPE,
-        HttpHeaders.AUTHORIZATION,
-        "x-enc-id",
-    )
+    val allowedHeaders =
+        arrayOf(
+            HttpHeaders.CONTENT_TYPE,
+            HttpHeaders.AUTHORIZATION,
+            "x-enc-id",
+        )
 
     @Bean
     fun corsFilter(): CorsWebFilter {

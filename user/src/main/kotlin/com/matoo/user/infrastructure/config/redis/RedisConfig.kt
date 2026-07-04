@@ -11,11 +11,17 @@ import java.time.Duration
 
 @Configuration
 class RedisConfig {
+    companion object {
+        private const val POLL_TIMEOUT_SECONDS = 30L
+    }
+
     @Bean
     fun streamReceiver(factory: ReactiveRedisConnectionFactory): StreamReceiver<String, MapRecord<String, String, String>> {
-        val options = StreamReceiver.StreamReceiverOptions.builder()
-            .pollTimeout(Duration.ofSeconds(30))
-            .build()
+        val options =
+            StreamReceiver.StreamReceiverOptions
+                .builder()
+                .pollTimeout(Duration.ofSeconds(POLL_TIMEOUT_SECONDS))
+                .build()
         return StreamReceiver.create(factory, options)
     }
 

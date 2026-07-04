@@ -17,24 +17,18 @@ class CommentEntity(
     @Id
     @Column(name = "comment_id", nullable = false)
     val commentId: IdType,
-
     @Column(name = "post_id", nullable = false)
     var postId: IdType,
-
     @Column(name = "user_id", nullable = false)
     var userId: IdType,
-
     @Column(name = "content", columnDefinition = "TEXT", nullable = false)
     var content: String,
-
     @Column(name = "created_at", nullable = false, updatable = false)
     var createdAt: Instant?,
-
     @Column(name = "updated_at")
     var updatedAt: Instant? = null,
-
     @Column(name = "deleted_at")
-    var deletedAt: Instant? = null
+    var deletedAt: Instant? = null,
 ) {
     @PrePersist
     fun onCreate() {

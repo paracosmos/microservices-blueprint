@@ -12,6 +12,8 @@ import org.springframework.context.annotation.Import
 @Import(GatewayModuleConfig::class)
 class GatewayApplication
 
+// runApplication(*args) is the canonical Spring Boot Kotlin entry point; the spread is required.
+@Suppress("SpreadOperator")
 fun main(args: Array<String>) {
     CoreUtil.initEnv()
     runApplication<GatewayApplication>(*args)

@@ -12,5 +12,5 @@ data class CommentNotificationCommand(
     val commenterId: String,
     val postAuthorId: String?,
     val postTitle: String?,
-    val content: String?
+    val content: String?,
 )

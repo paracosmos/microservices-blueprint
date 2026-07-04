@@ -7,7 +7,7 @@ import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 import java.time.Instant
 
-interface FileJpaRepository : JpaRepository<FileEntity, IdType>{
+interface FileJpaRepository : JpaRepository<FileEntity, IdType> {
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
         """
@@ -15,10 +15,10 @@ interface FileJpaRepository : JpaRepository<FileEntity, IdType>{
            set f.deletedAt = :now               
          where f.fileId = :id
            and f.deletedAt is null
-        """
+        """,
     )
     fun softDeleteById(
         @Param("id") id: IdType,
-        @Param("now") now: Instant = Instant.now()
+        @Param("now") now: Instant = Instant.now(),
     ): Int
 }

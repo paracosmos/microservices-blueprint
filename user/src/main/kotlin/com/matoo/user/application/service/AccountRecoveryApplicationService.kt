@@ -34,7 +34,6 @@ class AccountRecoveryApplicationService(
     private val recoveryProperties: RecoveryProperties,
     private val recoveryScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : AccountRecoveryUseCase {
-
     private val logger = LoggerFactory.getLogger(this::class.java)
 
     override suspend fun requestRecovery(email: String) {
@@ -59,7 +58,10 @@ class AccountRecoveryApplicationService(
         }
     }
 
-    override suspend fun confirmRecovery(email: String, code: String) {
+    override suspend fun confirmRecovery(
+        email: String,
+        code: String,
+    ) {
         val storedHash = recoveryCodeStorePort.find(email) ?: fail()
 
         val attempts = recoveryCodeStorePort.incrementAttempts(email)
@@ -81,6 +83,5 @@ class AccountRecoveryApplicationService(
     }
 
     // 모든 실패를 동일한 예외로 수렴시켜 활성/탈퇴/미존재를 구분당하지 않게 한다.
-    private fun fail(): Nothing =
-        throw DomainException(ErrorCode.BAD_REQUEST, "INVALID_RECOVERY_REQUEST")
+    private fun fail(): Nothing = throw DomainException(ErrorCode.BAD_REQUEST, "INVALID_RECOVERY_REQUEST")
 }

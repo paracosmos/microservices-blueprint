@@ -8,22 +8,24 @@ import org.springframework.stereotype.Component
 
 @Component
 class UserTermsAgreementPersistenceAdapter(
-    private val repo: UserTermsAgreementJpaRepository
-) : UserTermsAgreementCommandPort, UserTermsAgreementQueryPort {
-
+    private val repo: UserTermsAgreementJpaRepository,
+) : UserTermsAgreementCommandPort,
+    UserTermsAgreementQueryPort {
     override fun findAgreements(userId: String): List<UserTermsAgreement> =
         repo.findAllByIdUserId(userId).map(UserTermsAgreementMapper::toDomain)
 
-    override fun hasAgreed(userId: String, termsId: String): Boolean =
-        repo.existsByIdUserIdAndIdTermsId(userId, termsId)
+    override fun hasAgreed(
+        userId: String,
+        termsId: String,
+    ): Boolean = repo.existsByIdUserIdAndIdTermsId(userId, termsId)
 
     override fun agree(
         userId: String,
-        agreeTermCommand: AgreeTermCommand
+        agreeTermCommand: AgreeTermCommand,
     ) {
         val id = UserTermsAgreementId(userId = userId, termsId = agreeTermCommand.id)
         repo.save(
-            UserTermsAgreementEntity(id = id, agree = agreeTermCommand.agree)
+            UserTermsAgreementEntity(id = id, agree = agreeTermCommand.agree),
         )
     }
 }

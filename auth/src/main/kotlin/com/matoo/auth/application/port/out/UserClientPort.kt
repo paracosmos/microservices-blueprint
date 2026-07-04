@@ -6,5 +6,6 @@ import com.matoo.core.dto.user.SigninResponse
 
 interface UserClientPort {
     suspend fun signinLocal(body: LocalSigninRequest): SigninResponse
+
     suspend fun signinOAuth(body: OAuthSigninRequest): SigninResponse
 }

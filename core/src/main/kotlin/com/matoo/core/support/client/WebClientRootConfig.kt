@@ -11,12 +11,9 @@ import org.springframework.web.reactive.function.client.WebClient
 
 @Configuration
 class WebClientRootConfig {
-
     @Bean
     @Qualifier("externalWebClientBuilder")
-    fun externalWebClientBuilder(
-        customizers: ObjectProvider<WebClientCustomizer>
-    ): WebClient.Builder {
+    fun externalWebClientBuilder(customizers: ObjectProvider<WebClientCustomizer>): WebClient.Builder {
         val builder = WebClient.builder()
         customizers.orderedStream().forEach { it.customize(builder) }
         return builder
@@ -25,9 +22,7 @@ class WebClientRootConfig {
     @Bean
     @Primary
     @LoadBalanced
-    fun internalWebClientBuilder(
-        customizers: ObjectProvider<WebClientCustomizer>
-    ): WebClient.Builder {
+    fun internalWebClientBuilder(customizers: ObjectProvider<WebClientCustomizer>): WebClient.Builder {
         val builder = WebClient.builder()
         customizers.orderedStream().forEach { it.customize(builder) }
         return builder

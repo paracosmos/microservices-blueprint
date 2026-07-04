@@ -7,5 +7,5 @@ class UserTermsAgreement(
     val termsId: String,
     val agree: Boolean,
     val createdAt: Instant?,
-    val updatedAt: Instant?
+    val updatedAt: Instant?,
 )

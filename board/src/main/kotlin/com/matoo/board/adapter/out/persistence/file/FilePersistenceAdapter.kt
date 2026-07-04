@@ -11,9 +11,9 @@ import org.springframework.stereotype.Component
 @Component
 class FilePersistenceAdapter(
     private val fileJpaRepository: FileJpaRepository,
-    private val fileMapper: FileMapper
-) : FileCommandPort, FileQueryPort {
-
+    private val fileMapper: FileMapper,
+) : FileCommandPort,
+    FileQueryPort {
     override fun save(data: File): File {
         val entity = fileMapper.toEntity(data)
         val saved = fileJpaRepository.save(entity)
@@ -24,7 +24,10 @@ class FilePersistenceAdapter(
         fileJpaRepository.softDeleteById(id)
     }
 
-    override fun markUploaded(fileId: String, userId: String): Boolean {
+    override fun markUploaded(
+        fileId: String,
+        userId: String,
+    ): Boolean {
         val entity = fileJpaRepository.findByIdOrNull(fileId) ?: return false
         entity.status = FileStatus.ACTIVE
         fileJpaRepository.save(entity)

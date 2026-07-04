@@ -8,5 +8,5 @@ data class EventEnvelope<T : EventDto>(
     val occurredAt: Instant = Instant.now(),
     val type: String,
     val version: Int = 1,
-    val data: T
+    val data: T,
 )

@@ -7,8 +7,6 @@ import org.springframework.context.annotation.Configuration
 
 @Configuration
 class QueryDslConfig {
-
     @Bean
-    fun jpaQueryFactory(entityManager: EntityManager): JPAQueryFactory =
-        JPAQueryFactory(entityManager)
+    fun jpaQueryFactory(entityManager: EntityManager): JPAQueryFactory = JPAQueryFactory(entityManager)
 }

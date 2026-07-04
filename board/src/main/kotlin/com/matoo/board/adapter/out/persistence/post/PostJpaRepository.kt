@@ -8,7 +8,6 @@ import org.springframework.data.repository.query.Param
 import java.time.Instant
 
 interface PostJpaRepository : JpaRepository<PostEntity, IdType> {
-
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
         """
@@ -16,11 +15,10 @@ interface PostJpaRepository : JpaRepository<PostEntity, IdType> {
            set p.deletedAt = :now               
          where p.postId = :id
            and p.deletedAt is null
-        """
+        """,
     )
     fun softDeleteById(
         @Param("id") id: IdType,
-        @Param("now") now: Instant = Instant.now()
+        @Param("now") now: Instant = Instant.now(),
     ): Int
-
 }

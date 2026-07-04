@@ -28,7 +28,6 @@ import kotlin.test.assertNull
 @SpringBootTest
 @ActiveProfiles("test")
 class UserTxRollbackTest {
-
     class BoomException : RuntimeException("write then boom")
 
     @Autowired
@@ -37,7 +36,10 @@ class UserTxRollbackTest {
     @Autowired
     lateinit var userJpaRepository: UserJpaRepository
 
-    private fun newUser(userId: String, email: String) = UserEntity(
+    private fun newUser(
+        userId: String,
+        email: String,
+    ) = UserEntity(
         userId = userId,
         email = email,
         name = null,
@@ -62,7 +64,7 @@ class UserTxRollbackTest {
 
         assertNull(
             userJpaRepository.findByIdOrNull(userId),
-            "the user written inside the tx must be rolled back on failure"
+            "the user written inside the tx must be rolled back on failure",
         )
     }
 
@@ -76,7 +78,7 @@ class UserTxRollbackTest {
 
         assertNotNull(
             userJpaRepository.findByIdOrNull(userId),
-            "a successful tx must commit the user"
+            "a successful tx must commit the user",
         )
     }
 }

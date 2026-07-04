@@ -15,6 +15,5 @@ import org.springframework.transaction.PlatformTransactionManager
 @Configuration
 class TxSupportConfig {
     @Bean
-    fun txExecutor(transactionManager: PlatformTransactionManager): TxExecutor =
-        SpringTxExecutor(transactionManager)
+    fun txExecutor(transactionManager: PlatformTransactionManager): TxExecutor = SpringTxExecutor(transactionManager)
 }

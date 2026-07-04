@@ -12,9 +12,8 @@ import org.springframework.stereotype.Component
  */
 @Component
 class CommentCreatedHandler(
-    private val commentNotificationUseCase: CommentNotificationUseCase
+    private val commentNotificationUseCase: CommentNotificationUseCase,
 ) : EventHandler<CommentCreatedEvent> {
-
     override suspend fun handle(event: CommentCreatedEvent): Boolean =
         commentNotificationUseCase.notify(
             CommentNotificationCommand(
@@ -23,7 +22,7 @@ class CommentCreatedHandler(
                 commenterId = event.userId,
                 postAuthorId = event.postAuthorId,
                 postTitle = event.postTitle,
-                content = event.content
-            )
+                content = event.content,
+            ),
         )
 }

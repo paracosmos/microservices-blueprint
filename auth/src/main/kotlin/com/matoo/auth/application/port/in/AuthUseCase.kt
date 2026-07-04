@@ -6,5 +6,6 @@ import com.matoo.auth.application.model.OAuthRequestModel
 
 interface AuthUseCase {
     suspend fun auth(authRequestModel: AuthRequestModel): AuthResponseModel
+
     suspend fun oauth(oauthRequestModel: OAuthRequestModel): AuthResponseModel
 }

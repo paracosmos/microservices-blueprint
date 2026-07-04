@@ -11,5 +11,8 @@ interface AccountRecoveryUseCase {
      * 복구 코드 제출. 코드 대조·일회성 소모·시도 제한을 거쳐 통과하면 계정을 복구한다.
      * 실패는 원인 불문 균일하게 [com.matoo.core.support.exception.DomainException] BAD_REQUEST 로 던진다.
      */
-    suspend fun confirmRecovery(email: String, code: String)
+    suspend fun confirmRecovery(
+        email: String,
+        code: String,
+    )
 }

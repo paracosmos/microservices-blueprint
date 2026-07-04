@@ -11,5 +11,5 @@ data class PostSummary(
     val postId: IdType,
     val title: String,
     val createdAt: Instant?,
-    val commentCount: Long
+    val commentCount: Long,
 )

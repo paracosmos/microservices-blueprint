@@ -17,15 +17,15 @@ import org.springframework.transaction.support.TransactionTemplate
  * correctly. Do not swallow exceptions inside the block — a caught-then-returned
  * exception commits.
  */
-class SpringTxExecutor(transactionManager: PlatformTransactionManager) : TxExecutor {
+class SpringTxExecutor(
+    transactionManager: PlatformTransactionManager,
+) : TxExecutor {
     private val write = TransactionTemplate(transactionManager)
     private val read = TransactionTemplate(transactionManager).apply { isReadOnly = true }
 
     @Suppress("UNCHECKED_CAST")
-    override suspend fun <T> tx(block: () -> T): T =
-        withContext(Dispatchers.IO) { write.execute { block() } as T }
+    override suspend fun <T> tx(block: () -> T): T = withContext(Dispatchers.IO) { write.execute { block() } as T }
 
     @Suppress("UNCHECKED_CAST")
-    override suspend fun <T> readTx(block: () -> T): T =
-        withContext(Dispatchers.IO) { read.execute { block() } as T }
+    override suspend fun <T> readTx(block: () -> T): T = withContext(Dispatchers.IO) { read.execute { block() } as T }
 }

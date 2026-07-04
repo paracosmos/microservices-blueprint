@@ -1,10 +1,10 @@
 package com.matoo.board.application.service.file
 
 import com.matoo.board.application.model.FileInfo
-import com.matoo.board.application.port.`in`.FileUseCase
 import com.matoo.board.application.model.PresignCommand
 import com.matoo.board.application.model.PresignResult
 import com.matoo.board.application.model.toFileInfo
+import com.matoo.board.application.port.`in`.FileUseCase
 import com.matoo.board.application.port.out.file.FileCommandPort
 import com.matoo.board.application.port.out.file.FileQueryPort
 import com.matoo.board.application.port.out.file.FileStoragePort
@@ -26,25 +26,32 @@ class FileService(
     private val fileQueryPort: FileQueryPort,
     private val txExecutor: TxExecutor,
 ) : FileUseCase {
-
     private val storage = storagePort.provider()
 
     override suspend fun upload(
-        userId: String, filePart: FilePart
+        userId: String,
+        filePart: FilePart,
     ): FileInfo {
         val fileId = CoreUtil.generateId()
         val key = generateStorageKey(fileId, filePart.filename())
         val bytes = readAllBytesWithLimit(filePart)
         val fileName = filePart.filename()
         val mimeType =
-            filePart.headers().contentType?.toString()?.takeIf { it.isNotBlank() }
-                ?: MediaTypeFactory.getMediaType(fileName).map { it.toString() }
+            filePart
+                .headers()
+                .contentType
+                ?.toString()
+                ?.takeIf { it.isNotBlank() }
+                ?: MediaTypeFactory
+                    .getMediaType(fileName)
+                    .map { it.toString() }
                     .orElse(MediaType.APPLICATION_OCTET_STREAM_VALUE)
-        val stored = storagePort.upload(
-            key = key,
-            inputStream = bytes.inputStream(),
-            contentType = mimeType
-        )
+        val stored =
+            storagePort.upload(
+                key = key,
+                inputStream = bytes.inputStream(),
+                contentType = mimeType,
+            )
         txExecutor.tx {
             fileCommandPort.save(
                 File(
@@ -55,8 +62,8 @@ class FileService(
                     fileName = fileName,
                     mimeType = mimeType,
                     fileSize = bytes.size.toLong(),
-                    status = FileStatus.ACTIVE
-                )
+                    status = FileStatus.ACTIVE,
+                ),
             )
         }
         return FileInfo(
@@ -66,10 +73,9 @@ class FileService(
             url = stored.url,
             fileName = filePart.filename(),
             mimeType = filePart.headers().contentType?.toString(),
-            fileSize = bytes.size.toLong()
+            fileSize = bytes.size.toLong(),
         )
     }
-
 
     private suspend fun readAllBytesWithLimit(filePart: FilePart): ByteArray {
         val dataBuffer = DataBufferUtils.join(filePart.content()).awaitSingle()
@@ -83,7 +89,8 @@ class FileService(
     }
 
     override suspend fun delete(
-        userId: String, fileId: String
+        userId: String,
+        fileId: String,
     ): Boolean {
         val file = txExecutor.readTx { fileQueryPort.findById(fileId) } ?: return false
         // 소유자만 삭제 가능(IDOR 방지). 소유자 미지정(null) 파일은 허용.
@@ -98,13 +105,17 @@ class FileService(
     }
 
     override suspend fun presign(
-        userId: String, command: PresignCommand
+        userId: String,
+        command: PresignCommand,
     ): PresignResult {
         val fileId = CoreUtil.generateId()
         val key = generateStorageKey(fileId, command.fileName)
-        val presigned = storagePort.signUpload(
-            key = key, contentType = command.contentType, size = command.size
-        )
+        val presigned =
+            storagePort.signUpload(
+                key = key,
+                contentType = command.contentType,
+                size = command.size,
+            )
         txExecutor.tx {
             fileCommandPort.save(
                 File(
@@ -115,16 +126,23 @@ class FileService(
                     fileName = command.fileName,
                     mimeType = command.contentType,
                     fileSize = command.size,
-                )
+                ),
             )
         }
         return PresignResult(
-            uploadUrl = presigned.uploadUrl, fileId = fileId, expiresInSec = presigned.expiresInSec, url = presigned.url
+            uploadUrl = presigned.uploadUrl,
+            fileId = fileId,
+            expiresInSec = presigned.expiresInSec,
+            url = presigned.url,
         )
     }
 
+    // Guard-clause early returns (not found / IDOR / already-active / missing object) keep the
+    // authorization ordering explicit; collapsing them would hurt readability.
+    @Suppress("ReturnCount")
     override suspend fun presignCallback(
-        userId: String, fileId: String
+        userId: String,
+        fileId: String,
     ): FileInfo? {
         val file = txExecutor.readTx { fileQueryPort.findById(fileId) } ?: return null
         // 소유자 검사를 ACTIVE 반환보다 먼저 수행해야 타인의 fileId 로 storageKey/fileName/mimeType 이 유출되지 않는다(IDOR 방지).
@@ -140,5 +158,8 @@ class FileService(
         return file.toFileInfo()
     }
 
-    private fun generateStorageKey(fileId: String, fileName: String): String = "files/$fileId/$fileName"
+    private fun generateStorageKey(
+        fileId: String,
+        fileName: String,
+    ): String = "files/$fileId/$fileName"
 }

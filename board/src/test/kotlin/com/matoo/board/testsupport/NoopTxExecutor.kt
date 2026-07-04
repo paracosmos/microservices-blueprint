@@ -8,5 +8,6 @@ import com.matoo.core.support.transaction.TxExecutor
  */
 class NoopTxExecutor : TxExecutor {
     override suspend fun <T> tx(block: () -> T): T = block()
+
     override suspend fun <T> readTx(block: () -> T): T = block()
 }

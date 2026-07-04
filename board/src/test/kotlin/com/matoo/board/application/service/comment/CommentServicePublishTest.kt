@@ -23,90 +23,108 @@ import kotlin.test.assertNotNull
  * 그리고 post 조회 + comment 저장 DB 호출 2건이 단일 tx 블록 안에서 수행되는지(원자성)를 검증한다.
  */
 class CommentServicePublishTest {
-
     private class CapturingEventPublisher : EventPublisher {
         var capturedTopic: EventTopic? = null
         var capturedData: EventDto? = null
-        override suspend fun publish(topic: EventTopic, data: EventDto): Boolean {
+
+        override suspend fun publish(
+            topic: EventTopic,
+            data: EventDto,
+        ): Boolean {
             capturedTopic = topic
             capturedData = data
             return true
         }
     }
 
-    private class FakePostQueryPort(private val post: Post?) : PostQueryPort {
+    private class FakePostQueryPort(
+        private val post: Post?,
+    ) : PostQueryPort {
         override fun findById(id: IdType): Post? = post
     }
 
     private class RecordingCommentCommandPort : CommentCommandPort {
         override fun save(data: Comment): Comment = data
+
         override fun deleteById(id: IdType) = Unit
+
         override fun deleteByPostId(id: IdType) = Unit
     }
 
     @Test
-    fun `publishes enriched CommentCreatedEvent with post author, title, content`() = runBlocking {
-        val post = Post(postId = "p-1", userId = "author-1", title = "게시글 제목", content = "본문")
-        val publisher = CapturingEventPublisher()
-        val service = CommentService(
-            commentCommandPort = RecordingCommentCommandPort(),
-            repositoryPort = FakePostQueryPort(post),
-            eventPublisher = publisher,
-            txExecutor = NoopTxExecutor()
-        )
+    fun `publishes enriched CommentCreatedEvent with post author, title, content`() =
+        runBlocking {
+            val post = Post(postId = "p-1", userId = "author-1", title = "게시글 제목", content = "본문")
+            val publisher = CapturingEventPublisher()
+            val service =
+                CommentService(
+                    commentCommandPort = RecordingCommentCommandPort(),
+                    repositoryPort = FakePostQueryPort(post),
+                    eventPublisher = publisher,
+                    txExecutor = NoopTxExecutor(),
+                )
 
-        val saved = service.addComment(postId = "p-1", userId = "commenter-1", content = "새 댓글")
+            val saved = service.addComment(postId = "p-1", userId = "commenter-1", content = "새 댓글")
 
-        assertEquals(UserEventTopic.COMMENT_CREATED, publisher.capturedTopic)
-        val event = publisher.capturedData as CommentCreatedEvent
-        assertEquals(saved.commentId, event.commentId)
-        assertEquals("p-1", event.postId)
-        assertEquals("commenter-1", event.userId)
-        assertEquals("author-1", event.postAuthorId)
-        assertEquals("게시글 제목", event.postTitle)
-        assertEquals("새 댓글", event.content)
-    }
+            assertEquals(UserEventTopic.COMMENT_CREATED, publisher.capturedTopic)
+            val event = publisher.capturedData as CommentCreatedEvent
+            assertEquals(saved.commentId, event.commentId)
+            assertEquals("p-1", event.postId)
+            assertEquals("commenter-1", event.userId)
+            assertEquals("author-1", event.postAuthorId)
+            assertEquals("게시글 제목", event.postTitle)
+            assertEquals("새 댓글", event.content)
+        }
 
     @Test
-    fun `post lookup and comment save run inside a single tx block`() = runBlocking {
-        val calls = mutableListOf<String>()
-        val post = Post(postId = "p-1", userId = "author-1", title = "t", content = "c")
-        val tx = object : com.matoo.core.support.transaction.TxExecutor {
-            var insideTx = false
-            override suspend fun <T> tx(block: () -> T): T {
-                insideTx = true
-                try {
-                    return block()
-                } finally {
-                    insideTx = false
+    fun `post lookup and comment save run inside a single tx block`() =
+        runBlocking {
+            val calls = mutableListOf<String>()
+            val post = Post(postId = "p-1", userId = "author-1", title = "t", content = "c")
+            val tx =
+                object : com.matoo.core.support.transaction.TxExecutor {
+                    var insideTx = false
+
+                    override suspend fun <T> tx(block: () -> T): T {
+                        insideTx = true
+                        try {
+                            return block()
+                        } finally {
+                            insideTx = false
+                        }
+                    }
+
+                    override suspend fun <T> readTx(block: () -> T): T = block()
                 }
-            }
-            override suspend fun <T> readTx(block: () -> T): T = block()
-        }
-        val queryPort = object : PostQueryPort {
-            override fun findById(id: IdType): Post? {
-                calls.add(if (tx.insideTx) "findById@tx" else "findById@outside")
-                return post
-            }
-        }
-        val commandPort = object : CommentCommandPort {
-            override fun save(data: Comment): Comment {
-                calls.add(if (tx.insideTx) "save@tx" else "save@outside")
-                return data
-            }
-            override fun deleteById(id: IdType) = Unit
-            override fun deleteByPostId(id: IdType) = Unit
-        }
-        val service = CommentService(
-            commentCommandPort = commandPort,
-            repositoryPort = queryPort,
-            eventPublisher = CapturingEventPublisher(),
-            txExecutor = tx
-        )
+            val queryPort =
+                object : PostQueryPort {
+                    override fun findById(id: IdType): Post? {
+                        calls.add(if (tx.insideTx) "findById@tx" else "findById@outside")
+                        return post
+                    }
+                }
+            val commandPort =
+                object : CommentCommandPort {
+                    override fun save(data: Comment): Comment {
+                        calls.add(if (tx.insideTx) "save@tx" else "save@outside")
+                        return data
+                    }
 
-        service.addComment(postId = "p-1", userId = "commenter-1", content = "x")
+                    override fun deleteById(id: IdType) = Unit
 
-        assertEquals(listOf("findById@tx", "save@tx"), calls)
-        assertNotNull(post)
-    }
+                    override fun deleteByPostId(id: IdType) = Unit
+                }
+            val service =
+                CommentService(
+                    commentCommandPort = commandPort,
+                    repositoryPort = queryPort,
+                    eventPublisher = CapturingEventPublisher(),
+                    txExecutor = tx,
+                )
+
+            service.addComment(postId = "p-1", userId = "commenter-1", content = "x")
+
+            assertEquals(listOf("findById@tx", "save@tx"), calls)
+            assertNotNull(post)
+        }
 }

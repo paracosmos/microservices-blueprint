@@ -12,7 +12,7 @@ class User private constructor(
     private var password: String?,
     private var name: String?,
     private val providers: MutableSet<Provider> = mutableSetOf(),
-    val createdAt: Instant = Instant.now()
+    val createdAt: Instant = Instant.now(),
 ) {
     private var updatedAt: Instant? = null
 
@@ -35,7 +35,7 @@ class User private constructor(
         oauthProvider: OAuthProvider,
         providerUid: String,
         providerName: String? = null,
-        providerPicture: String? = null
+        providerPicture: String? = null,
     ): Boolean {
         var touched = false
 
@@ -44,7 +44,7 @@ class User private constructor(
 
         if (provider == null) {
             providers.add(
-                Provider.oauth(oauthProvider, providerUid, providerName, providerPicture)
+                Provider.oauth(oauthProvider, providerUid, providerName, providerPicture),
             )
             touched = touch()
         } else {
@@ -60,11 +60,10 @@ class User private constructor(
         return touched
     }
 
-
     // 로그인
     fun verifyPassword(
         raw: String,
-        matcher: (String, String) -> Boolean
+        matcher: (String, String) -> Boolean,
     ) {
         requireNotNull(password) { "local account does not exist" }
         require(matcher(raw, password!!)) { "invalid password" }
@@ -76,21 +75,20 @@ class User private constructor(
     }
 
     fun encodedPassword(): String? = password
+
     fun providers(): Set<Provider> = providers.toSet()
+
     fun name(): String? = name
 
-    fun hasProvider(key: ProviderKey): Boolean {
-        return providers.any { it.providerKey == key }
-    }
+    fun hasProvider(key: ProviderKey): Boolean = providers.any { it.providerKey == key }
 
-    override fun toString(): String =
-        "User(userId=$userId, email=$email)"
+    override fun toString(): String = "User(userId=$userId, email=$email)"
 
     companion object {
         fun create(
             userId: IdType,
             email: String,
-            name: String?
+            name: String?,
         ): User =
             User(
                 userId = userId,
@@ -98,7 +96,7 @@ class User private constructor(
                 name = name,
                 password = null,
                 providers = mutableSetOf(),
-                createdAt = Instant.now()
+                createdAt = Instant.now(),
             )
 
         fun retrieve(
@@ -107,7 +105,7 @@ class User private constructor(
             password: String?,
             name: String?,
             createdAt: Instant,
-            providers: Set<Provider>
+            providers: Set<Provider>,
         ): User =
             User(
                 userId = userId,
@@ -115,7 +113,7 @@ class User private constructor(
                 name = name,
                 password = password,
                 providers = providers.toMutableSet(),
-                createdAt = createdAt
+                createdAt = createdAt,
             )
     }
 }

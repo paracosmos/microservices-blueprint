@@ -6,5 +6,8 @@ interface WebPushSenderPort {
     /**
      * @return true if delivered (2xx). false if subscription is invalid/expired (404/410 등) or hard failure.
      */
-    suspend fun send(subscription: PushSubscription, payloadJson: String): Boolean
+    suspend fun send(
+        subscription: PushSubscription,
+        payloadJson: String,
+    ): Boolean
 }

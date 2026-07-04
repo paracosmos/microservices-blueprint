@@ -11,14 +11,15 @@ import org.springframework.web.reactive.function.client.WebClient
 @Configuration
 class ExternalWebClientConfig(
     @param:Qualifier("externalWebClientBuilder")
-    private val externalBuilder: WebClient.Builder
+    private val externalBuilder: WebClient.Builder,
 ) {
     @Bean
     fun googleOAuthWebClient(
         @Value("\${google.oauth.uri}")
-        baseUrl: String
-    ): WebClient = externalBuilder
-        .baseUrl(baseUrl)
-        .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_FORM_URLENCODED_VALUE)
-        .build()
+        baseUrl: String,
+    ): WebClient =
+        externalBuilder
+            .baseUrl(baseUrl)
+            .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+            .build()
 }

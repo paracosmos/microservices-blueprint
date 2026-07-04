@@ -7,5 +7,5 @@ data class GoogleSignupRequest(
     @field:Valid
     val email: EmailType,
     val googleUid: String,
-    val name: String?
+    val name: String?,
 )

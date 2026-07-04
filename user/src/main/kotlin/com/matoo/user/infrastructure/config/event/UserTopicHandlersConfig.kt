@@ -10,14 +10,11 @@ import org.springframework.context.annotation.Configuration
 
 @Configuration
 class UserTopicHandlersConfig {
-
     @Bean
-    fun commentCreatedTopicHandler(
-        handler: CommentCreatedHandler
-    ): TopicHandler =
+    fun commentCreatedTopicHandler(handler: CommentCreatedHandler): TopicHandler =
         object : AbstractTopicHandler<CommentCreatedEvent>(
             topic = UserEventTopic.COMMENT_CREATED.value,
             dataType = CommentCreatedEvent::class.java,
-            handler = handler
+            handler = handler,
         ) {}
 }

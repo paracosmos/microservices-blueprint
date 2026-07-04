@@ -5,15 +5,15 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 @ConfigurationProperties(prefix = "email")
 data class EmailProperties(
     val smtp: Smtp,
-    val ses: Ses
+    val ses: Ses,
 ) {
     data class Smtp(
         val from: String,
-        val enabled: Boolean = true
+        val enabled: Boolean = true,
     )
 
     data class Ses(
         val from: String,
-        val enabled: Boolean = true
+        val enabled: Boolean = true,
     )
 }

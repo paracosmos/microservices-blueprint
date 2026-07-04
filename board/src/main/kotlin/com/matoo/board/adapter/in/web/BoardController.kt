@@ -1,7 +1,7 @@
 package com.matoo.board.adapter.`in`.web
 
-import com.matoo.board.adapter.`in`.web.dto.PostCreateRequest
 import com.matoo.board.adapter.`in`.web.dto.CommentCreateRequest
+import com.matoo.board.adapter.`in`.web.dto.PostCreateRequest
 import com.matoo.board.application.port.`in`.CommentUseCase
 import com.matoo.board.application.port.`in`.PostUseCase
 import com.matoo.board.domain.model.Post
@@ -34,7 +34,8 @@ class BoardController(
     @Operation(summary = "게시글 작성", description = "제목과 본문으로 새 게시글을 생성한다.")
     @PostMapping("/posts")
     suspend fun createPost(
-        @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String, @Valid @RequestBody req: PostCreateRequest
+        @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
+        @Valid @RequestBody req: PostCreateRequest,
     ): ResponseEntity<Post> {
         val body = postUseCase.create(userId, req.title, req.content)
         return ResponseEntity.ok(body)
@@ -45,7 +46,7 @@ class BoardController(
     suspend fun updatePost(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
         @PathVariable postId: String,
-        @Valid @RequestBody req: PostCreateRequest
+        @Valid @RequestBody req: PostCreateRequest,
     ): ResponseEntity<Post> {
         val body = postUseCase.update(postId, userId, req.title, req.content)
         return ResponseEntity.ok(body)
@@ -54,7 +55,8 @@ class BoardController(
     @Operation(summary = "게시글 삭제", description = "본인이 작성한 게시글을 삭제한다.")
     @DeleteMapping("/posts/{postId}")
     suspend fun deletePost(
-        @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String, @PathVariable postId: String
+        @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
+        @PathVariable postId: String,
     ): ResponseEntity<Unit> {
         postUseCase.delete(postId, userId)
         return ResponseEntity.ok().build()
@@ -65,10 +67,9 @@ class BoardController(
     suspend fun createComment(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
         @PathVariable postId: String,
-        @Valid @RequestBody req: CommentCreateRequest
+        @Valid @RequestBody req: CommentCreateRequest,
     ): ResponseEntity<Unit> {
         commentUseCase.addComment(postId, userId, req.content)
         return ResponseEntity.ok().build()
     }
-
 }

@@ -9,7 +9,6 @@ import com.matoo.core.dto.user.LocalSigninRequest
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
-import org.slf4j.LoggerFactory
 import org.springframework.validation.annotation.Validated
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -21,48 +20,49 @@ import org.springframework.web.bind.annotation.RestController
 @RestController
 @RequestMapping("/api/v1/auth")
 class AuthController(
-    private val authUseCase: AuthUseCase
+    private val authUseCase: AuthUseCase,
 ) {
-
-    private val logger = LoggerFactory.getLogger(this::class.java)
-
     @Operation(
         summary = "로컬 로그인",
-        description = "이메일과 비밀번호로 인증하고 액세스/리프레시 토큰을 발급한다. 인증 없이 호출 가능하다."
+        description = "이메일과 비밀번호로 인증하고 액세스/리프레시 토큰을 발급한다. 인증 없이 호출 가능하다.",
     )
     @PostMapping("/login")
     suspend fun login(
         @Valid
-        @RequestBody request: LocalSigninRequest
+        @RequestBody request: LocalSigninRequest,
     ): AuthResponse {
-        val response = authUseCase.auth(
-            AuthRequestModel(
-                email = request.email.value,
-                password = request.password.value
+        val response =
+            authUseCase.auth(
+                AuthRequestModel(
+                    email = request.email.value,
+                    password = request.password.value,
+                ),
             )
-        )
         return AuthResponse(
             accessToken = response.accessToken,
-            refreshToken = response.refreshToken
+            refreshToken = response.refreshToken,
         )
     }
 
     @Operation(
         summary = "OAuth 로그인",
-        description = "OAuth 제공자(Google, Apple)의 인가 코드로 인증하고 액세스/리프레시 토큰을 발급한다. 인증 없이 호출 가능하다."
+        description = "OAuth 제공자(Google, Apple)의 인가 코드로 인증하고 액세스/리프레시 토큰을 발급한다. 인증 없이 호출 가능하다.",
     )
     @PostMapping("/oauth")
-    suspend fun oauth(@RequestBody request: OAuthRequest): AuthResponse {
-        val response = authUseCase.oauth(
-            OAuthRequestModel(
-                code = request.code,
-                codeVerifier = request.codeVerifier,
-                provider = request.provider,
+    suspend fun oauth(
+        @RequestBody request: OAuthRequest,
+    ): AuthResponse {
+        val response =
+            authUseCase.oauth(
+                OAuthRequestModel(
+                    code = request.code,
+                    codeVerifier = request.codeVerifier,
+                    provider = request.provider,
+                ),
             )
-        )
         return AuthResponse(
             accessToken = response.accessToken,
-            refreshToken = response.refreshToken
+            refreshToken = response.refreshToken,
         )
     }
 }

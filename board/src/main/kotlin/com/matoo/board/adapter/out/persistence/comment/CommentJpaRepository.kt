@@ -7,8 +7,7 @@ import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 import java.time.Instant
 
-interface CommentJpaRepository : JpaRepository<CommentEntity, IdType>{
-
+interface CommentJpaRepository : JpaRepository<CommentEntity, IdType> {
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
         """
@@ -16,11 +15,11 @@ interface CommentJpaRepository : JpaRepository<CommentEntity, IdType>{
            set c.deletedAt = :now
          where c.commentId = :id
            and c.deletedAt is null
-        """
+        """,
     )
     fun softDeleteById(
         @Param("id") id: IdType,
-        @Param("now") now: Instant = Instant.now()
+        @Param("now") now: Instant = Instant.now(),
     ): Int
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
@@ -30,11 +29,10 @@ interface CommentJpaRepository : JpaRepository<CommentEntity, IdType>{
            set c.deletedAt = :now
          where c.postId = :postId
            and c.deletedAt is null
-        """
+        """,
     )
     fun softDeleteByPostId(
         @Param("postId") postId: IdType,
-        @Param("now") now: Instant = Instant.now()
+        @Param("now") now: Instant = Instant.now(),
     ): Int
-
 }

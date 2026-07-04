@@ -35,12 +35,17 @@ object RecoveryCode {
     }
 
     fun hash(raw: String): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-            .digest(raw.toByteArray(Charsets.UTF_8))
+        val digest =
+            MessageDigest
+                .getInstance("SHA-256")
+                .digest(raw.toByteArray(Charsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it) }
     }
 
-    fun matches(raw: String, storedHash: String): Boolean {
+    fun matches(
+        raw: String,
+        storedHash: String,
+    ): Boolean {
         val computed = hash(raw).toByteArray(Charsets.UTF_8)
         val stored = storedHash.toByteArray(Charsets.UTF_8)
         return MessageDigest.isEqual(computed, stored)

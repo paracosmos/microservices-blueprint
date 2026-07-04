@@ -22,22 +22,21 @@ import org.springframework.web.bind.annotation.RestController
 @RestController
 @RequestMapping("/api/v1/user/push")
 class PushController(
-    private val pushUseCase: PushUseCase
+    private val pushUseCase: PushUseCase,
 ) {
-
     @Operation(summary = "웹푸시 구독", description = "호출자(X-User-Id)의 웹푸시 구독 정보를 등록한다.")
     @PostMapping("/subscribe")
     suspend fun subscribe(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
-        @RequestBody req: PushSubscribeRequest
+        @RequestBody req: PushSubscribeRequest,
     ): ResponseEntity<Void> {
         pushUseCase.subscribe(
             userId,
             PushSubscribeCommand(
                 endpoint = req.endpoint,
                 p256dh = req.keys.p256dh,
-                auth = req.keys.auth
-            )
+                auth = req.keys.auth,
+            ),
         )
         return ResponseEntity.status(HttpStatus.CREATED).build()
     }
@@ -46,7 +45,7 @@ class PushController(
     @DeleteMapping("/subscribe")
     suspend fun unsubscribe(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
-        @RequestParam endpoint: String
+        @RequestParam endpoint: String,
     ): ResponseEntity<Void> {
         pushUseCase.unsubscribe(userId, endpoint)
         return ResponseEntity.noContent().build()

@@ -9,35 +9,27 @@ import org.springframework.stereotype.Repository
 @Repository
 class UserPersistenceAdapter(
     private val userJpaRepository: UserJpaRepository,
-    private val userMapper: UserMapper
-) : UserCommandPort, UserQueryPort {
+    private val userMapper: UserMapper,
+) : UserCommandPort,
+    UserQueryPort {
     override fun save(data: User): User {
         val entity = userMapper.toEntity(user = data)
         val saved = userJpaRepository.save(entity)
         return userMapper.toDomain(saved)
     }
 
-    override fun findByEmail(email: String): User? {
-        return userJpaRepository.findByEmail(email)?.let { userMapper.toDomain(it) }
-    }
+    override fun findByEmail(email: String): User? = userJpaRepository.findByEmail(email)?.let { userMapper.toDomain(it) }
 
     override fun findById(id: String): User? {
         val user = userJpaRepository.findByUserId(id)
         return user?.let { userMapper.toDomain(it) }
     }
 
+    override fun existsByEmail(email: String): Boolean = userJpaRepository.existsByEmail(email)
 
-    override fun existsByEmail(email: String): Boolean {
-        return userJpaRepository.existsByEmail(email)
-    }
+    override fun restoreByUserId(userId: IdType): Int = userJpaRepository.restoreByUserId(userId)
 
-    override fun restoreByUserId(userId: IdType): Int {
-        return userJpaRepository.restoreByUserId(userId)
-    }
-
-    override fun findDeletedUserIdByEmail(email: String): IdType? {
-        return userJpaRepository.findDeletedUserIdByEmail(email)
-    }
+    override fun findDeletedUserIdByEmail(email: String): IdType? = userJpaRepository.findDeletedUserIdByEmail(email)
 
     override fun deleteById(id: IdType) {
         userJpaRepository.softDeleteById(id)

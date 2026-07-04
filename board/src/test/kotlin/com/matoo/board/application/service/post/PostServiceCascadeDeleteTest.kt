@@ -23,11 +23,16 @@ import kotlin.test.assertNull
  * 인가 실패(비소유자) 시에는 둘 다 호출되지 않아야 한다.
  */
 class PostServiceCascadeDeleteTest {
-
-    private class FakePostPorts(private val stored: Post?) : PostQueryPort, PostCommandPort {
+    private class FakePostPorts(
+        private val stored: Post?,
+    ) : PostQueryPort,
+        PostCommandPort {
         var deletedId: IdType? = null
+
         override fun findById(id: IdType): Post? = stored?.takeIf { it.postId == id }
+
         override fun save(data: Post): Post = data
+
         override fun deleteById(id: IdType) {
             deletedId = id
         }
@@ -35,14 +40,20 @@ class PostServiceCascadeDeleteTest {
 
     private class FakeCommentCommandPort : CommentCommandPort {
         var deletedByPostId: IdType? = null
+
         override fun save(data: Comment): Comment = data
+
         override fun deleteById(id: IdType) {}
+
         override fun deleteByPostId(id: IdType) {
             deletedByPostId = id
         }
     }
 
-    private fun ownedPost(postId: String = "post-1", ownerId: String = "owner") = Post(
+    private fun ownedPost(
+        postId: String = "post-1",
+        ownerId: String = "owner",
+    ) = Post(
         postId = postId,
         userId = ownerId,
         title = "title",
@@ -50,8 +61,10 @@ class PostServiceCascadeDeleteTest {
         createdAt = Instant.now(),
     )
 
-    private fun service(post: FakePostPorts, comment: FakeCommentCommandPort) =
-        PostService(post, post, comment, NoopTxExecutor())
+    private fun service(
+        post: FakePostPorts,
+        comment: FakeCommentCommandPort,
+    ) = PostService(post, post, comment, NoopTxExecutor())
 
     @Test
     fun `delete by the owner soft-deletes the post and cascades to its comments`() {
@@ -69,9 +82,10 @@ class PostServiceCascadeDeleteTest {
         val postPorts = FakePostPorts(ownedPost())
         val commentPort = FakeCommentCommandPort()
 
-        val ex = assertFailsWith<DomainException> {
-            runBlocking { service(postPorts, commentPort).delete("post-1", userId = "attacker") }
-        }
+        val ex =
+            assertFailsWith<DomainException> {
+                runBlocking { service(postPorts, commentPort).delete("post-1", userId = "attacker") }
+            }
 
         assertEquals(ErrorCode.FORBIDDEN, ex.errorCode)
         assertNull(postPorts.deletedId, "post delete must not be issued on authorization failure")

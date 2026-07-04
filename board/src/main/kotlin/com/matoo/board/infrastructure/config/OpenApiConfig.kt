@@ -9,7 +9,6 @@ import org.springframework.context.annotation.Configuration
 
 @Configuration
 class OpenApiConfig {
-
     companion object {
         const val BEARER_AUTH = "bearerAuth"
     }
@@ -23,15 +22,14 @@ class OpenApiConfig {
                 Info()
                     .title("Board API")
                     .description("게시판 서비스 API 문서")
-                    .version("v1")
-            )
-            .components(
+                    .version("v1"),
+            ).components(
                 Components().addSecuritySchemes(
                     BEARER_AUTH,
                     SecurityScheme()
                         .type(SecurityScheme.Type.HTTP)
                         .scheme("bearer")
-                        .bearerFormat("JWT")
-                )
+                        .bearerFormat("JWT"),
+                ),
             )
 }

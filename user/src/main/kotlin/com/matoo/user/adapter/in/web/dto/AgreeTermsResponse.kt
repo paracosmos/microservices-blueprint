@@ -10,7 +10,7 @@ data class AgreeTermsResponse(
     val termsId: String,
     val agree: Boolean,
     val agreeAt: Instant?,
-    val updatedAt: Instant?
+    val updatedAt: Instant?,
 ) {
     companion object {
         fun from(model: UserTermsAgreement): AgreeTermsResponse =
@@ -19,7 +19,7 @@ data class AgreeTermsResponse(
                 termsId = model.termsId,
                 agree = model.agree,
                 agreeAt = model.createdAt,
-                updatedAt = model.updatedAt
+                updatedAt = model.updatedAt,
             )
     }
 }

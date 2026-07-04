@@ -7,9 +7,7 @@ import org.springframework.test.context.ActiveProfiles
 @SpringBootTest
 @ActiveProfiles("test")
 class AuthApplicationTests {
-
     @Test
     fun contextLoads() {
     }
-
 }

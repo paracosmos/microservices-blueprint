@@ -13,14 +13,14 @@ import software.amazon.awssdk.services.sesv2.SesV2Client
 @Configuration
 @EnableConfigurationProperties(EmailProperties::class)
 class EmailConfig(
-    private val props: EmailProperties
+    private val props: EmailProperties,
 ) {
     @Bean("smtpEmailSender")
     @ConditionalOnProperty(prefix = "email.smtp", name = ["enabled"], havingValue = "true")
     fun smtpSender(mailSender: JavaMailSender): EmailSenderPort =
         GmailSmtpEmailClientAdapter(
             mailSender = mailSender,
-            defaultFrom = props.smtp.from
+            defaultFrom = props.smtp.from,
         )
 
     @Bean("sesEmailSender")
@@ -28,6 +28,6 @@ class EmailConfig(
     fun sesSender(ses: SesV2Client): EmailSenderPort =
         SesEmailClientAdapter(
             ses = ses,
-            defaultFrom = props.ses.from
+            defaultFrom = props.ses.from,
         )
 }

@@ -13,8 +13,8 @@ class CommentPersistenceAdapter(
     private val commentMapper: CommentMapper,
 //    private val entityManager: EntityManager,
 //    private val postRepository: PostRepositoryAdapter,  // postRepository.getReferenceById(data.postId)
-) : CommentCommandPort, CommentQueryPort {
-
+) : CommentCommandPort,
+    CommentQueryPort {
     override fun save(data: Comment): Comment {
 //        val postEntity = entityManager.getReference(PostEntity::class.java, data.postId)
         val entity = commentMapper.toEntity(data)

@@ -14,7 +14,6 @@ import kotlin.test.assertTrue
  * - matches: 정답 일치/오답 불일치, 대소문자 구분(정규화는 서비스 책임)
  */
 class RecoveryCodeTest {
-
     private val alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ".toSet()
 
     @Test

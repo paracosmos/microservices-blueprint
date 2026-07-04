@@ -10,5 +10,4 @@ import org.springframework.context.annotation.Import
     ReactiveContextFilter::class,
     GlobalExceptionHandler::class,
 )
-class GatewayModuleConfig {
-}
+class GatewayModuleConfig

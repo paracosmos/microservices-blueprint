@@ -5,9 +5,8 @@ import org.springframework.stereotype.Component
 
 @Component
 class FileMapper {
-
-    fun toEntity(file: File): FileEntity {
-        return FileEntity(
+    fun toEntity(file: File): FileEntity =
+        FileEntity(
             fileId = file.fileId,
             userId = file.userId,
             relatedId = file.relatedId,
@@ -21,10 +20,9 @@ class FileMapper {
             createdAt = file.createdAt,
             updatedAt = file.updatedAt,
         )
-    }
 
-    fun toDomain(fileEntity: FileEntity): File {
-        return File(
+    fun toDomain(fileEntity: FileEntity): File =
+        File(
             fileId = fileEntity.fileId,
             userId = fileEntity.userId,
             relatedId = fileEntity.relatedId,
@@ -36,7 +34,6 @@ class FileMapper {
             fileSize = fileEntity.fileSize,
             status = fileEntity.status,
             createdAt = fileEntity.createdAt,
-            updatedAt = fileEntity.updatedAt
+            updatedAt = fileEntity.updatedAt,
         )
-    }
 }

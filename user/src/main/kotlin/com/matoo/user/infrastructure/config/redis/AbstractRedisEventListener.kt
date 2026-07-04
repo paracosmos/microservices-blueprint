@@ -35,8 +35,20 @@ abstract class AbstractRedisEventListener<T : EventDto>(
     private val consumerScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     protected abstract val streamKeys: List<String>
     protected abstract val group: String
-    protected abstract suspend fun handleMessage(streamKey: String, fields: Map<String, String>): Boolean
 
+    companion object {
+        private const val MAX_BACKOFF_SECONDS = 30L
+    }
+
+    protected abstract suspend fun handleMessage(
+        streamKey: String,
+        fields: Map<String, String>,
+    ): Boolean
+
+    // Single cohesive consumer loop: group creation, resilient re-subscription, merged collection,
+    // and per-message ack. The spread(merge(*flows)) and broad per-message catch (isolate one bad
+    // record from killing the consumer) are intentional; splitting would obscure the flow.
+    @Suppress("LongMethod", "SpreadOperator", "TooGenericExceptionCaught")
     @PostConstruct
     fun consumeStream() {
         consumerScope.launch {
@@ -56,23 +68,25 @@ abstract class AbstractRedisEventListener<T : EventDto>(
                     streamReceiver
                         .receive(
                             Consumer.from(group, consumerName),
-                            StreamOffset.create(streamKey, ReadOffset.lastConsumed())
+                            StreamOffset.create(streamKey, ReadOffset.lastConsumed()),
                         )
                         // 일시적 Redis 오류(연결 끊김 등)를 스트림 완료로 바꾸면 컨슈머 코루틴이 조용히 죽는다.
                         // 에러를 error 로 남기고 지수 백오프로 무한 재구독해 컨슈머를 살려둔다.
                         // (구독은 launch 된 코루틴 안에서 지연 수행되므로 컨텍스트 로드 시 즉시 연결을 시도하지 않는다 = 오프라인 테스트 안전)
                         .retryWhen(
-                            Retry.backoff(Long.MAX_VALUE, Duration.ofSeconds(1))
-                                .maxBackoff(Duration.ofSeconds(30))
+                            Retry
+                                .backoff(Long.MAX_VALUE, Duration.ofSeconds(1))
+                                .maxBackoff(Duration.ofSeconds(MAX_BACKOFF_SECONDS))
                                 .transientErrors(true)
                                 .doBeforeRetry { signal ->
                                     logger.error(
                                         "Redis stream '{}' receive failed; resubscribing (retry {}).",
-                                        streamKey, signal.totalRetriesInARow() + 1, signal.failure()
+                                        streamKey,
+                                        signal.totalRetriesInARow() + 1,
+                                        signal.failure(),
                                     )
-                                }
-                        )
-                        .asFlow()
+                                },
+                        ).asFlow()
                 }
 
             val ops = redisTemplate.opsForStream<String, String>()
@@ -91,11 +105,13 @@ abstract class AbstractRedisEventListener<T : EventDto>(
                 try {
                     val success = handleMessage(streamKey, fields)
                     if (success) {
-                        ops.acknowledge(streamKey, group, recordId)
+                        ops
+                            .acknowledge(streamKey, group, recordId)
                             .onErrorResume { Mono.empty() }
                             .awaitSingleOrNull()
 
-                        ops.delete(streamKey, recordId)
+                        ops
+                            .delete(streamKey, recordId)
                             .onErrorResume { Mono.empty() }
                             .awaitSingleOrNull()
                     }
@@ -105,7 +121,6 @@ abstract class AbstractRedisEventListener<T : EventDto>(
                     // 예외도 ack 안 하면 pending 유지
                 }
             }
-
         }
     }
 

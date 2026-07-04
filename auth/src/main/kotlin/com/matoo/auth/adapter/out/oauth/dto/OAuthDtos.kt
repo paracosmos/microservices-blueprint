@@ -8,19 +8,19 @@ data class Jwk(
     val e: String,
     val alg: String,
     val kty: String,
-    val use: String
+    val use: String,
 )
 
 data class JwkResponse(
-    val keys: List<Jwk>
+    val keys: List<Jwk>,
 )
 
 data class AuthorizationCode(
-    val code: String
+    val code: String,
 )
 
 data class IdTokenRequest(
-    val idToken: String
+    val idToken: String,
 )
 
 data class GoogleTokenResponse(
@@ -28,14 +28,14 @@ data class GoogleTokenResponse(
     @param:JsonProperty("id_token") val idToken: String,
     @param:JsonProperty("expires_in") val expiresIn: Int,
     @param:JsonProperty("token_type") val tokenType: String,
-    val scope: String
+    val scope: String,
 )
 
 data class GoogleIdTokenPayload(
     val sub: String,
     val email: String,
     val name: String?,
-    val picture: String?
+    val picture: String?,
 )
 
 object GoogleOAuthParams {

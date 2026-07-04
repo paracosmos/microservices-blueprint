@@ -11,9 +11,8 @@ import org.springframework.mail.javamail.MimeMessageHelper
 
 class GmailSmtpEmailClientAdapter(
     private val mailSender: JavaMailSender,
-    private val defaultFrom: String
+    private val defaultFrom: String,
 ) : EmailSenderPort {
-
     override suspend fun send(message: EmailMessage) {
         // 입력 검증 실패는 400으로 매핑(전역 IllegalArgumentException 핸들러로 5xx 를 가리지 않도록 타입을 좁힌다).
         requireStatus(message.to.isNotBlank(), ErrorCode.BAD_REQUEST) { "EmailMessage.to is blank" }

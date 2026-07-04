@@ -11,13 +11,12 @@ import org.springframework.transaction.annotation.Transactional
 @Service
 class UserTermsApplicationService(
     private val agreementCommandPort: UserTermsAgreementCommandPort,
-    private val agreementQueryPort: UserTermsAgreementQueryPort
+    private val agreementQueryPort: UserTermsAgreementQueryPort,
 ) : UserTermsUseCase {
-
     @Transactional
     override fun agree(
         userId: String,
-        agreeTerms: List<AgreeTermCommand>
+        agreeTerms: List<AgreeTermCommand>,
     ) {
         agreeTerms.distinctBy { it.id }.forEach { agreeTermCommand ->
             agreementCommandPort.agree(userId, agreeTermCommand)
@@ -25,10 +24,11 @@ class UserTermsApplicationService(
     }
 
     @Transactional(readOnly = true)
-    override fun getAgreements(userId: String): List<UserTermsAgreement> =
-        agreementQueryPort.findAgreements(userId)
+    override fun getAgreements(userId: String): List<UserTermsAgreement> = agreementQueryPort.findAgreements(userId)
 
     @Transactional(readOnly = true)
-    override fun hasAgreed(userId: String, termsId: String): Boolean =
-        agreementQueryPort.hasAgreed(userId, termsId)
+    override fun hasAgreed(
+        userId: String,
+        termsId: String,
+    ): Boolean = agreementQueryPort.hasAgreed(userId, termsId)
 }

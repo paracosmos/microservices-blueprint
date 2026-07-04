@@ -25,7 +25,6 @@ import kotlin.test.assertNull
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("test")
 class UserJpaRepositoryFindDeletedTest {
-
     @TestConfiguration
     class ObjectMapperTestConfig {
         @Bean
@@ -35,7 +34,10 @@ class UserJpaRepositoryFindDeletedTest {
     @Autowired
     lateinit var userRepository: UserJpaRepository
 
-    private fun newUser(userId: String, email: String) = UserEntity(
+    private fun newUser(
+        userId: String,
+        email: String,
+    ) = UserEntity(
         userId = userId,
         email = email,
         name = null,

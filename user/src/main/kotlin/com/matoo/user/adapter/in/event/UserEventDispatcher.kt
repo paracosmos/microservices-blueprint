@@ -5,10 +5,14 @@ import org.springframework.stereotype.Component
 
 @Component
 class UserEventDispatcher(
-    handlers: List<TopicHandler>
+    handlers: List<TopicHandler>,
 ) {
     private val byTopic = handlers.associateBy { it.topic }
-    suspend fun dispatch(streamKey: String, fields: Map<String, String>): Boolean {
+
+    suspend fun dispatch(
+        streamKey: String,
+        fields: Map<String, String>,
+    ): Boolean {
         val h = byTopic[streamKey] ?: return false
         val json = fields["payload"] ?: return false
         return h.handleJson(json)

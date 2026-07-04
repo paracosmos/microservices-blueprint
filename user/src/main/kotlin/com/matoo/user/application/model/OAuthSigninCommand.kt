@@ -11,12 +11,11 @@ data class OAuthSigninCommand(
     var providerPicture: String? = null,
 )
 
-fun OAuthSigninRequest.toCommand(): OAuthSigninCommand {
-    return OAuthSigninCommand(
+fun OAuthSigninRequest.toCommand(): OAuthSigninCommand =
+    OAuthSigninCommand(
         email = email.value,
         oauthProvider = oauthProvider,
         providerUid = providerUid,
         providerName = providerName,
-        providerPicture = providerPicture
+        providerPicture = providerPicture,
     )
-}

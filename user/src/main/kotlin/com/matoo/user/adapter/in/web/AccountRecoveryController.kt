@@ -20,11 +20,11 @@ import org.springframework.web.bind.annotation.RestController
 class AccountRecoveryController(
     private val accountRecoveryUseCase: AccountRecoveryUseCase,
 ) {
-
     @Operation(
         summary = "복구 코드 요청",
-        description = "이메일로 복구 코드를 발송한다. 인증 없이 호출 가능하다. 계정 존재 여부와 무관하게 " +
-            "항상 202 Accepted 로 균일 응답한다(계정 열거 방지)."
+        description =
+            "이메일로 복구 코드를 발송한다. 인증 없이 호출 가능하다. 계정 존재 여부와 무관하게 " +
+                "항상 202 Accepted 로 균일 응답한다(계정 열거 방지).",
     )
     @PostMapping("/request")
     suspend fun request(
@@ -37,8 +37,9 @@ class AccountRecoveryController(
 
     @Operation(
         summary = "복구 코드 제출",
-        description = "이메일로 받은 복구 코드를 제출해 탈퇴 계정을 복구한다. 인증 없이 호출 가능하다. " +
-            "코드 불일치/만료/시도 초과 등 모든 실패는 동일한 400 으로 응답한다(계정 열거 방지)."
+        description =
+            "이메일로 받은 복구 코드를 제출해 탈퇴 계정을 복구한다. 인증 없이 호출 가능하다. " +
+                "코드 불일치/만료/시도 초과 등 모든 실패는 동일한 400 으로 응답한다(계정 열거 방지).",
     )
     @PostMapping("/confirm")
     suspend fun confirm(
