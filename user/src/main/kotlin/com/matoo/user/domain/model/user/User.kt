@@ -21,16 +21,14 @@ class User private constructor(
     }
 
     // 회원가입
-    fun registerLocal(encodedPassword: String): Boolean {
-        // requireStatus(!providers.any { it.providerKey == ProviderKey.LOCAL }, HttpStatus.CONFLICT)
-        var isNew = false
-        if (!hasProvider(ProviderKey.LOCAL)) {
-            providers.add(Provider.local(this))
-            isNew = true
-        }
+    // LOCAL provider 가 이미 있으면(=이미 로컬 비밀번호 보유) 절대 덮어쓰지 않는다(계정 탈취 방지).
+    // 상위 계층(application service)이 이메일 중복을 먼저 CONFLICT 로 거르지만,
+    // 도메인에서도 불변식을 지켜 익명 재등록으로 비밀번호가 재설정되는 경로를 원천 차단한다.
+    fun registerLocal(encodedPassword: String) {
+        require(!hasProvider(ProviderKey.LOCAL)) { "local provider already registered" }
+        providers.add(Provider.local(this))
         password = encodedPassword
         touch()
-        return isNew
     }
 
     fun registerOAuth(

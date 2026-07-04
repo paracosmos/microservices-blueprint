@@ -64,3 +64,4 @@ router:
   whitelist:
     - /api/v1/auth/**
     - /api/v1/board/public/**
+    - /api/v1/user/signup/local

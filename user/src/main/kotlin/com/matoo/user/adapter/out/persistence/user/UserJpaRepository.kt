@@ -43,19 +43,21 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
     )
     fun existsByEmail(@Param("email") email: String): Boolean
 
+    // 복구 대상은 호출자 본인(userId) 계정으로 한정한다. deleted_at 조건이 있는 @SQLRestriction 을
+    // 우회해 soft-delete 된 행을 되살려야 하므로 native query 를 사용한다.
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
         value = """
         update users
            set deleted_at = null
-         where email = :email
+         where user_id = :userId
+           and deleted_at is not null
         """,
         nativeQuery = true
     )
-    fun restoreByEmail(
-        @Param("email") email: String,
-        @Param("now") now: Instant = Instant.now()
+    fun restoreByUserId(
+        @Param("userId") userId: IdType
     ): Int
 
 }

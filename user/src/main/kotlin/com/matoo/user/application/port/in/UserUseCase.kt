@@ -12,5 +12,5 @@ interface UserUseCase {
     suspend fun signinOAuth(command: OAuthSigninCommand): SigninQuery
 
     suspend fun signoff(userId: IdType)
-    suspend fun restore(email: String)
+    suspend fun restore(userId: IdType)
 }

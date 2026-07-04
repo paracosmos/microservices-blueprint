@@ -23,6 +23,8 @@ import org.springframework.data.redis.connection.stream.StreamOffset
 import org.springframework.data.redis.core.ReactiveRedisTemplate
 import org.springframework.data.redis.stream.StreamReceiver
 import reactor.core.publisher.Mono
+import reactor.util.retry.Retry
+import java.time.Duration
 import java.util.UUID
 
 abstract class AbstractRedisEventListener<T : EventDto>(
@@ -56,7 +58,20 @@ abstract class AbstractRedisEventListener<T : EventDto>(
                             Consumer.from(group, consumerName),
                             StreamOffset.create(streamKey, ReadOffset.lastConsumed())
                         )
-                        .onErrorResume { Mono.empty() }
+                        // 일시적 Redis 오류(연결 끊김 등)를 스트림 완료로 바꾸면 컨슈머 코루틴이 조용히 죽는다.
+                        // 에러를 error 로 남기고 지수 백오프로 무한 재구독해 컨슈머를 살려둔다.
+                        // (구독은 launch 된 코루틴 안에서 지연 수행되므로 컨텍스트 로드 시 즉시 연결을 시도하지 않는다 = 오프라인 테스트 안전)
+                        .retryWhen(
+                            Retry.backoff(Long.MAX_VALUE, Duration.ofSeconds(1))
+                                .maxBackoff(Duration.ofSeconds(30))
+                                .transientErrors(true)
+                                .doBeforeRetry { signal ->
+                                    logger.error(
+                                        "Redis stream '{}' receive failed; resubscribing (retry {}).",
+                                        streamKey, signal.totalRetriesInARow() + 1, signal.failure()
+                                    )
+                                }
+                        )
                         .asFlow()
                 }
 

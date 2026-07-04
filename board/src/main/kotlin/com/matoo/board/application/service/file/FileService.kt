@@ -136,9 +136,11 @@ class FileService(
         userId: String, fileId: String
     ): FileInfo? {
         val file = withContext(Dispatchers.IO) { fileQueryPort.findById(fileId) } ?: return null
+        // 소유자 검사를 ACTIVE 반환보다 먼저 수행해야 타인의 fileId 로 storageKey/fileName/mimeType 이 유출되지 않는다(IDOR 방지).
+        // 소유자 미지정(null) 파일은 계속 허용한다.
+        if (file.userId != null && file.userId != userId) return null
         if (file.status == FileStatus.ACTIVE) return file.toFileInfo()
 
-        if (file.userId != null && file.userId != userId) return null
         if (!storagePort.exists(file.storageKey)) {
             return null
         }

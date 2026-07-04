@@ -28,17 +28,25 @@ class UserApplicationService(
 ) : UserUseCase {
 
     override suspend fun signupLocal(command: LocalSignupCommand): Boolean = withContext(Dispatchers.IO) {
-        val user = userQueryPort.findByEmail(command.email)
-            ?: User.create(
-                userId = CoreUtil.generateId(),
-                email = command.email,
-                name = command.name
-            )
-        val isNew = user.registerLocal(
+        // 이미 활성 계정이 존재하는 이메일로의 signup/local 은 거부한다(익명 공개 엔드포인트).
+        //  - LOCAL 보유 계정: 비밀번호를 덮어써 계정을 탈취하는 것을 막는다.
+        //  - OAuth-only 계정: 익명 요청으로 LOCAL 비밀번호를 연결(탈취)하는 것을 막는다.
+        //    (기존 계정에 로컬 비밀번호를 추가하는 계정 연동은 인증된 별도 흐름이어야 한다.)
+        // soft-delete 된 계정은 findByEmail(@SQLRestriction) 에서 제외되므로 여기서 걸리지 않고,
+        // 새 계정 저장 시 email unique 충돌 → saveUser 가 CONFLICT("ACCOUNT_RECOVERY_REQUIRED") 로 안내한다.
+        val existing = userQueryPort.findByEmail(command.email)
+        requireStatus(existing == null, HttpStatus.CONFLICT) { "EMAIL_ALREADY_REGISTERED" }
+
+        val user = User.create(
+            userId = CoreUtil.generateId(),
+            email = command.email,
+            name = command.name
+        )
+        user.registerLocal(
             encodedPassword = passwordEncoder.encode(command.password)
         )
         saveUser(user)
-        isNew
+        true
     }
 
     override suspend fun signinLocal(command: LocalSigninCommand): SigninQuery = withContext(Dispatchers.IO) {
@@ -84,12 +92,11 @@ class UserApplicationService(
         withContext(Dispatchers.IO) { userCommandPort.deleteById(userId) }
     }
 
-    override suspend fun restore(email: String) {
+    // 복구는 호출자 본인(X-User-Id) 계정에 대해서만 허용한다.
+    // 임의 이메일을 body 로 받아 무인가로 되살리던 기존 방식은 계정 탈취 경로였다.
+    override suspend fun restore(userId: IdType) {
         withContext(Dispatchers.IO) {
-            userQueryPort
-                .existsByEmail(email)
-                .takeIf { it }
-                ?.run { userQueryPort.restoreByEmail(email) }
+            userQueryPort.restoreByUserId(userId)
         }
     }
 

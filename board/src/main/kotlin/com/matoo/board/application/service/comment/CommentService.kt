@@ -11,6 +11,7 @@ import com.matoo.core.support.exception.orNotFound
 import com.matoo.core.util.CoreUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.stereotype.Service
 
@@ -22,6 +23,10 @@ class CommentService(
     @Qualifier("redisEventPublisher")
     private val eventPublisher: EventPublisher
 ) : CommentUseCase {
+    companion object {
+        private val logger = LoggerFactory.getLogger(CommentService::class.java)
+    }
+
     override suspend fun addComment(
         postId: String,
         userId: String,
@@ -36,7 +41,7 @@ class CommentService(
         )
         val saved = withContext(Dispatchers.IO) { commentCommandPort.save(comment) }
         // 저장이 성공한 뒤에 이벤트를 발행해야 유령 알림/카운트 불일치를 막을 수 있다.
-        eventPublisher.publish(
+        val published = eventPublisher.publish(
             topic = UserEventTopic.COMMENT_CREATED,
             data = CommentCreatedEvent(
                 commentId = saved.commentId,
@@ -44,6 +49,14 @@ class CommentService(
                 userId = saved.userId,
             )
         )
+        // 댓글은 이미 커밋됐으나 이벤트 발행이 실패하면 알림/카운트가 유실된다.
+        // 아웃박스/재시도는 범위 밖이므로, 최소한 운영이 감지·복구할 수 있도록 error 로 남긴다.
+        if (!published) {
+            logger.error(
+                "Failed to publish COMMENT_CREATED event after comment commit. commentId={}, postId={}, topic={}",
+                saved.commentId, saved.postId, UserEventTopic.COMMENT_CREATED.value
+            )
+        }
         return saved
     }
 }

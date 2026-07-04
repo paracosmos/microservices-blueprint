@@ -33,8 +33,8 @@ class UserPersistenceAdapter(
         return userJpaRepository.existsByEmail(email)
     }
 
-    override fun restoreByEmail(email: String): Int {
-        return userJpaRepository.restoreByEmail(email)
+    override fun restoreByUserId(userId: IdType): Int {
+        return userJpaRepository.restoreByUserId(userId)
     }
 
     @Transactional
