@@ -56,12 +56,32 @@ Build/configuration caching is enabled (`gradle.properties`). Toolchain: **Java 
 
 ### Environment / Docker
 
-Secrets and connection strings come from a `.env` file loaded via `dotenv-kotlin` (see `.env.sample` for the full key list — DB URLs per service, JWT RSA keypairs, OAuth, AWS S3/SES, Redis, VAPID, SMTP). Build a service image with:
+Secrets and connection strings come from a `.env` file loaded via `dotenv-kotlin` (see `.env.sample` for the full key list — DB URLs per service, JWT RSA keypairs, OAuth, AWS S3/SES, Redis, VAPID, SMTP).
+
+**Image build model:** each service's `Dockerfile` (`eclipse-temurin:21-jre-jammy`, non-root uid 1000, `curl` for compose healthchecks) **COPYs a pre-built bootJar** from the module's `build/libs/`. There is no in-image Gradle build — you must build the jars first. Each module emits exactly one `*.jar` (`tasks.jar` disabled), so the `COPY build/libs/*.jar` glob is unambiguous. `HEALTHCHECK` lives in `docker-compose.yml`, not in the Dockerfiles.
 
 ```bash
+# 1) Build the bootJars first (the Dockerfiles copy them in)
+./gradlew build            # or a subset: ./gradlew :user:bootJar
+
+# 2a) Build/run a single service image (module build context)
 docker build -t matoo-api/user:latest -f user/Dockerfile user
 docker run --env-file .env -p 8082:8082 matoo-api/user:latest
 ```
+
+**Local full stack — `docker-compose.yml` (repo root):** brings up all 5 services plus PostgreSQL and Redis with health-gated startup ordering (postgres/redis/eureka healthy → gateway → auth/user/board).
+
+```bash
+./gradlew build
+docker compose up -d --build           # build images + start the stack
+docker compose ps                      # watch health
+docker compose logs -f user            # follow one service
+docker compose down                    # stop (add -v to drop the pgdata volume)
+```
+
+Compose reads the repo-root `.env` for secrets (`env_file`), and **overrides only the container-network values** in each service's `environment:` — Spring relaxed-binding env vars (`EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka:8761/eureka`, `REDIS_HOST=redis`, `SPRING_DATA_REDIS_PORT=6379`, `USER_DB_URL`/`POST_DB_URL=jdbc:postgresql://postgres:5432/...`, `DB=postgres`) win over the literal values baked into each `application.yml`. Postgres logical DBs/roles (`userdb`/`boarddb`) are created once by `docker/postgres/init/01-init-databases.sql`; table DDL is applied by Flyway on service start. The gateway's actuator runs on management port 8090 (not published to the host); its healthcheck curls `localhost:8090/actuator/health` inside the container.
+
+> Alternative: a fully self-contained CI image (root-context multi-stage + `./gradlew :<svc>:bootJar` with `--mount=type=cache`) is possible when reproducible in-image builds are required; the current setup favours fast local `docker compose build` over that.
 
 ## Architecture
 

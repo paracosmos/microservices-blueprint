@@ -1,0 +1,9 @@
+# Build context is this module directory. The Dockerfile only needs the pre-built
+# bootJar, so exclude everything and re-include just build/libs/*.jar. This keeps
+# the context tiny and prevents stale sources/classes from being sent to the daemon.
+*
+!build
+build/*
+!build/libs
+build/libs/*
+!build/libs/*.jar
