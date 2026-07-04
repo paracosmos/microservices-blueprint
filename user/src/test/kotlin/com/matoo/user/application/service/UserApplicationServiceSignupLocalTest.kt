@@ -1,6 +1,8 @@
 package com.matoo.user.application.service
 
 import com.matoo.core.constant.IdType
+import com.matoo.core.support.exception.DomainException
+import com.matoo.core.support.exception.ErrorCode
 import com.matoo.user.application.model.LocalSignupCommand
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
@@ -9,9 +11,7 @@ import com.matoo.user.domain.model.provider.ProviderKey
 import com.matoo.user.domain.model.user.User
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
-import org.springframework.http.HttpStatus
 import org.springframework.security.crypto.password.PasswordEncoder
-import org.springframework.web.server.ResponseStatusException
 import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -61,7 +61,7 @@ class UserApplicationServiceSignupLocalTest {
         )
         val ports = FakePorts(existing)
 
-        val ex = assertFailsWith<ResponseStatusException> {
+        val ex = assertFailsWith<DomainException> {
             runBlocking {
                 service(ports).signupLocal(
                     LocalSignupCommand(email = "taken@example.com", password = "newpass1!", name = "attacker")
@@ -69,8 +69,8 @@ class UserApplicationServiceSignupLocalTest {
             }
         }
 
-        assertEquals(HttpStatus.CONFLICT, ex.statusCode)
-        assertTrue(ex.reason?.contains("EMAIL_ALREADY_REGISTERED") == true)
+        assertEquals(ErrorCode.CONFLICT, ex.errorCode)
+        assertTrue(ex.message?.contains("EMAIL_ALREADY_REGISTERED") == true)
         // 핵심: 충돌 시 어떤 저장도 발생하지 않아 기존 비밀번호가 보존된다.
         assertTrue(ports.saved.isEmpty(), "save must not be called when the email already exists")
         assertEquals("enc:ORIGINAL", existing.encodedPassword())

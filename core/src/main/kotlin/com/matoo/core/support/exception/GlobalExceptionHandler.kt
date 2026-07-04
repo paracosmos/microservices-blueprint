@@ -70,4 +70,10 @@ class GlobalExceptionHandler(private val objectMapper: ObjectMapper) {
         val status = e.statusCode
         return ProblemDetail.forStatusAndDetail(status, e.reason ?: status.toString())
     }
+
+    @ExceptionHandler(DomainException::class)
+    fun handleDomainException(e: DomainException): ProblemDetail {
+        val status = HttpStatus.valueOf(e.errorCode.status)
+        return ProblemDetail.forStatusAndDetail(status, e.message ?: status.toString())
+    }
 }

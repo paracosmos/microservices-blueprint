@@ -9,9 +9,7 @@ import com.matoo.core.util.CoreUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.springframework.beans.factory.annotation.Qualifier
-import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
-import org.springframework.web.server.ResponseStatusException
 import java.time.Instant
 
 @Service
@@ -45,28 +43,12 @@ class PostService(
         content: String
     ): Post = withContext(Dispatchers.IO) {
         val post = postQueryPort.findById(postId).orNotFound()
-        if (post.userId != userId) {
-            throw ResponseStatusException(
-                HttpStatus.FORBIDDEN,
-                HttpStatus.FORBIDDEN.reasonPhrase
-            )
-        }
-        val updated = post.copy(
-            title = title,
-            content = content,
-            updatedAt = Instant.now()
-        )
-        postCommandPort.save(updated)
+        postCommandPort.save(post.editBy(userId, title, content))
     }
 
     override suspend fun delete(postId: String, userId: String): Unit = withContext(Dispatchers.IO) {
         val post = postQueryPort.findById(postId).orNotFound()
-        if (post.userId != userId) {
-            throw ResponseStatusException(
-                HttpStatus.FORBIDDEN,
-                HttpStatus.FORBIDDEN.reasonPhrase
-            )
-        }
+        post.assertOwnedBy(userId)
         postCommandPort.deleteById(postId)
     }
 }

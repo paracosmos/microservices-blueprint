@@ -1,5 +1,7 @@
 package com.matoo.board.domain.model
 
+import com.matoo.core.support.exception.DomainException
+import com.matoo.core.support.exception.ErrorCode
 import java.time.Instant
 
 data class File(
@@ -19,4 +21,20 @@ data class File(
 
     val createdAt: Instant? = null,
     val updatedAt: Instant? = null,
-)
+) {
+    companion object {
+        const val MAX_BYTES: Long = 10L * 1024 * 1024 // 10mb
+
+        fun requireWithinSizeLimit(size: Long) {
+            if (size > MAX_BYTES) throw DomainException(ErrorCode.PAYLOAD_TOO_LARGE, "Payload Too Large")
+        }
+    }
+
+    fun assertDeletableBy(userId: String) {
+        if (this.userId != null && this.userId != userId) throw DomainException(ErrorCode.FORBIDDEN, "Forbidden")
+    }
+
+    fun isReadableBy(userId: String): Boolean = this.userId == null || this.userId == userId
+
+    fun activate(): File = copy(status = FileStatus.ACTIVE)
+}

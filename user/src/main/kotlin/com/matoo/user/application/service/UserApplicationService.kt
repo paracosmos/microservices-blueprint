@@ -1,6 +1,8 @@
 package com.matoo.user.application.service
 
 import com.matoo.core.constant.IdType
+import com.matoo.core.support.exception.DomainException
+import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.exception.requireStatus
 import com.matoo.core.util.CoreUtil
 import com.matoo.user.application.model.LocalSigninCommand
@@ -14,10 +16,8 @@ import com.matoo.user.domain.model.user.User
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.springframework.dao.DataIntegrityViolationException
-import org.springframework.http.HttpStatus
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
-import org.springframework.web.server.ResponseStatusException
 
 @Service
 class UserApplicationService(
@@ -35,7 +35,7 @@ class UserApplicationService(
         // soft-delete 된 계정은 findByEmail(@SQLRestriction) 에서 제외되므로 여기서 걸리지 않고,
         // 새 계정 저장 시 email unique 충돌 → saveUser 가 CONFLICT("ACCOUNT_RECOVERY_REQUIRED") 로 안내한다.
         val existing = userQueryPort.findByEmail(command.email)
-        requireStatus(existing == null, HttpStatus.CONFLICT) { "EMAIL_ALREADY_REGISTERED" }
+        requireStatus(existing == null, ErrorCode.CONFLICT) { "EMAIL_ALREADY_REGISTERED" }
 
         val user = User.create(
             userId = CoreUtil.generateId(),
@@ -51,14 +51,14 @@ class UserApplicationService(
 
     override suspend fun signinLocal(command: LocalSigninCommand): SigninQuery = withContext(Dispatchers.IO) {
         val user = userQueryPort.findByEmail(command.email)
-            ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
+            ?: throw DomainException(ErrorCode.NOT_FOUND)
         try {
             user.verifyPassword(
                 raw = command.password,
                 matcher = { raw, encoded -> passwordEncoder.matches(raw, encoded) }
             )
         } catch (_: IllegalArgumentException) {
-            throw ResponseStatusException(HttpStatus.UNAUTHORIZED)
+            throw DomainException(ErrorCode.UNAUTHORIZED)
         }
         SigninQuery(
             userId = user.userId,
@@ -105,7 +105,7 @@ class UserApplicationService(
             userCommandPort.save(user)
         } catch (e: DataIntegrityViolationException) {
             val x = userQueryPort.existsByEmail(user.email)
-            requireStatus(!x, HttpStatus.CONFLICT) { "ACCOUNT_RECOVERY_REQUIRED" }
+            requireStatus(!x, ErrorCode.CONFLICT) { "ACCOUNT_RECOVERY_REQUIRED" }
             throw e
         }
     }

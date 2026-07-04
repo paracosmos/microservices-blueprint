@@ -23,4 +23,18 @@ interface CommentJpaRepository : JpaRepository<CommentEntity, IdType>{
         @Param("now") now: Instant = Instant.now()
     ): Int
 
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+        """
+        update CommentEntity c
+           set c.deletedAt = :now
+         where c.postId = :postId
+           and c.deletedAt is null
+        """
+    )
+    fun softDeleteByPostId(
+        @Param("postId") postId: IdType,
+        @Param("now") now: Instant = Instant.now()
+    ): Int
+
 }
