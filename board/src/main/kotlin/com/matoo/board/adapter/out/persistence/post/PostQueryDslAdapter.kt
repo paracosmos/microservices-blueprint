@@ -10,15 +10,14 @@ import com.matoo.core.constant.IdType
 import com.querydsl.core.types.Projections
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Component
-import org.springframework.transaction.annotation.Transactional
 
 /**
  * 읽기 전용 QueryDSL 어댑터.
  * soft-delete 제외는 @SQLRestriction 전파에 의존하지 않고 deleted_at IS NULL 술어를
  * 명시적으로 건다(특히 매핑되지 않은 ad-hoc join 의 comment 에는 @SQLRestriction 적용이 보장되지 않음).
+ * 읽기 트랜잭션 경계(2쿼리 일관성)는 BoardQueryService 의 readTx 블록이 제공한다.
  */
 @Component
-@Transactional(readOnly = true)
 class PostQueryDslAdapter(
     private val queryFactory: JPAQueryFactory
 ) : PostReadPort {

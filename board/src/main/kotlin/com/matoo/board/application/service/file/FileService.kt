@@ -10,10 +10,9 @@ import com.matoo.board.application.port.out.file.FileQueryPort
 import com.matoo.board.application.port.out.file.FileStoragePort
 import com.matoo.board.domain.model.File
 import com.matoo.board.domain.model.FileStatus
+import com.matoo.core.support.transaction.TxExecutor
 import com.matoo.core.util.CoreUtil
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.reactor.awaitSingle
-import kotlinx.coroutines.withContext
 import org.springframework.core.io.buffer.DataBufferUtils
 import org.springframework.http.MediaType
 import org.springframework.http.MediaTypeFactory
@@ -24,7 +23,8 @@ import org.springframework.stereotype.Service
 class FileService(
     private val storagePort: FileStoragePort,
     private val fileCommandPort: FileCommandPort,
-    private val fileQueryPort: FileQueryPort
+    private val fileQueryPort: FileQueryPort,
+    private val txExecutor: TxExecutor,
 ) : FileUseCase {
 
     private val storage = storagePort.provider()
@@ -45,7 +45,7 @@ class FileService(
             inputStream = bytes.inputStream(),
             contentType = mimeType
         )
-        withContext(Dispatchers.IO) {
+        txExecutor.tx {
             fileCommandPort.save(
                 File(
                     fileId = fileId,
@@ -85,7 +85,7 @@ class FileService(
     override suspend fun delete(
         userId: String, fileId: String
     ): Boolean {
-        val file = withContext(Dispatchers.IO) { fileQueryPort.findById(fileId) } ?: return false
+        val file = txExecutor.readTx { fileQueryPort.findById(fileId) } ?: return false
         // 소유자만 삭제 가능(IDOR 방지). 소유자 미지정(null) 파일은 허용.
         file.assertDeletableBy(userId)
         // 스토리지를 먼저 삭제(S3 delete 는 멱등) → DB soft-delete 순서.
@@ -93,7 +93,7 @@ class FileService(
         // 스토리지 삭제 실패 시 예외로 요청이 실패하고 아무것도 커밋되지 않아 재시도 안전.
         // DB 삭제가 그 뒤 실패하면 행이 남아 재시도 가능하며, 재시도 시 스토리지 삭제는 멱등 no-op.
         storagePort.delete(file.storageKey)
-        withContext(Dispatchers.IO) { fileCommandPort.deleteById(fileId) }
+        txExecutor.tx { fileCommandPort.deleteById(fileId) }
         return true
     }
 
@@ -105,7 +105,7 @@ class FileService(
         val presigned = storagePort.signUpload(
             key = key, contentType = command.contentType, size = command.size
         )
-        withContext(Dispatchers.IO) {
+        txExecutor.tx {
             fileCommandPort.save(
                 File(
                     fileId = fileId,
@@ -126,7 +126,7 @@ class FileService(
     override suspend fun presignCallback(
         userId: String, fileId: String
     ): FileInfo? {
-        val file = withContext(Dispatchers.IO) { fileQueryPort.findById(fileId) } ?: return null
+        val file = txExecutor.readTx { fileQueryPort.findById(fileId) } ?: return null
         // 소유자 검사를 ACTIVE 반환보다 먼저 수행해야 타인의 fileId 로 storageKey/fileName/mimeType 이 유출되지 않는다(IDOR 방지).
         // 소유자 미지정(null) 파일은 계속 허용한다.
         if (!file.isReadableBy(userId)) return null
@@ -136,7 +136,7 @@ class FileService(
             return null
         }
 
-        withContext(Dispatchers.IO) { fileCommandPort.markUploaded(fileId, userId) }
+        txExecutor.tx { fileCommandPort.markUploaded(fileId, userId) }
         return file.toFileInfo()
     }
 

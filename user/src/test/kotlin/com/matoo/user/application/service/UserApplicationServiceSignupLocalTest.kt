@@ -9,6 +9,7 @@ import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.domain.model.provider.Provider
 import com.matoo.user.domain.model.provider.ProviderKey
 import com.matoo.user.domain.model.user.User
+import com.matoo.user.support.NoopTxExecutor
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import org.springframework.security.crypto.password.PasswordEncoder
@@ -47,7 +48,7 @@ class UserApplicationServiceSignupLocalTest {
     }
 
     private fun service(ports: FakePorts) =
-        UserApplicationService(ports, ports, FakePasswordEncoder())
+        UserApplicationService(ports, ports, FakePasswordEncoder(), NoopTxExecutor())
 
     @Test
     fun `signupLocal rejects an already-registered active email with 409 CONFLICT`() {

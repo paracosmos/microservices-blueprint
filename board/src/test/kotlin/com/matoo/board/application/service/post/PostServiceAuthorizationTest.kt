@@ -1,8 +1,11 @@
 package com.matoo.board.application.service.post
 
+import com.matoo.board.application.port.out.CommentCommandPort
 import com.matoo.board.application.port.out.PostCommandPort
 import com.matoo.board.application.port.out.PostQueryPort
+import com.matoo.board.domain.model.Comment
 import com.matoo.board.domain.model.Post
+import com.matoo.board.testsupport.NoopTxExecutor
 import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
@@ -32,6 +35,15 @@ class PostServiceAuthorizationTest {
         }
     }
 
+    private class FakeCommentCommandPort : CommentCommandPort {
+        var deletedByPostId: IdType? = null
+        override fun save(data: Comment): Comment = data
+        override fun deleteById(id: IdType) {}
+        override fun deleteByPostId(id: IdType) {
+            deletedByPostId = id
+        }
+    }
+
     private fun ownedPost(postId: String = "post-1", ownerId: String = "owner") = Post(
         postId = postId,
         userId = ownerId,
@@ -40,7 +52,8 @@ class PostServiceAuthorizationTest {
         createdAt = Instant.now(),
     )
 
-    private fun service(ports: FakePorts) = PostService(ports, ports)
+    private fun service(ports: FakePorts) =
+        PostService(ports, ports, FakeCommentCommandPort(), NoopTxExecutor())
 
     @Test
     fun `update by a non-owner throws FORBIDDEN`() {

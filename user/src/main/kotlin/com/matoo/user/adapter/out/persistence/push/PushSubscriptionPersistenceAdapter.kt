@@ -6,7 +6,6 @@ import com.matoo.user.application.port.out.PushSubscriptionCommandPort
 import com.matoo.user.application.port.out.PushSubscriptionQueryPort
 import com.matoo.user.domain.model.notification.PushSubscription
 import org.springframework.stereotype.Repository
-import org.springframework.transaction.annotation.Transactional
 
 @Repository
 class PushSubscriptionPersistenceAdapter(
@@ -19,8 +18,7 @@ class PushSubscriptionPersistenceAdapter(
      * - endpoint가 이미 있으면 p256dh/auth 갱신 + active=true + userId 갱신(공용PC 등 케이스 허용)
      * - 없으면 신규 생성
      */
-    @Transactional
-    override suspend fun upsert(userId: String, command: PushSubscribeCommand) {
+    override fun upsert(userId: String, command: PushSubscribeCommand) {
         val existing = pushSubscriptionJpaRepository.findByEndpoint(command.endpoint)
         if (existing == null) {
             val entity = PushSubscriptionEntity(
@@ -44,8 +42,7 @@ class PushSubscriptionPersistenceAdapter(
         pushSubscriptionJpaRepository.save(existing)
     }
 
-    @Transactional
-    override suspend fun deactivateByEndpoint(userId: String, endpoint: String) {
+    override fun deactivateByEndpoint(userId: String, endpoint: String) {
         val entity = pushSubscriptionJpaRepository.findByUserIdAndEndpoint(userId, endpoint) ?: return
         if (!entity.active) return
         entity.active = false
@@ -55,16 +52,14 @@ class PushSubscriptionPersistenceAdapter(
     /**
      * 전송 실패(404/410 등)로 endpoint가 죽었을 때 전역 비활성화
      */
-    @Transactional
-    override suspend fun deactivateByEndpointGlobal(endpoint: String) {
+    override fun deactivateByEndpointGlobal(endpoint: String) {
         val entity = pushSubscriptionJpaRepository.findByEndpoint(endpoint) ?: return
         if (!entity.active) return
         entity.active = false
         pushSubscriptionJpaRepository.save(entity)
     }
 
-    @Transactional(readOnly = true)
-    override suspend fun findActiveByUserId(userId: String): List<PushSubscription> {
+    override fun findActiveByUserId(userId: String): List<PushSubscription> {
         return pushSubscriptionJpaRepository
             .findAllByUserIdAndActiveIsTrue(userId)
             .map(PushSubscriptionMapper::toDomain)

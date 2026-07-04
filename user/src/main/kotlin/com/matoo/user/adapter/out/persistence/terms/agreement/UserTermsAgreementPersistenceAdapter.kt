@@ -5,7 +5,6 @@ import com.matoo.user.application.port.out.UserTermsAgreementCommandPort
 import com.matoo.user.application.port.out.UserTermsAgreementQueryPort
 import com.matoo.user.domain.model.terms.UserTermsAgreement
 import org.springframework.stereotype.Component
-import org.springframework.transaction.annotation.Transactional
 
 @Component
 class UserTermsAgreementPersistenceAdapter(
@@ -18,7 +17,6 @@ class UserTermsAgreementPersistenceAdapter(
     override fun hasAgreed(userId: String, termsId: String): Boolean =
         repo.existsByIdUserIdAndIdTermsId(userId, termsId)
 
-    @Transactional
     override fun agree(
         userId: String,
         agreeTermCommand: AgreeTermCommand

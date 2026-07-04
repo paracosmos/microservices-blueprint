@@ -7,7 +7,6 @@ import com.matoo.board.domain.model.FileStatus
 import com.matoo.core.constant.IdType
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Component
-import org.springframework.transaction.annotation.Transactional
 
 @Component
 class FilePersistenceAdapter(
@@ -15,7 +14,6 @@ class FilePersistenceAdapter(
     private val fileMapper: FileMapper
 ) : FileCommandPort, FileQueryPort {
 
-    @Transactional
     override fun save(data: File): File {
         val entity = fileMapper.toEntity(data)
         val saved = fileJpaRepository.save(entity)
@@ -26,7 +24,6 @@ class FilePersistenceAdapter(
         fileJpaRepository.softDeleteById(id)
     }
 
-    @Transactional
     override fun markUploaded(fileId: String, userId: String): Boolean {
         val entity = fileJpaRepository.findByIdOrNull(fileId) ?: return false
         entity.status = FileStatus.ACTIVE

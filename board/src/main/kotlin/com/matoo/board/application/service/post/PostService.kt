@@ -1,13 +1,13 @@
 package com.matoo.board.application.service.post
 
 import com.matoo.board.application.port.`in`.PostUseCase
+import com.matoo.board.application.port.out.CommentCommandPort
 import com.matoo.board.application.port.out.PostCommandPort
 import com.matoo.board.application.port.out.PostQueryPort
 import com.matoo.board.domain.model.Post
 import com.matoo.core.support.exception.orNotFound
+import com.matoo.core.support.transaction.TxExecutor
 import com.matoo.core.util.CoreUtil
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.stereotype.Service
 import java.time.Instant
@@ -18,6 +18,8 @@ class PostService(
     private val postCommandPort: PostCommandPort,
     @Qualifier("postRepositoryAdapter")
     private val postQueryPort: PostQueryPort,
+    private val commentCommandPort: CommentCommandPort,
+    private val txExecutor: TxExecutor,
 ) : PostUseCase {
 
     override suspend fun create(
@@ -33,7 +35,7 @@ class PostService(
             createdAt = Instant.now(),
         )
 
-        return withContext(Dispatchers.IO) { postCommandPort.save(post) }
+        return txExecutor.tx { postCommandPort.save(post) }
     }
 
     override suspend fun update(
@@ -41,14 +43,16 @@ class PostService(
         userId: String,
         title: String,
         content: String
-    ): Post = withContext(Dispatchers.IO) {
+    ): Post = txExecutor.tx {
         val post = postQueryPort.findById(postId).orNotFound()
         postCommandPort.save(post.editBy(userId, title, content))
     }
 
-    override suspend fun delete(postId: String, userId: String): Unit = withContext(Dispatchers.IO) {
+    override suspend fun delete(postId: String, userId: String): Unit = txExecutor.tx {
+        // post soft-delete 와 동일 postId 댓글 cascade 정리를 단일 트랜잭션으로 원자화한다(부분 커밋 방지).
         val post = postQueryPort.findById(postId).orNotFound()
         post.assertOwnedBy(userId)
         postCommandPort.deleteById(postId)
+        commentCommandPort.deleteByPostId(postId)
     }
 }

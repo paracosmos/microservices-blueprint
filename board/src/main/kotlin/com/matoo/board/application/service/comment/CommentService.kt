@@ -8,9 +8,8 @@ import com.matoo.core.event.EventPublisher
 import com.matoo.core.event.dto.CommentCreatedEvent
 import com.matoo.core.event.dto.UserEventTopic
 import com.matoo.core.support.exception.orNotFound
+import com.matoo.core.support.transaction.TxExecutor
 import com.matoo.core.util.CoreUtil
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.stereotype.Service
@@ -21,7 +20,8 @@ class CommentService(
     @Qualifier("postRepositoryAdapter")
     private val repositoryPort: PostQueryPort,
     @Qualifier("redisEventPublisher")
-    private val eventPublisher: EventPublisher
+    private val eventPublisher: EventPublisher,
+    private val txExecutor: TxExecutor,
 ) : CommentUseCase {
     companion object {
         private val logger = LoggerFactory.getLogger(CommentService::class.java)
@@ -32,15 +32,18 @@ class CommentService(
         userId: String,
         content: String
     ): Comment {
-        withContext(Dispatchers.IO) { repositoryPort.findById(postId) }.orNotFound()
         val comment = Comment(
             commentId = CoreUtil.generateId(),
             postId = postId,
             userId = userId,
             content = content
         )
-        val saved = withContext(Dispatchers.IO) { commentCommandPort.save(comment) }
-        // 저장이 성공한 뒤에 이벤트를 발행해야 유령 알림/카운트 불일치를 막을 수 있다.
+        // post 존재 확인 + comment 저장을 단일 트랜잭션으로 원자화한다.
+        val saved = txExecutor.tx {
+            repositoryPort.findById(postId).orNotFound()
+            commentCommandPort.save(comment)
+        }
+        // 저장이 성공한 뒤에 이벤트를 발행해야 유령 알림/카운트 불일치를 막을 수 있다(커밋 후 tx 밖).
         val published = eventPublisher.publish(
             topic = UserEventTopic.COMMENT_CREATED,
             data = CommentCreatedEvent(

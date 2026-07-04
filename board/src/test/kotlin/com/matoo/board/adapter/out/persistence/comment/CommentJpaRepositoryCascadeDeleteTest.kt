@@ -14,8 +14,9 @@ import kotlin.test.assertNull
  * Post 삭제 정합성 회귀 테스트: softDeleteByPostId 는 대상 postId 의 미삭제 댓글을 모두
  * soft-delete 하고, 타 post 댓글은 보존하며, 멱등해야 한다(재삭제 시 영향 행 0).
  *
- * PostRepositoryAdapter.deleteById 가 단일 트랜잭션에서 이 쿼리를 호출해 Post soft-delete 와
- * 함께 동일 postId 댓글을 정리한다(결정 C(a)). 여기서는 그 정리 쿼리를 리포지토리 레벨에서 검증한다.
+ * PostService.delete 가 단일 트랜잭션 블록에서 postCommandPort.deleteById(Post soft-delete)와
+ * commentCommandPort.deleteByPostId(이 쿼리)를 함께 호출해 동일 postId 댓글을 정리한다.
+ * 여기서는 그 정리 쿼리(softDeleteByPostId)를 리포지토리 레벨에서 검증한다.
  *
  * DB 설정은 공용 `test` 프로파일(application-test.yml)을 재사용한다(H2 PostgreSQL 모드, Flyway off).
  */

@@ -5,20 +5,20 @@ import com.matoo.board.application.model.PostWithComments
 import com.matoo.board.application.port.`in`.BoardQueryUseCase
 import com.matoo.board.application.port.out.PostReadPort
 import com.matoo.core.support.exception.orNotFound
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.matoo.core.support.transaction.TxExecutor
 import org.springframework.stereotype.Service
 
 @Service
 class BoardQueryService(
     private val postReadPort: PostReadPort,
+    private val txExecutor: TxExecutor,
 ) : BoardQueryUseCase {
 
     // 리스트: QueryDSL 집계 쿼리(게시글 + 댓글 수)
     override suspend fun getPostList(limit: Int, offset: Long): List<PostSummary> =
-        withContext(Dispatchers.IO) { postReadPort.findSummaries(limit, offset) }
+        txExecutor.readTx { postReadPort.findSummaries(limit, offset) }
 
-    // 상세: 게시글 + 댓글 projection (어댑터의 readOnly 트랜잭션 안에서 2개 쿼리 실행)
+    // 상세: 게시글 + 댓글 projection (readTx 읽기 트랜잭션 안에서 2개 쿼리를 일관되게 실행)
     override suspend fun getPostWithComments(postId: String): PostWithComments =
-        withContext(Dispatchers.IO) { postReadPort.findDetail(postId) }.orNotFound()
+        txExecutor.readTx { postReadPort.findDetail(postId) }.orNotFound()
 }

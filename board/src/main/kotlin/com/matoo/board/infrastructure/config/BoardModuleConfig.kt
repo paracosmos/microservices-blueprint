@@ -4,6 +4,7 @@ import com.matoo.core.filter.ReactiveContextFilter
 import com.matoo.core.support.client.WebClientProfileConfig
 import com.matoo.core.support.client.WebClientRootConfig
 import com.matoo.core.support.exception.GlobalExceptionHandler
+import com.matoo.core.support.transaction.TxSupportConfig
 import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Import
 
@@ -13,5 +14,6 @@ import org.springframework.context.annotation.Import
     WebClientRootConfig::class,
     WebClientProfileConfig::class,
     GlobalExceptionHandler::class,
+    TxSupportConfig::class,
 )
 class BoardModuleConfig

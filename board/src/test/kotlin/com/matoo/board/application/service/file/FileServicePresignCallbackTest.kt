@@ -8,6 +8,7 @@ import com.matoo.board.application.port.out.file.FileStoragePort
 import com.matoo.board.domain.model.File
 import com.matoo.board.domain.model.FileStatus
 import com.matoo.board.domain.model.StorageProvider
+import com.matoo.board.testsupport.NoopTxExecutor
 import com.matoo.core.constant.IdType
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
@@ -63,7 +64,7 @@ class FileServicePresignCallbackTest {
     )
 
     private fun service(query: FakeQueryPort, command: FakeCommandPort) =
-        FileService(FakeStoragePort(), command, query)
+        FileService(FakeStoragePort(), command, query, NoopTxExecutor())
 
     @Test
     fun `presignCallback returns null for another user's ACTIVE file (no metadata leak)`() {

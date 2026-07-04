@@ -5,7 +5,6 @@ import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.domain.model.user.User
 import org.springframework.stereotype.Repository
-import org.springframework.transaction.annotation.Transactional
 
 @Repository
 class UserPersistenceAdapter(
@@ -18,7 +17,6 @@ class UserPersistenceAdapter(
         return userMapper.toDomain(saved)
     }
 
-    @Transactional(readOnly = true)
     override fun findByEmail(email: String): User? {
         return userJpaRepository.findByEmail(email)?.let { userMapper.toDomain(it) }
     }
@@ -37,7 +35,6 @@ class UserPersistenceAdapter(
         return userJpaRepository.restoreByUserId(userId)
     }
 
-    @Transactional
     override fun deleteById(id: IdType) {
         userJpaRepository.softDeleteById(id)
     }

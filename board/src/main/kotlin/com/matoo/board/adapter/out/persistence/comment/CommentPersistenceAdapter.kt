@@ -6,7 +6,6 @@ import com.matoo.board.domain.model.Comment
 import com.matoo.core.constant.IdType
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Component
-import org.springframework.transaction.annotation.Transactional
 
 @Component
 class CommentPersistenceAdapter(
@@ -27,8 +26,11 @@ class CommentPersistenceAdapter(
         return commentJpaRepository.findByIdOrNull(id)?.let { return commentMapper.toDomain(it) }
     }
 
-    @Transactional
     override fun deleteById(id: IdType) {
         commentJpaRepository.softDeleteById(id)
+    }
+
+    override fun deleteByPostId(id: IdType) {
+        commentJpaRepository.softDeleteByPostId(id)
     }
 }

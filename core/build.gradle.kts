@@ -19,6 +19,10 @@ dependencies {
 
     api("org.springframework.cloud:spring-cloud-starter-loadbalancer")
 
+    // spring-tx: PlatformTransactionManager / TransactionTemplate for TxExecutor.
+    // Not in the springFramework bundle; api-exposed so user/board inherit it.
+    api("org.springframework:spring-tx")
+
     // jackson
     api("com.fasterxml.jackson.module:jackson-module-kotlin")
     api("com.fasterxml.jackson.core:jackson-databind")
