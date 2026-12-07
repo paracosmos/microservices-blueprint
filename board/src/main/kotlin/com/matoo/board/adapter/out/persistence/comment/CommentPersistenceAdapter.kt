@@ -11,12 +11,9 @@ import org.springframework.stereotype.Component
 class CommentPersistenceAdapter(
     private val commentJpaRepository: CommentJpaRepository,
     private val commentMapper: CommentMapper,
-//    private val entityManager: EntityManager,
-//    private val postRepository: PostRepositoryAdapter,  // postRepository.getReferenceById(data.postId)
 ) : CommentCommandPort,
     CommentQueryPort {
     override fun save(data: Comment): Comment {
-//        val postEntity = entityManager.getReference(PostEntity::class.java, data.postId)
         val entity = commentMapper.toEntity(data)
         val saved = commentJpaRepository.save(entity)
         return commentMapper.toDomain(saved)

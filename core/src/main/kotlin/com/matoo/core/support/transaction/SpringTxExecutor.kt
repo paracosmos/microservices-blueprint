@@ -1,5 +1,6 @@
 package com.matoo.core.support.transaction
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.springframework.transaction.PlatformTransactionManager
@@ -8,7 +9,7 @@ import org.springframework.transaction.support.TransactionTemplate
 /**
  * Production [TxExecutor] backed by [TransactionTemplate].
  *
- * `withContext(Dispatchers.IO)` offloads the blocking JPA work to the IO pool and,
+ * `withContext(ioDispatcher)` offloads the blocking JPA work to the IO pool and,
  * inside it, opens a synchronous transaction via [TransactionTemplate.execute]. The
  * whole block runs on one thread/connection/transaction, so atomicity holds.
  *
@@ -19,13 +20,14 @@ import org.springframework.transaction.support.TransactionTemplate
  */
 class SpringTxExecutor(
     transactionManager: PlatformTransactionManager,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : TxExecutor {
     private val write = TransactionTemplate(transactionManager)
     private val read = TransactionTemplate(transactionManager).apply { isReadOnly = true }
 
     @Suppress("UNCHECKED_CAST")
-    override suspend fun <T> tx(block: () -> T): T = withContext(Dispatchers.IO) { write.execute { block() } as T }
+    override suspend fun <T> tx(block: () -> T): T = withContext(ioDispatcher) { write.execute { block() } as T }
 
     @Suppress("UNCHECKED_CAST")
-    override suspend fun <T> readTx(block: () -> T): T = withContext(Dispatchers.IO) { read.execute { block() } as T }
+    override suspend fun <T> readTx(block: () -> T): T = withContext(ioDispatcher) { read.execute { block() } as T }
 }

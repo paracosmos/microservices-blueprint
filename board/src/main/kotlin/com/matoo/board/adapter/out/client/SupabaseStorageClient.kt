@@ -1,6 +1,7 @@
 package com.matoo.board.adapter.out.client
 
 import com.matoo.board.adapter.out.client.dto.SignedUploadResponse
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.withContext
@@ -20,6 +21,7 @@ class SupabaseStorageClient(
     private val webClient: WebClient,
     @Value("\${cloud.supabase.storage.url}") private val supabaseUrl: String,
     @Value("\${cloud.supabase.storage.bucket}") private val bucketName: String,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val baseUrl: String = supabaseUrl.trimEnd('/')
 
@@ -33,7 +35,7 @@ class SupabaseStorageClient(
         inputStream: InputStream,
         contentType: String,
     ) {
-        val bytes = withContext(Dispatchers.IO) { inputStream.readAllBytes() }
+        val bytes = withContext(ioDispatcher) { inputStream.readAllBytes() }
         val encodedKey = UriUtils.encodePath(key, StandardCharsets.UTF_8)
         webClient
             .post()

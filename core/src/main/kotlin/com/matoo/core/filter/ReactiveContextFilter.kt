@@ -22,7 +22,7 @@ class ReactiveContextFilter : WebFilter {
             exchange.request
                 .mutate()
                 .headers { headers ->
-                    headers.set(TraceConstants.HEADER_USER_ID, userId)
+                    headers[TraceConstants.HEADER_USER_ID] = userId
                 }.build()
 
         val mutatedExchange = exchange.mutate().request(mutatedRequest).build()

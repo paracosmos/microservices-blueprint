@@ -2,6 +2,14 @@ plugins {
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.ktlint) apply false
     alias(libs.plugins.detekt) apply false
+    alias(libs.plugins.sonarqube)
+}
+
+sonar {
+    properties {
+        property("sonar.projectKey", "matoo-api")
+        property("sonar.projectName", "matoo-api")
+    }
 }
 
 subprojects {

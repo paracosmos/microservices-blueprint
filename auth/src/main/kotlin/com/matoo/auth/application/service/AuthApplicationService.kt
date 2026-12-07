@@ -36,7 +36,6 @@ class AuthApplicationService(
                     password = PasswordType.of(authRequestModel.password),
                 ),
             )
-        //  throw ResponseStatusException(HttpStatus.UNAUTHORIZED)
         withContext(MDCContext(mdc)) { logger.info("auth") }
         // todo domain policy
         authDomainService.validateUser(res.userId)
@@ -44,8 +43,6 @@ class AuthApplicationService(
         val claims =
             listOfNotNull(
                 authRequestModel.email.let { "email" to it },
-                // roles.takeIf { it.isNotEmpty() }?.let { "roles" to it },
-                // roles.takeIf { it.isNotEmpty() }?.let { "roles" to roles.joinToString(",") }).toMap()
             ).toMap()
         val tokenPair = tokenProviderPort.generate(res.userId, claims)
         return AuthResponseModel(

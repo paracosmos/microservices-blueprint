@@ -1,5 +1,5 @@
 package com.matoo.core.port
 
-interface CommandPort<T> {
+fun interface CommandPort<T> {
     fun save(data: T): T
 }

@@ -2,6 +2,7 @@ package com.matoo.user.adapter.out.client
 
 import com.matoo.user.application.port.out.EmailSenderPort
 import com.matoo.user.domain.model.notification.EmailMessage
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import software.amazon.awssdk.services.sesv2.SesV2Client
@@ -15,9 +16,10 @@ import software.amazon.awssdk.services.sesv2.model.SendEmailRequest
 class SesEmailClientAdapter(
     private val ses: SesV2Client,
     private val defaultFrom: String,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : EmailSenderPort {
     override suspend fun send(message: EmailMessage) {
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
             val from = message.from?.takeIf { it.isNotBlank() } ?: defaultFrom
 
             val subject =

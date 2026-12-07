@@ -1,5 +1,6 @@
 package com.matoo.board.adapter.out.client
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.withContext
@@ -27,6 +28,7 @@ class S3StorageClient(
     private val s3Presigner: S3Presigner,
     @Value("\${cloud.aws.s3.bucket}") private val bucketName: String,
     @Value("\${cloud.aws.s3.cdn-url}") private val cdnUrl: String,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     companion object {
         private const val HTTP_NOT_FOUND = 404
@@ -47,7 +49,7 @@ class S3StorageClient(
                 .key(key)
                 .contentType(contentType)
                 .build()
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
             val bytes = inputStream.readAllBytes()
             s3Client.putObject(request, RequestBody.fromBytes(bytes))
         }
@@ -58,7 +60,7 @@ class S3StorageClient(
         inputStream: InputStream,
         contentType: String,
     ) {
-        val bytes = withContext(Dispatchers.IO) { inputStream.readAllBytes() }
+        val bytes = withContext(ioDispatcher) { inputStream.readAllBytes() }
         val request =
             PutObjectRequest
                 .builder()
@@ -77,7 +79,7 @@ class S3StorageClient(
                 .key(key)
                 .build()
 
-        return withContext(Dispatchers.IO) {
+        return withContext(ioDispatcher) {
             s3Client.getObject(request).use { it.readAllBytes() }
         }
     }
@@ -89,7 +91,7 @@ class S3StorageClient(
                 .bucket(bucketName)
                 .key(key)
                 .build()
-        withContext(Dispatchers.IO) { s3Client.deleteObject(request) }
+        withContext(ioDispatcher) { s3Client.deleteObject(request) }
     }
 
     suspend fun headObjectExists(key: String): Boolean {
@@ -100,12 +102,13 @@ class S3StorageClient(
                 .key(key)
                 .build()
 
-        return withContext(Dispatchers.IO) {
+        return withContext(ioDispatcher) {
             try {
                 s3Client.headObject(request)
                 true
             } catch (e: S3Exception) {
-                if (e.statusCode() == HTTP_NOT_FOUND) false else throw e
+                if (e.statusCode() != HTTP_NOT_FOUND) throw e
+                false
             }
         }
     }

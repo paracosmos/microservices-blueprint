@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.springframework.http.ResponseEntity
@@ -31,6 +32,7 @@ import org.springframework.web.bind.annotation.RestController
 class TermsController(
     private val termsUseCase: TermsUseCase,
     private val userTermsUseCase: UserTermsUseCase,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     /**
      * 최신 약관 조회 (여러 타입 한번에)
@@ -42,7 +44,7 @@ class TermsController(
         @RequestParam types: List<TermType>,
     ): ResponseEntity<Map<TermType, TermsResponse>> {
         val res =
-            withContext(Dispatchers.IO) { termsUseCase.getLatestTerms(types) }
+            withContext(ioDispatcher) { termsUseCase.getLatestTerms(types) }
                 .mapValues { (_, t) -> t.toResponse() }
         return ResponseEntity.ok(res)
     }
@@ -56,7 +58,7 @@ class TermsController(
         @PathVariable type: TermType,
     ): ResponseEntity<List<TermsResponse>> {
         val res =
-            withContext(Dispatchers.IO) { termsUseCase.getTermsHistory(type) }
+            withContext(ioDispatcher) { termsUseCase.getTermsHistory(type) }
                 .map { it.toResponse() }
         return ResponseEntity.ok(res)
     }
@@ -71,7 +73,7 @@ class TermsController(
         @Valid @RequestBody req: AgreeTermsRequest,
     ): ResponseEntity<Void> {
         val agreeTerms = req.agreeTerms.map { it.toCommand() }
-        withContext(Dispatchers.IO) { userTermsUseCase.agree(userId, agreeTerms) }
+        withContext(ioDispatcher) { userTermsUseCase.agree(userId, agreeTerms) }
         return ResponseEntity.noContent().build()
     }
 
@@ -84,7 +86,7 @@ class TermsController(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
     ): ResponseEntity<List<AgreeTermsResponse>> {
         val body =
-            withContext(Dispatchers.IO) { userTermsUseCase.getAgreements(userId) }
+            withContext(ioDispatcher) { userTermsUseCase.getAgreements(userId) }
                 .map { model -> AgreeTermsResponse.from(model) }
         return ResponseEntity.ok(body)
     }

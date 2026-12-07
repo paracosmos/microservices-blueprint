@@ -99,7 +99,7 @@ abstract class AbstractRedisEventListener<T : EventDto>(
                     logger.warn("Skipping record with null stream key: {}", message.id)
                     return@collect
                 }
-                val fields = message.value
+                val fields: Map<String, String> = message.value
                 val recordId = message.id
 
                 try {

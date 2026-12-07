@@ -53,8 +53,8 @@ class JwtAuthenticationFilter(
                         .mutate()
                         .request { builder ->
                             builder.headers { headers ->
-                                headers.set(TraceConstants.HEADER_USER_ID, userId)
-                                headers.set(TraceConstants.HEADER_REQUEST_ID, requestId)
+                                headers[TraceConstants.HEADER_USER_ID] = userId
+                                headers[TraceConstants.HEADER_REQUEST_ID] = requestId
                             }
                         }.build()
 

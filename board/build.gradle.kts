@@ -52,12 +52,12 @@ dependencies {
 
     // observability: Prometheus scrape endpoint (registry autoconfigured at runtime)
     runtimeOnly(libs.micrometer.registry.prometheus)
+    runtimeOnly("com.h2database:h2")
 
     // ArchUnit hexagonal rules (shared factory in core testFixtures)
     testImplementation(testFixtures(project(":core")))
     testImplementation(libs.archunit.junit5)
 
-    runtimeOnly("com.h2database:h2")
     testImplementation(libs.bundles.test)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
