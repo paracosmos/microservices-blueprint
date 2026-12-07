@@ -24,6 +24,7 @@ import org.springframework.data.redis.core.ReactiveRedisTemplate
 import org.springframework.data.redis.stream.StreamReceiver
 import reactor.core.publisher.Mono
 import reactor.util.retry.Retry
+import java.net.InetAddress
 import java.time.Duration
 import java.util.UUID
 
@@ -52,7 +53,10 @@ abstract class AbstractRedisEventListener<T : EventDto>(
     @PostConstruct
     fun consumeStream() {
         consumerScope.launch {
-            val consumerName = UUID.randomUUID().toString() // TODO 인스턴스명으로 그룹
+            // A restarted instance must reuse its consumer name to inherit its pending entries.
+            val consumerName =
+                runCatching { "${InetAddress.getLocalHost().hostName}-${ProcessHandle.current().pid()}" }
+                    .getOrElse { UUID.randomUUID().toString() }
 
             streamKeys.forEach { streamKey ->
                 runCatching {

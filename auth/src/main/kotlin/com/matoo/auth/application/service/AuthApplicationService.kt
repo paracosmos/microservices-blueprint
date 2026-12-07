@@ -37,9 +37,7 @@ class AuthApplicationService(
                 ),
             )
         withContext(MDCContext(mdc)) { logger.info("auth") }
-        // todo domain policy
         authDomainService.validateUser(res.userId)
-        // todo claims policy
         val claims =
             listOfNotNull(
                 authRequestModel.email.let { "email" to it },

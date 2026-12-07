@@ -52,7 +52,6 @@ class PushApplicationService(
                     "body" to body,
                 ),
             )
-        // todo 각 subscription에 전송 (병렬 필요하면 async로 확장 가능)
         subs.forEach { sub ->
             // 외부 웹푸시 전송(suspend)은 tx 밖에서 수행한다.
             val ok = senderPort.send(sub, payload)

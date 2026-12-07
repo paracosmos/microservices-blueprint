@@ -45,7 +45,6 @@ class WebPushClientAdapter(
                 payloadJson.toByteArray(),
             )
         val response = pushService.send(notification)
-        // todo
         return response.statusLine.statusCode in HTTP_STATUS_SUCCESS_MIN..HTTP_STATUS_SUCCESS_MAX
     }
 }
