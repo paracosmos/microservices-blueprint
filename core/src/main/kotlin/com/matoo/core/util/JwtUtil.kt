@@ -2,7 +2,6 @@ package com.matoo.core.util
 
 import io.jsonwebtoken.Claims
 import io.jsonwebtoken.Jwts
-import io.jsonwebtoken.SignatureAlgorithm
 import org.slf4j.LoggerFactory
 import java.security.KeyFactory
 import java.security.PrivateKey
@@ -15,7 +14,7 @@ import java.util.Date
 object JwtUtil {
     private val logger = LoggerFactory.getLogger(JwtUtil::class.java)
 
-    private val signatureAlgorithm = SignatureAlgorithm.ES256
+    private val signatureAlgorithm = Jwts.SIG.ES256
 
     private const val KEY_PRIVATE_BEGIN = "-----BEGIN PRIVATE KEY-----"
     private const val KEY_PRIVATE_END = "-----END PRIVATE KEY-----"
@@ -75,9 +74,9 @@ object JwtUtil {
 
         return Jwts
             .builder()
-            .setSubject(sanitizedSubject)
-            .setIssuedAt(now)
-            .setExpiration(expiryDate)
+            .subject(sanitizedSubject)
+            .issuedAt(now)
+            .expiration(expiryDate)
             .apply {
                 claims?.forEach { (key, value) ->
                     claim(key, value)
@@ -95,10 +94,10 @@ object JwtUtil {
         try {
             val publicKey = getPublicKeyFromString(publicKeyString)
             Jwts
-                .parserBuilder()
-                .setSigningKey(publicKey)
+                .parser()
+                .verifyWith(publicKey)
                 .build()
-                .parseClaimsJws(token)
+                .parseSignedClaims(token)
             true
         } catch (e: Exception) {
             logger.debug("JWT validation failed: {}", e.message)
@@ -111,10 +110,10 @@ object JwtUtil {
     ): Claims {
         val publicKey = getPublicKeyFromString(publicKeyString)
         return Jwts
-            .parserBuilder()
-            .setSigningKey(publicKey)
+            .parser()
+            .verifyWith(publicKey)
             .build()
-            .parseClaimsJws(token)
-            .body
+            .parseSignedClaims(token)
+            .payload
     }
 }
