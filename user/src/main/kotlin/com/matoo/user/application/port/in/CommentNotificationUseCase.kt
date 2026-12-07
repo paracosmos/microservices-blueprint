@@ -2,7 +2,7 @@ package com.matoo.user.application.port.`in`
 
 import com.matoo.user.application.model.CommentNotificationCommand
 
-interface CommentNotificationUseCase {
+fun interface CommentNotificationUseCase {
     /**
      * 댓글 생성 이벤트를 받아 게시글 작성자에게 알림(이메일 + 웹푸시)을 발송한다.
      *
