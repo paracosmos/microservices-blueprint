@@ -29,11 +29,11 @@ import kotlin.test.assertTrue
 class UserApplicationServiceSignupLocalTest {
     /** 요청 raw password 를 "enc:" 접두로 인코딩하는 결정론적 fake. */
     private class FakePasswordEncoder : PasswordEncoder {
-        override fun encode(rawPassword: CharSequence): String = "enc:$rawPassword"
+        override fun encode(rawPassword: CharSequence?): String = "enc:$rawPassword"
 
         override fun matches(
-            rawPassword: CharSequence,
-            encodedPassword: String,
+            rawPassword: CharSequence?,
+            encodedPassword: String?,
         ): Boolean = encodedPassword == "enc:$rawPassword"
     }
 

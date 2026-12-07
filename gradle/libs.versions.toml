@@ -3,14 +3,14 @@
 # https://docs.gradle.org/current/userguide/platforms.html#sub::toml-dependencies-format
 
 [versions]
-kotlin = "2.2.21"
+kotlin = "2.5.0"
 kotlinxDatetime = "0.6.2"
 kotlinxSerializationJSON = "1.8.1"
 kotlinxCoroutines = "1.10.2"
 springDependencyManagement = "1.1.7"
-springBootVersion = "3.5.0"
-springCloudVersion = "2025.0.0"
-resilience4j = "2.3.0"
+springBootVersion = "4.2.0"
+springCloudVersion = "2026.0.0"
+resilience4j = "2.4.0"
 
 # quality gate
 # ktlint = gradle-plugin version; the ktlint tool itself is pinned in build.gradle.kts.
@@ -34,7 +34,7 @@ spring-core = { module = "org.springframework:spring-core" }
 spring-context = { module = "org.springframework:spring-context" }
 spring-webflux = { module = "org.springframework.boot:spring-boot-starter-webflux", version.ref = "springBootVersion" }
 spring-validation = { module = "org.springframework.boot:spring-boot-starter-validation", version.ref = "springBootVersion" }
-spring-aop = { module = "org.springframework.boot:spring-boot-starter-aop", version.ref = "springBootVersion" }
+spring-aop = { module = "org.springframework.boot:spring-boot-starter-aspectj", version.ref = "springBootVersion" }
 spring-actuator = { module = "org.springframework.boot:spring-boot-starter-actuator", version.ref = "springBootVersion" }
 spring-cache = { module = "org.springframework.boot:spring-boot-starter-cache", version.ref = "springBootVersion" }
 spring-redis-reactive = { module = "org.springframework.boot:spring-boot-starter-data-redis-reactive", version.ref = "springBootVersion" }
@@ -48,6 +48,7 @@ spring-eureka-client = { module = "org.springframework.cloud:spring-cloud-starte
 
 # test (versions managed by the Spring Boot BOM, except kotlin-test which follows the Kotlin version)
 spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-starter-test" }
+spring-boot-starter-webflux-test = { module = "org.springframework.boot:spring-boot-starter-webflux-test" }
 kotlin-test-junit5 = { module = "org.jetbrains.kotlin:kotlin-test-junit5", version.ref = "kotlin" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 
@@ -75,6 +76,7 @@ springFramework = [
 ]
 test = [
     "spring-boot-starter-test",
+    "spring-boot-starter-webflux-test",
     "kotlin-test-junit5",
 ]
 

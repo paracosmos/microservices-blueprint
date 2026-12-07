@@ -40,7 +40,7 @@ class UserApplicationService(
                 name = command.name,
             )
         user.registerLocal(
-            encodedPassword = passwordEncoder.encode(command.password),
+            encodedPassword = checkNotNull(passwordEncoder.encode(command.password)),
         )
         try {
             // check-then-act(findByEmail + save)를 단일 tx 로 원자화해 두-커넥션 창을 없앤다.

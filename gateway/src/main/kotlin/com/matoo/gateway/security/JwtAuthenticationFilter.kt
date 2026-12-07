@@ -42,8 +42,9 @@ class JwtAuthenticationFilter(
 
         return mono {
             val securityContext = extractSecurityContext(exchange)
-            if (securityContext != null) {
-                val userId = securityContext.authentication.name
+            val authentication = securityContext?.authentication
+            if (securityContext != null && authentication != null) {
+                val userId = authentication.name
                 val requestId =
                     exchange.request.headers.getFirst(TraceConstants.HEADER_REQUEST_ID)
                         ?: UUID.randomUUID().toString()

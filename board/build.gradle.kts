@@ -57,6 +57,7 @@ dependencies {
     // ArchUnit hexagonal rules (shared factory in core testFixtures)
     testImplementation(testFixtures(project(":core")))
     testImplementation(libs.archunit.junit5)
+    testImplementation("org.springframework.boot:spring-boot-starter-data-jpa-test")
 
     testImplementation(libs.bundles.test)
     testRuntimeOnly(libs.junit.platform.launcher)

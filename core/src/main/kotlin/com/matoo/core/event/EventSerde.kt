@@ -1,19 +1,14 @@
 package com.matoo.core.event
 
-import com.fasterxml.jackson.core.type.TypeReference
-import com.fasterxml.jackson.databind.JavaType
-import com.fasterxml.jackson.databind.SerializationFeature
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.matoo.core.event.dto.EventDto
 import com.matoo.core.event.dto.EventEnvelope
 import com.matoo.core.event.dto.EventTopic
+import tools.jackson.core.type.TypeReference
+import tools.jackson.databind.JavaType
+import tools.jackson.module.kotlin.jacksonObjectMapper
 
 object EventSerde {
-    private val mapper =
-        jacksonObjectMapper()
-            .registerModule(JavaTimeModule())
-            .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+    private val mapper = jacksonObjectMapper()
 
     private val mapType = object : TypeReference<Map<String, String?>>() {}
 

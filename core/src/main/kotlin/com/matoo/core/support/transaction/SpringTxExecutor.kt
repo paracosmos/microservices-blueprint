@@ -25,9 +25,7 @@ class SpringTxExecutor(
     private val write = TransactionTemplate(transactionManager)
     private val read = TransactionTemplate(transactionManager).apply { isReadOnly = true }
 
-    @Suppress("UNCHECKED_CAST")
-    override suspend fun <T> tx(block: () -> T): T = withContext(ioDispatcher) { write.execute { block() } as T }
+    override suspend fun <T> tx(block: () -> T): T = withContext(ioDispatcher) { write.execute { block() } }
 
-    @Suppress("UNCHECKED_CAST")
-    override suspend fun <T> readTx(block: () -> T): T = withContext(ioDispatcher) { read.execute { block() } as T }
+    override suspend fun <T> readTx(block: () -> T): T = withContext(ioDispatcher) { read.execute { block() } }
 }

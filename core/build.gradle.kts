@@ -22,14 +22,15 @@ dependencies {
     implementation(libs.bundles.springFramework)
 
     api("org.springframework.cloud:spring-cloud-starter-loadbalancer")
+    api("org.springframework.boot:spring-boot-starter-webclient")
 
     // spring-tx: PlatformTransactionManager / TransactionTemplate for TxExecutor.
     // Not in the springFramework bundle; api-exposed so user/board inherit it.
     api("org.springframework:spring-tx")
 
     // jackson
-    api("com.fasterxml.jackson.module:jackson-module-kotlin")
-    api("com.fasterxml.jackson.core:jackson-databind")
+    api("tools.jackson.module:jackson-module-kotlin")
+    api("tools.jackson.core:jackson-databind")
 
     // env
     api("io.github.cdimascio:dotenv-kotlin:${property("dotenv")}")

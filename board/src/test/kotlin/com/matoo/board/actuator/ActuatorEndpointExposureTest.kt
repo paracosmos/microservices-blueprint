@@ -3,6 +3,7 @@ package com.matoo.board.actuator
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.reactive.server.WebTestClient
 
@@ -21,6 +22,7 @@ import org.springframework.test.web.reactive.server.WebTestClient
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
+@AutoConfigureWebTestClient
 class ActuatorEndpointExposureTest {
     @Autowired
     private lateinit var webTestClient: WebTestClient
@@ -73,7 +75,7 @@ class ActuatorEndpointExposureTest {
             .expectStatus()
             .isOk
             .expectBody(String::class.java)
-            .value { body -> assert(body.contains("jvm_")) { "prometheus body must contain jvm_ metrics" } }
+            .value { body -> assert(body?.contains("jvm_") == true) { "prometheus body must contain jvm_ metrics" } }
     }
 
     @Test

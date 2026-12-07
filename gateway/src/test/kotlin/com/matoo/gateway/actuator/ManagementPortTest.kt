@@ -3,6 +3,7 @@ package com.matoo.gateway.actuator
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient
 import org.springframework.core.env.Environment
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.reactive.server.WebTestClient
@@ -34,6 +35,7 @@ import kotlin.test.assertEquals
         "management.server.port=18099",
     ],
 )
+@AutoConfigureWebTestClient
 @ActiveProfiles("test")
 class ManagementPortTest {
     @Autowired

@@ -53,10 +53,19 @@ subprojects {
     // detekt 1.23.8 is compiled against Kotlin 2.0.21 and hard-fails if a newer
     // kotlin-compiler-embeddable is on its isolated classpath. The Kotlin/Spring plugins
     // register a resolution rule (in afterEvaluate) forcing org.jetbrains.kotlin:* to
-    // 2.2.21, overriding detekt-cli's own `strictly 2.0.21`. We register our own
+    // the project Kotlin version, overriding detekt-cli's own `strictly 2.0.21`. We register our own
     // eachDependency rule *after* theirs (also in afterEvaluate) so it wins, pinning the
     // detekt tool classpath back to the version detekt supports.
     afterEvaluate {
+        // ktlint 1.8.0 links against kotlin-compiler-embeddable 2.2.21 and breaks on a newer one.
+        configurations.matching { it.name.startsWith("ktlint") }.configureEach {
+            resolutionStrategy.eachDependency {
+                if (requested.group == "org.jetbrains.kotlin") {
+                    useVersion("2.2.21")
+                    because("ktlint 1.8.0 must run on the Kotlin it was compiled against")
+                }
+            }
+        }
         configurations.matching { it.name == "detekt" }.configureEach {
             resolutionStrategy.eachDependency {
                 if (requested.group == "org.jetbrains.kotlin") {

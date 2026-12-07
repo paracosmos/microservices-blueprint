@@ -1,6 +1,5 @@
 package com.matoo.core.support.exception
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
 import org.springframework.http.ProblemDetail
@@ -12,6 +11,7 @@ import org.springframework.web.reactive.function.client.WebClientRequestExceptio
 import org.springframework.web.reactive.function.client.WebClientResponseException
 import org.springframework.web.server.ResponseStatusException
 import org.springframework.web.server.ServerWebInputException
+import tools.jackson.databind.ObjectMapper
 
 @ControllerAdvice
 class GlobalExceptionHandler(
@@ -56,10 +56,10 @@ class GlobalExceptionHandler(
             runCatching {
                 val node = objectMapper.readTree(content)
                 when {
-                    node.has("error") -> node["error"].asText()
-                    node.has("detail") -> node["detail"].asText()
-                    node.has("reason") -> node["reason"].asText()
-                    node.has("message") -> node["message"].asText()
+                    node.has("error") -> node["error"].asString()
+                    node.has("detail") -> node["detail"].asString()
+                    node.has("reason") -> node["reason"].asString()
+                    node.has("message") -> node["message"].asString()
                     else -> fallbackError
                 }
             }.getOrElse { fallbackError }

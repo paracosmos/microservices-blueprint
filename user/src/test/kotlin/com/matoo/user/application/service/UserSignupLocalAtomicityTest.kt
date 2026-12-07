@@ -59,11 +59,11 @@ class UserSignupLocalAtomicityTest {
     }
 
     private class FakePasswordEncoder : PasswordEncoder {
-        override fun encode(rawPassword: CharSequence): String = "enc:$rawPassword"
+        override fun encode(rawPassword: CharSequence?): String = "enc:$rawPassword"
 
         override fun matches(
-            rawPassword: CharSequence,
-            encodedPassword: String,
+            rawPassword: CharSequence?,
+            encodedPassword: String?,
         ): Boolean = encodedPassword == "enc:$rawPassword"
     }
 

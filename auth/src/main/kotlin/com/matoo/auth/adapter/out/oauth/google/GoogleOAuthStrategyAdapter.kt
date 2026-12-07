@@ -1,6 +1,5 @@
 package com.matoo.auth.adapter.out.oauth.google
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.matoo.auth.adapter.out.oauth.dto.GoogleIdTokenPayload
 import com.matoo.auth.adapter.out.oauth.dto.GoogleOAuthParams
 import com.matoo.auth.adapter.out.oauth.dto.GoogleTokenResponse
@@ -15,6 +14,7 @@ import org.springframework.stereotype.Component
 import org.springframework.web.reactive.function.BodyInserters
 import org.springframework.web.reactive.function.client.WebClient
 import org.springframework.web.reactive.function.client.awaitBody
+import tools.jackson.databind.ObjectMapper
 import java.util.Base64
 
 @Component

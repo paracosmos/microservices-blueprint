@@ -69,8 +69,8 @@ class BoardFileController(
     suspend fun presignCallback(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
         @PathVariable fileId: String,
-    ): ResponseEntity<FileInfo?> {
+    ): ResponseEntity<FileInfo> {
         val body = fileUseCase.presignCallback(userId, fileId)
-        return ResponseEntity.ok(body)
+        return ResponseEntity.ok().body(body)
     }
 }

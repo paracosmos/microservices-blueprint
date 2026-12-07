@@ -50,7 +50,7 @@ dependencies {
     // resilience4j
     implementation("io.github.resilience4j:resilience4j-circuitbreaker")
     implementation("io.github.resilience4j:resilience4j-retry")
-    implementation("io.github.resilience4j:resilience4j-spring-boot3")
+    implementation("io.github.resilience4j:resilience4j-spring-boot4")
 
     // observability: Prometheus scrape endpoint (registry autoconfigured at runtime)
     runtimeOnly(libs.micrometer.registry.prometheus)
@@ -59,6 +59,7 @@ dependencies {
     // ArchUnit hexagonal rules (shared factory in core testFixtures)
     testImplementation(testFixtures(project(":core")))
     testImplementation(libs.archunit.junit5)
+    testImplementation("org.springframework.boot:spring-boot-starter-data-jpa-test")
 
     testImplementation(libs.bundles.test)
     testRuntimeOnly(libs.junit.platform.launcher)
