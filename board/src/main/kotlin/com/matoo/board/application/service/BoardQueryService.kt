@@ -5,6 +5,7 @@ import com.matoo.board.application.model.PostWithComments
 import com.matoo.board.application.port.`in`.BoardQueryUseCase
 import com.matoo.board.application.port.out.PostReadPort
 import com.matoo.core.support.exception.orNotFound
+import com.matoo.core.support.query.DateRange
 import com.matoo.core.support.transaction.TxExecutor
 import org.springframework.stereotype.Service
 
@@ -17,7 +18,8 @@ class BoardQueryService(
     override suspend fun getPostList(
         limit: Int,
         offset: Long,
-    ): List<PostSummary> = txExecutor.readTx { postReadPort.findSummaries(limit, offset) }
+        createdAt: DateRange?,
+    ): List<PostSummary> = txExecutor.readTx { postReadPort.findSummaries(limit, offset, createdAt) }
 
     // 상세: 게시글 + 댓글 projection (readTx 읽기 트랜잭션 안에서 2개 쿼리를 일관되게 실행)
     override suspend fun getPostWithComments(postId: String): PostWithComments =

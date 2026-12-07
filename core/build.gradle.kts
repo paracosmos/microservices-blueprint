@@ -56,6 +56,8 @@ dependencies {
     // here so the rules can reference @Transactional for the adapter-transaction check.
     testFixturesImplementation(libs.archunit.junit5)
 
+    compileOnly("com.querydsl:querydsl-core")
+
     testImplementation(libs.bundles.test)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

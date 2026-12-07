@@ -125,6 +125,8 @@ Two mechanisms, both via `core`:
 
 JPA + Hibernate over PostgreSQL and/or MySQL (drivers for both are on the classpath). `open-in-view` is disabled deliberately (see commit history). Schema is managed by **Flyway**; migration location is templated as `classpath:db/migration/<service>/${DB}` — the `DB` env var selects the database-vendor subfolder. Per-service DB credentials are separate env vars (`USER_DB_*`, `POST_DB_*`).
 
+Date-range filters (`from`/`to` query params, both ends inclusive) go through `core.support.query.DateRange` and `DateRangePredicates.within(column, range)`, which bind `column >= from 00:00` and `column < (to + 1 day) 00:00` in KST. `DateRange` rejects `from > to` as 400, so DTOs add no extra check. Columns without a time part (e.g. `YYYYMMDD`) and overlap, visibility or validity checks are out of scope.
+
 JPA entities rely on the Kotlin `allopen` / `noarg` / `jpa` compiler plugins (configured in each service's `build.gradle.kts`) so `@Entity`/`@Embeddable`/`@MappedSuperclass` classes get no-arg constructors and become open.
 
 ### Transaction boundaries

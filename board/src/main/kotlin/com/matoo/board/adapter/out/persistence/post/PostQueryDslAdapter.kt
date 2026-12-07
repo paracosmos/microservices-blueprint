@@ -7,6 +7,8 @@ import com.matoo.board.application.port.out.PostReadPort
 import com.matoo.board.domain.model.Comment
 import com.matoo.board.domain.model.Post
 import com.matoo.core.constant.IdType
+import com.matoo.core.support.query.DateRange
+import com.matoo.core.support.query.DateRangePredicates
 import com.querydsl.core.types.Projections
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Component
@@ -32,6 +34,7 @@ class PostQueryDslAdapter(
     override fun findSummaries(
         limit: Int,
         offset: Long,
+        createdAt: DateRange?,
     ): List<PostSummary> =
         queryFactory
             .select(
@@ -46,7 +49,7 @@ class PostQueryDslAdapter(
             .leftJoin(comment)
             .on(
                 comment.postId.eq(post.postId).and(comment.deletedAt.isNull),
-            ).where(post.deletedAt.isNull)
+            ).where(post.deletedAt.isNull, DateRangePredicates.within(post.createdAt, createdAt))
             .groupBy(post.postId, post.title, post.createdAt)
             .orderBy(post.createdAt.desc(), post.postId.desc())
             .offset(offset)
