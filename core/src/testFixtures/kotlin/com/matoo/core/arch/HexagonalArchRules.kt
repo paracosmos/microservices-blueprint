@@ -24,7 +24,16 @@ object HexagonalArchRules {
     fun importProductionClasses(basePackage: String): JavaClasses =
         ClassFileImporter()
             .withImportOption(ImportOption.DoNotIncludeTests())
+            .withImportOption(excludeSpringAotOutput)
             .importPackages(basePackage)
+
+    // The GraalVM plugin runs Spring AOT, which generates bean registration code
+    // (classes/java/aot*, generated/aot*Classes) that wires every layer by design.
+    private val excludeSpringAotOutput =
+        ImportOption { location ->
+            !location.contains("/classes/java/aot") &&
+                !location.contains("/generated/aot")
+        }
 
     // allowEmptyShould(true): these rules are shared across services with different
     // layer footprints (e.g. auth has no adapter.out.persistence package), so a rule

@@ -1,0 +1,6 @@
+# Kubernetes (deploy/helm/matoo). Connection values and secrets come from the
+# Secret board-secrets as environment variables (scripts/k8s/deploy.sh).
+spring:
+  config:
+    activate:
+      on-profile: k8s

@@ -5,11 +5,14 @@ spring:
   application:
     name: board
 
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
   data:
     redis:
       host: ${REDIS_HOST}
-      username: ${REDIS_USERNAME}
-      password: ${REDIS_PASSWORD}
+      username: ${REDIS_USERNAME:}
+      password: ${REDIS_PASSWORD:}
       port: 14519
       timeout: 6000ms
 
@@ -37,6 +40,8 @@ spring:
 
 server:
   port: 8083
+  # Finish in-flight requests on SIGTERM (Kubernetes preStop, fly kill_signal).
+  shutdown: graceful
 
 # OpenAPI/Swagger 는 기본(default=운영 가능) 프로파일에서 OFF. local 에서만 활성화한다.
 springdoc:

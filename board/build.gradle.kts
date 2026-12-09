@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.spring)
     alias(libs.plugins.spring.boot)
     alias(libs.plugins.spring.dependency.management)
+    alias(libs.plugins.graalvm.native)
 
     alias(libs.plugins.kotlin.allopen)
     alias(libs.plugins.kotlin.noarg)
@@ -94,4 +95,11 @@ tasks.jar {
 
 tasks.bootJar {
     enabled = true
+}
+
+// Native image through Cloud Native Buildpacks (./gradlew :<service>:bootBuildImage).
+// Spring Boot 4 needs a GraalVM/NIK for Java 25 to build native images; the
+// application itself still targets Java 21.
+tasks.bootBuildImage {
+    environment.put("BP_JVM_VERSION", "25")
 }

@@ -1,0 +1,185 @@
+{{- if .Values.gateway.enabled }}
+{{- $gw := .Values.gateway }}
+{{- $ctx := dict "root" $ "name" "edge" }}
+{{- $ns := .Release.Namespace }}
+{{- $user := .Values.services.user.port }}
+{{- $board := .Values.services.board.port }}
+# Edge: Gateway API resources, implemented by Envoy Gateway. Same behaviour
+# as deploy/envoy/envoy.yaml.tmpl on fly.io: public paths take an optional
+# token, every other API path needs a valid one.
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "matoo.labels" $ctx | nindent 4 }}
+spec:
+  # Cluster-wide, created by the platform team: deploy/k8s/gatewayclass.yaml.
+  gatewayClassName: {{ $gw.className }}
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      {{- with $gw.host }}
+      hostname: {{ . | quote }}
+      {{- end }}
+      allowedRoutes:
+        namespaces:
+          from: Same
+---
+# Runs before every filter: a client-sent x-user-id is gone before the JWT
+# filter adds the verified one. A RequestHeaderModifier on the route would
+# run after it and remove the verified value as well.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: ClientTrafficPolicy
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "matoo.labels" $ctx | nindent 4 }}
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: {{ .Release.Name }}
+  headers:
+    earlyRequestHeaders:
+      remove: [x-user-id]
+{{- range $route := list "public" "members" }}
+---
+# JWT check and CORS for the {{ $route }} route.
+{{- if eq $route "public" }}
+# `optional`: a request without a token passes; an invalid one gets 401.
+{{- end }}
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: {{ $.Release.Name }}-{{ $route }}
+  labels:
+    {{- include "matoo.labels" $ctx | nindent 4 }}
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: {{ $.Release.Name }}-{{ $route }}
+  jwt:
+    optional: {{ eq $route "public" }}
+    providers:
+      - name: user
+        issuer: {{ $gw.jwt.issuer | quote }}
+        audiences: [{{ $gw.jwt.audience | quote }}]
+        remoteJWKS:
+          # user serves its public key; Envoy caches it.
+          uri: http://user.{{ $ns }}.svc.cluster.local:{{ $user }}/.well-known/jwks.json
+          backendRefs:
+            - kind: Service
+              name: user
+              port: {{ $user }}
+        claimToHeaders:
+          - header: x-user-id
+            claim: sub
+  {{- with $gw.corsAllowedOrigins }}
+  cors:
+    allowOrigins:
+      {{- toYaml . | nindent 6 }}
+    allowMethods: [GET, POST, PUT, PATCH, DELETE]
+    allowHeaders: [authorization, content-type]
+    maxAge: 600s
+  {{- end }}
+{{- end }}
+---
+# Internal endpoints are never reachable from outside.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
+metadata:
+  name: not-found
+  labels:
+    {{- include "matoo.labels" $ctx | nindent 4 }}
+spec:
+  directResponse:
+    statusCode: 404
+    contentType: application/problem+json
+    body:
+      type: Inline
+      inline: '{"type":"about:blank","title":"Not Found","status":404}'
+---
+# Paths that work without a token, the JWKS, and the internal-path block.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ .Release.Name }}-public
+  labels:
+    {{- include "matoo.labels" $ctx | nindent 4 }}
+spec:
+  parentRefs:
+    - name: {{ .Release.Name }}
+  rules:
+    - matches:
+        - path: { type: RegularExpression, value: "(?i)(.*/)?internal(/.*)?" }
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.envoyproxy.io
+            kind: HTTPRouteFilter
+            name: not-found
+    - matches:
+        - path: { type: Exact, value: /.well-known/jwks.json }
+        {{- range $gw.publicPaths.prefix }}
+        {{- if not (hasPrefix "/api/v1/board" .) }}
+        - path: { type: PathPrefix, value: {{ . }} }
+        {{- end }}
+        {{- end }}
+        {{- range $gw.publicPaths.exact }}
+        {{- if not (hasPrefix "/api/v1/board" .) }}
+        - path: { type: Exact, value: {{ . }} }
+        {{- end }}
+        {{- end }}
+      backendRefs:
+        - name: user
+          port: {{ $user }}
+      timeouts:
+        request: 30s
+    - matches:
+        {{- range $gw.publicPaths.prefix }}
+        {{- if hasPrefix "/api/v1/board" . }}
+        - path: { type: PathPrefix, value: {{ . }} }
+        {{- end }}
+        {{- end }}
+        {{- range $gw.publicPaths.exact }}
+        {{- if hasPrefix "/api/v1/board" . }}
+        - path: { type: Exact, value: {{ . }} }
+        {{- end }}
+        {{- end }}
+      backendRefs:
+        - name: board
+          port: {{ $board }}
+      timeouts:
+        request: 30s
+---
+# Members only: a valid token is required. Gateway API picks the most
+# specific match, so the public paths above win over these prefixes.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ .Release.Name }}-members
+  labels:
+    {{- include "matoo.labels" $ctx | nindent 4 }}
+spec:
+  parentRefs:
+    - name: {{ .Release.Name }}
+  rules:
+    - matches:
+        - path: { type: PathPrefix, value: /api/v1/user }
+      backendRefs:
+        - name: user
+          port: {{ $user }}
+      timeouts:
+        request: 30s
+    - matches:
+        - path: { type: PathPrefix, value: /api/v1/board }
+      backendRefs:
+        - name: board
+          port: {{ $board }}
+      timeouts:
+        request: 30s
+{{- end }}

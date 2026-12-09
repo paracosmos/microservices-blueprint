@@ -4,8 +4,9 @@ com.matoo.user
 ├─ adapter
 │   ├─ in
 │   │   ├─ api
-│   │   │   ├─ EmailInternalController.kt
-│   │   │   └─ UserInternalController.kt
+│   │   │   └─ EmailInternalController.kt
+│   │   ├─ auth
+│   │   │   └─ AuthMemberAdapter.kt
 │   │   ├─ event
 │   │   │   ├─ UserEventDispatcher.kt
 │   │   │   ├─ UserEventListener.iml

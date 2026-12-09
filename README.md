@@ -1,83 +1,84 @@
 # matoo-api
 
-Spring Cloud microservices backend written in Kotlin (reactive: WebFlux + coroutines).
-Five runnable services plus one shared library, composed as a single Gradle multi-project build.
+A Kotlin microservices backend (Spring Boot, WebFlux and coroutines): user and
+board services behind an Envoy edge proxy (Gateway API and Envoy Gateway on
+Kubernetes, plain Envoy on fly.io and locally). The services ship as GraalVM
+native images so each one fits a 256 MB fly.io machine.
 
-For the full contributor guide see [AGENTS.md](./AGENTS.md). Each service also keeps an
-up-to-date package tree in its own `*.md` (`auth/auth.md`, `user/user.md`, `board/board.md`).
+It is the Kotlin counterpart of
+[microservices-blueprint-rust](https://github.com/paracosmos/microservices-blueprint-rust):
+same edge, same deployment layout, so the two can be compared side by side.
+Where the setup trades a best practice for cost, the code and docs say so and
+mark it as a compromise.
 
-## Services
+**New here? Follow the [runbook](docs/runbook.md)** (Korean): local run,
+native images, minikube, fly.io and CI/CD, with a command to check each step.
 
-| Module    | Package             | Port | Role |
-|-----------|---------------------|------|------|
-| `core`    | `com.matoo.core`    | —    | Shared library (no bootJar): events, ports, JWT, tracing, exception handling, WebClient config |
-| `eureka`  | `com.matoo.eureka`  | 8761 | Service discovery (Netflix Eureka server) |
-| `gateway` | `com.matoo.gateway` | 8080 | Spring Cloud Gateway: routing, CORS, JWT auth |
-| `auth`    | `com.matoo.auth`    | 8081 | Login / OAuth (Google; Apple not yet implemented) / token issuance |
-| `user`    | `com.matoo.user`    | 8082 | Users, terms, email (SMTP/SES), web push |
-| `board`   | `com.matoo.board`   | 8083 | Posts, comments, file uploads (S3/Supabase) |
+For the contributor guide see [AGENTS.md](./AGENTS.md). Each module keeps a
+package tree in its own `*.md` (`auth/auth.md`, `user/user.md`, `board/board.md`).
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `core` | shared library: events, ports, JWT helpers, tracing, logging, exception handling, WebClient config |
+| `auth` | auth module: sign-in, OAuth, token issuance, JWKS. A library the user service runs in-process; it reaches user only through `UserClientPort`, so it can become its own service again |
+| `user` (:8082) | members, terms, email (SMTP/SES), web push; hosts the auth module |
+| `board` (:8083) | posts, comments, file uploads (S3/Supabase) |
+| `deploy/envoy` | edge proxy config template (fly.io, local), rendered by `scripts/envoy/render.sh` |
+| `deploy/` | compose (dev, CI), Helm chart with Gateway API, fly.toml, Jenkins, Argo CD |
+| `scripts/` | deploy, image build and end-to-end test scripts |
+
+## Docs
+
+| Document | What |
+| --- | --- |
+| [docs/runbook.md](docs/runbook.md) | step-by-step guide: local, native images, minikube, fly.io, CI/CD |
+| [docs/deploy-fly.md](docs/deploy-fly.md) | fly.io layout and compromises |
+| [docs/deploy-k8s.md](docs/deploy-k8s.md) | Helm chart and local Kubernetes |
 
 ## Tech stack
 
-- Java 21, Kotlin 2.2.21, Spring Boot 3.5.0, Spring Cloud 2025.0.0
-- Reactive web: Spring WebFlux + Kotlin coroutines
-- Persistence: JPA / Hibernate over PostgreSQL (MySQL driver also on classpath), schema managed by Flyway
-- Reads on the board service use QueryDSL (list aggregate + detail projection)
-- Async messaging: Redis Streams (`core.event.*`); sync calls: load-balanced `WebClient` (`lb://`) with Resilience4j
-- Build: Gradle multi-project, version catalog in `gradle/libs.versions.toml`
+- Java 21, Kotlin 2.5, Spring Boot 4.2 (no Spring Cloud)
+- Reactive web: Spring WebFlux and Kotlin coroutines
+- Persistence: JPA/Hibernate over PostgreSQL, schema by Flyway at startup; board reads use QueryDSL
+- Events: Redis Streams (`core.event.*`)
+- Edge: Envoy verifies ES256 access tokens against user's JWKS (`/.well-known/jwks.json`)
+- Images: GraalVM native image (Spring AOT, Native Build Tools)
+- Build: Gradle multi-project, version catalog in `gradle/libs.versions.toml`, dependency verification (sha256)
 
-## Architecture
+## Edge
 
-- Hexagonal (ports and adapters) per service: `adapter` -> `application` (ports) -> `domain`.
-  Controllers call `port/in` use cases; out-adapters implement `port/out`.
-- Asymmetric JWT: `auth` holds the private key and issues tokens; `gateway` holds the public key
-  and verifies them, then injects `X-User-Id` / `X-Request-Id` into downstream requests.
-  Downstream services trust these headers (they do not re-validate the JWT).
-- Whitelisted paths (e.g. `/api/v1/auth/**`, `/api/v1/board/public/**`) and `OPTIONS` skip auth.
+Envoy is the only public entry point. For each request it
 
-## Prerequisites
+1. drops a client-sent `x-user-id` before any filter runs,
+2. answers CORS preflight for the allowed origins,
+3. verifies the Bearer token (ES256, `iss`, `aud`, `exp`) and copies `sub` into `x-user-id`;
+   public paths (`/api/v1/auth/**`, `/api/v1/board/public/**`, sign-up, account recovery)
+   accept a missing token, every other API path needs a valid one,
+4. returns 404 for any `internal` path and routes the rest to user or board by DNS name.
 
-- JDK 21
-- A `.env` file at the repo root (see `.env.sample` for the full key list: per-service DB URLs,
-  JWT keypair, OAuth, AWS S3/SES, Redis, VAPID, SMTP). Loaded via `dotenv-kotlin`.
-- Running PostgreSQL and Redis instances reachable from the values in `.env`.
+Services trust `x-user-id` and do not re-validate the token; on Kubernetes a
+NetworkPolicy lets only the edge reach them.
 
-## Run locally
-
-Start in dependency order: `eureka` first, then `gateway`, then `auth` / `user` / `board`
-(services register with Eureka at `localhost:8761`).
+## Run
 
 ```bash
-# Run a service with the local profile
-./gradlew :user:bootRun --args="--spring.profiles.active=local"
-
-# Or build a runnable jar and run it
-./gradlew :user:bootJar
-java -jar user/build/libs/user-0.0.1-SNAPSHOT.jar
+./gradlew build                                              # tests, ktlint, detekt, ArchUnit
+docker compose -f deploy/compose/dev.yml up -d --wait        # PostgreSQL, Redis, Envoy (:8080)
+./gradlew :user:bootRun --args=--spring.profiles.active=local
+./gradlew :board:bootRun --args=--spring.profiles.active=local
+scripts/e2e/smoke.sh                                         # end-to-end checks through Envoy
 ```
 
-> Always use the root `./gradlew` so module dependencies (e.g. `:core`) resolve. Each module
-> also has its own wrapper, but the root build is the supported entry point.
+Always use the root `./gradlew` so module dependencies (e.g. `:core`) resolve.
 
-## Docker
+## Configuration
 
-```bash
-docker build -t matoo-api/user:latest -f user/Dockerfile user
-docker run --env-file .env -p 8082:8082 matoo-api/user:latest
-```
+Spring profiles: `local`, `k8s`, `fly` (`application-<profile>.yml`). Secrets
+and connection values come from environment variables only (see `.env.sample`);
+locally `.env` is loaded by `dotenv-kotlin` or by compose `env_file`.
 
-## Common commands
+## License
 
-```bash
-# Build / test
-./gradlew build                 # build everything
-./gradlew :board:bootJar        # one service's runnable jar
-./gradlew test                  # all modules
-./gradlew :board:test           # one module
-
-# Housekeeping
-./gradlew --stop                # stop the Gradle daemon
-./gradlew clean
-./gradlew clean --no-build-cache --no-configuration-cache
-./gradlew tasks
-```
+[Unlicense](LICENSE) (public domain).
