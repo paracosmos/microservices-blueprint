@@ -46,7 +46,7 @@ dependencies {
     implementation("org.bouncycastle:bcprov-jdk18on:${property("bouncycastle")}")
     // WebPushClientAdapter reads web-push's Apache HttpResponse; web-push puts
     // httpcore only on the runtime classpath (Eureka's client used to bring it in).
-    implementation("org.apache.httpcomponents:httpcore:4.4.16")
+    implementation("org.apache.httpcomponents:httpcore:${property("httpcore")}")
 
     // BCryptPasswordEncoder (Spring Cloud Commons used to bring it in).
     implementation("org.springframework.security:spring-security-crypto")
