@@ -9,7 +9,6 @@ kotlinxSerializationJSON = "1.8.1"
 kotlinxCoroutines = "1.10.2"
 springDependencyManagement = "1.1.7"
 springBootVersion = "4.2.0"
-springCloudVersion = "2026.0.0"
 resilience4j = "2.4.0"
 
 # quality gate
@@ -43,8 +42,6 @@ spring-redis-reactive = { module = "org.springframework.boot:spring-boot-starter
 micrometer-registry-prometheus = { module = "io.micrometer:micrometer-registry-prometheus" }
 opentelemetry-exporter-otlp = { module = "io.opentelemetry:opentelemetry-exporter-otlp" }
 #
-spring-eureka-server = { module = "org.springframework.cloud:spring-cloud-starter-netflix-eureka-server", version.ref = "springCloudVersion" }
-spring-eureka-client = { module = "org.springframework.cloud:spring-cloud-starter-netflix-eureka-client", version.ref = "springCloudVersion" }
 
 # test (versions managed by the Spring Boot BOM, except kotlin-test which follows the Kotlin version)
 spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-starter-test" }

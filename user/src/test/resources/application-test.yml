@@ -36,24 +36,11 @@ spring:
     username: test
     password: test
 
-  cloud:
-    loadbalancer:
-      enabled: false
-
 # Keep OpenAPI scanning off in tests for deterministic offline context load.
 springdoc:
   api-docs:
     enabled: false
 
-# Do not contact the discovery server in tests.
-eureka:
-  client:
-    enabled: false
-    register-with-eureka: false
-    fetch-registry: false
-
-# Throwaway P-256 VAPID keypair (test only). WebPushClientAdapter decodes these at startup,
-# so they must be valid base64url EC keys; they are disposable and grant no access.
 webpush:
   vapid:
     public-key: BHMQI56PrA4DNwscGmR_HRGgt48s1kY8pKb4iP5c6-lhf_M5ERrjt8b-BWls3f2gFQQ809EDmryypFbDxWdxr9s
@@ -80,3 +67,17 @@ management:
       enabled: false
     mail:
       enabled: false
+
+# Dummy values: private keys are parsed only when a token is issued. The public
+# key is a throwaway P-256 key (test only) because the JWKS endpoint parses it at startup.
+jwt:
+  access:
+    private-key: test
+    public-key: MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEVs/o5+uQbTjL3chynL4wXgUg2R9q9UU8I5mEovUf86QZ7kOBIjJwqnzD1omageEHWwHdBO6B+dFabmdT9POxg==
+  refresh:
+    private-key: test
+
+google:
+  oauth:
+    client-id: test
+    client-secret: test

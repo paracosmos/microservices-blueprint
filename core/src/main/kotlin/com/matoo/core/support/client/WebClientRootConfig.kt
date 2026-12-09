@@ -3,7 +3,6 @@ package com.matoo.core.support.client
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.webclient.WebClientCustomizer
-import org.springframework.cloud.client.loadbalancer.LoadBalanced
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Primary
@@ -21,7 +20,6 @@ class WebClientRootConfig {
 
     @Bean
     @Primary
-    @LoadBalanced
     fun internalWebClientBuilder(customizers: ObjectProvider<WebClientCustomizer>): WebClient.Builder {
         val builder = WebClient.builder()
         customizers.orderedStream().forEach { it.customize(builder) }

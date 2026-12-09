@@ -1,0 +1,109 @@
+# Local development stack: PostgreSQL (one database per service), Redis and
+# the edge proxy (Envoy on :8080, same config as fly.io).
+#
+# Services on the host (bootRun, profile local); Envoy reaches them through
+# host.docker.internal:
+#   docker compose -f deploy/compose/dev.yml up -d --wait
+#   ./gradlew :user:bootRun --args=--spring.profiles.active=local
+#   ./gradlew :board:bootRun --args=--spring.profiles.active=local
+#
+# Services in containers too (profile app). Build the images first
+# (docs/runbook.md, "Images"), and point Envoy at the containers:
+#   ENVOY_USER_HOST=user ENVOY_BOARD_HOST=board \
+#     docker compose -f deploy/compose/dev.yml --profile app up -d --wait
+#
+# Secrets (JWT keys, OAuth, AWS, SMTP, VAPID) come from the repo-root .env
+# (see .env.sample). The database and Redis values below are throwaway local
+# values, not secrets.
+name: matoo-dev
+
+x-app: &app
+  profiles: [app]
+  env_file:
+    - path: ../../.env
+      required: false
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: postgres
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Runs only on an empty data directory (first start).
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:8-alpine
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  # Renders deploy/envoy/envoy.yaml.tmpl with the local values, once.
+  envoy-config:
+    image: alpine:3.22
+    command: ["sh", "-c", "/repo/scripts/envoy/render.sh > /out/envoy.yaml"]
+    environment:
+      ENVOY_CORS_ORIGINS: http://localhost:3000
+      ENVOY_USER_HOST: ${ENVOY_USER_HOST:-host.docker.internal}
+      ENVOY_BOARD_HOST: ${ENVOY_BOARD_HOST:-host.docker.internal}
+    volumes:
+      - ../../scripts/envoy:/repo/scripts/envoy:ro
+      - ../../deploy/envoy:/repo/deploy/envoy:ro
+      - envoy-config:/out
+
+  envoy:
+    image: envoyproxy/envoy:distroless-v1.40.2
+    command: ["-c", "/etc/envoy/envoy.yaml", "--concurrency", "1"]
+    ports: ["8080:8080"]
+    extra_hosts:
+      # Linux needs this; Docker Desktop (macOS, Windows) has it built in.
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - envoy-config:/etc/envoy:ro
+    depends_on:
+      envoy-config: { condition: service_completed_successfully }
+
+  user:
+    <<: *app
+    image: matoo/user:local
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      DB: postgres
+      USER_DB_URL: jdbc:postgresql://postgres:5432/userdb
+      USER_DB_USERNAME: userservice
+      USER_DB_PASSWORD: userservice
+      REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: "6379"
+      REDIS_USERNAME: ""
+      REDIS_PASSWORD: ""
+    ports: ["8082:8082"]
+
+  board:
+    <<: *app
+    image: matoo/board:local
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      DB: postgres
+      POST_DB_URL: jdbc:postgresql://postgres:5432/boarddb
+      POST_DB_USERNAME: boardservice
+      POST_DB_PASSWORD: boardservice
+      REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: "6379"
+      REDIS_USERNAME: ""
+      REDIS_PASSWORD: ""
+    ports: ["8083:8083"]
+
+volumes:
+  pgdata:
+  envoy-config:
