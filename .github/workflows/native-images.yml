@@ -15,6 +15,9 @@ on:
       prefix:
         description: fly app prefix (FLY_APP_PREFIX)
         default: matoo
+      native_extra:
+        description: extra native-image flags (e.g. -Os)
+        default: ""
   push:
     tags: ["images-*"]
 
@@ -35,6 +38,7 @@ jobs:
     env:
       PREFIX: ${{ inputs.prefix || 'matoo' }}
       SERVICE: ${{ matrix.service }}
+      NATIVE_IMAGE_EXTRA: ${{ inputs.native_extra }}
     steps:
       - uses: actions/checkout@v4
       - name: Build

@@ -10,6 +10,7 @@
 #   PLATFORM      target platform, e.g. linux/amd64 for fly.io from Apple
 #                 Silicon (emulated, slower); default is the Docker host's
 #   NATIVE_IMAGE_XMX  native-image heap (Dockerfile default 8g; 12g on a 16 GB runner)
+#   NATIVE_IMAGE_EXTRA  extra native-image flags (e.g. -Os)
 #   PUSH=1        push after the build
 #
 # A native image is a binary for one OS and CPU, so build for the platform
@@ -34,6 +35,7 @@ for name in $services; do
   echo "==> $image ${PLATFORM:-}"
   docker build ${PLATFORM:+--platform "$PLATFORM"} -f deploy/docker/Dockerfile \
     --build-arg SERVICE="$name" ${NATIVE_IMAGE_XMX:+--build-arg NATIVE_IMAGE_XMX="$NATIVE_IMAGE_XMX"} \
+    ${NATIVE_IMAGE_EXTRA:+--build-arg NATIVE_IMAGE_EXTRA="$NATIVE_IMAGE_EXTRA"} \
     -t "$image" .
   [ "${PUSH:-0}" != 1 ] || docker push "$image"
 done

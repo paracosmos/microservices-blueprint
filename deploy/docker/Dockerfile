@@ -36,8 +36,10 @@ RUN --mount=type=cache,target=/root/.gradle \
 # native-image takes 75% of memory for its heap by default; leave room for
 # its own native memory and Gradle.
 ARG NATIVE_IMAGE_XMX=8g
+# Extra native-image flags, e.g. -Os for a smaller binary.
+ARG NATIVE_IMAGE_EXTRA=
 RUN --mount=type=cache,target=/root/.gradle \
-    NATIVE_IMAGE_OPTIONS="-J-Xmx${NATIVE_IMAGE_XMX}" \
+    NATIVE_IMAGE_OPTIONS="-J-Xmx${NATIVE_IMAGE_XMX} ${NATIVE_IMAGE_EXTRA}" \
     ./gradlew --no-daemon -Pkotlin.compiler.execution.strategy=in-process \
       ":${SERVICE}:nativeCompile" -x test \
  && cp "${SERVICE}/build/native/nativeCompile/${SERVICE}" /server
