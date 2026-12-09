@@ -7,7 +7,7 @@
 | 도구 | 용도 |
 |---|---|
 | JDK 21 | 빌드와 실행. Gradle이 foojay로 툴체인을 받는다 |
-| Docker | 로컬 DB, Redis, Envoy, 네이티브 이미지 빌드(메모리 6GB 이상 할당) |
+| Docker | 로컬 DB, Redis, Envoy, 네이티브 이미지 빌드(Docker 메모리 12GB 권장, 8GB로는 실패) |
 | minikube, kubectl, Helm | 4절 |
 | flyctl | 5절 |
 | jq, curl | `scripts/e2e/smoke.sh` |
@@ -59,7 +59,7 @@ scripts/ci/build-images.sh dev user board                 # matoo-user:dev, mato
 REGISTRY=localhost:5000 PUSH=1 scripts/ci/build-images.sh "$(git rev-parse --short HEAD)"
 ```
 
-`deploy/docker/Dockerfile`이 GraalVM 네이티브 이미지를 만들어 distroless에 담는다. 서비스마다 수 분, 메모리 약 6GB가 든다. 빌드 머신과 같은 아키텍처로 나온다(Apple Silicon은 arm64).
+`deploy/docker/Dockerfile`이 GraalVM 네이티브 이미지를 만들어 distroless에 담는다. 서비스마다 수 분, Docker 메모리 12GB 권장(8GB에서 OOM 확인)가 든다. 빌드 머신과 같은 아키텍처로 나온다(Apple Silicon은 arm64).
 
 로컬에서 빨리 확인할 때는 Paketo 빌드팩도 된다.
 
@@ -124,5 +124,5 @@ kubectl apply -n argocd -f deploy/argocd/application.yaml
 | edge 경유 `503` | Envoy가 user, board에 못 붙음 | 서비스가 떠 있는지, `host.docker.internal` 동작 확인 |
 | 내부 경로(`/internal/...`) `404` | 의도된 동작 | 서비스 사이 호출은 Envoy를 거치지 않는다 |
 | 네이티브 이미지 실행 중 `ClassNotFoundException`, `MissingReflectionRegistrationError` | 빌드 시점에 등록되지 않은 리플렉션 | `RuntimeHintsRegistrar`로 힌트 추가 후 다시 빌드 |
-| 네이티브 빌드가 `Exit code 137` | 빌드 메모리 부족 | Docker 메모리를 6GB 이상으로 |
+| 네이티브 빌드가 `Exit code 137` | 빌드 메모리 부족 | Docker Desktop > Settings > Resources에서 메모리를 12GB로 |
 | Flyway `checksum mismatch` | 이미 적용된 V 파일을 수정함 | 수정을 되돌리고 새 `V<n>__*.sql` 추가 |

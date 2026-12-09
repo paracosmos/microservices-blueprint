@@ -11,6 +11,8 @@ import com.matoo.core.support.query.DateRange
 import com.matoo.core.support.query.DateRangePredicates
 import com.querydsl.core.types.Projections
 import com.querydsl.jpa.impl.JPAQueryFactory
+import org.springframework.aot.hint.MemberCategory
+import org.springframework.aot.hint.annotation.RegisterReflection
 import org.springframework.stereotype.Component
 
 /**
@@ -18,7 +20,12 @@ import org.springframework.stereotype.Component
  * soft-delete 제외는 @SQLRestriction 전파에 의존하지 않고 deleted_at IS NULL 술어를
  * 명시적으로 건다(특히 매핑되지 않은 ad-hoc join 의 comment 에는 @SQLRestriction 적용이 보장되지 않음).
  * 읽기 트랜잭션 경계(2쿼리 일관성)는 BoardQueryService 의 readTx 블록이 제공한다.
+ * Projections.constructor 는 생성자를 리플렉션으로 찾으므로 투영 대상을 네이티브 이미지에 등록한다.
  */
+@RegisterReflection(
+    classes = [PostSummary::class, Post::class, Comment::class],
+    memberCategories = [MemberCategory.INVOKE_PUBLIC_CONSTRUCTORS],
+)
 @Component
 class PostQueryDslAdapter(
     private val queryFactory: JPAQueryFactory,

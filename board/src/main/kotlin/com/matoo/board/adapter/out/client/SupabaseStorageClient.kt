@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.withContext
+import org.springframework.aot.hint.annotation.RegisterReflectionForBinding
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.http.HttpStatus
@@ -15,6 +16,7 @@ import org.springframework.web.util.UriUtils
 import java.io.InputStream
 import java.nio.charset.StandardCharsets
 
+@RegisterReflectionForBinding(SignedUploadResponse::class)
 @Component
 class SupabaseStorageClient(
     @Qualifier("supabaseWebClient")
