@@ -1,0 +1,11 @@
+# fly.io (deploy/fly/board.toml). Connection values and secrets come from fly
+# secrets as environment variables (scripts/fly/deploy.sh).
+spring:
+  config:
+    activate:
+      on-profile: fly
+
+server:
+  # fly's private network (6PN) is IPv6; "::" accepts IPv6 and IPv4, which
+  # covers both <app>.internal and Flycast addresses.
+  address: "::"

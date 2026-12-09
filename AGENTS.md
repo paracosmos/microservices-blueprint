@@ -6,16 +6,18 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-`matoo-api` — a Spring Cloud microservices backend written in Kotlin (reactive, WebFlux + coroutines). Five runnable services plus one shared library, composed as a single Gradle multi-project build (`settings.gradle.kts`).
+`matoo-api` — a Spring Boot microservices backend written in Kotlin (reactive, WebFlux + coroutines). Two runnable services, two libraries and an Envoy edge proxy, composed as a single Gradle multi-project build (`settings.gradle.kts`).
 
-| Module    | Package             | Port | Role |
-|-----------|---------------------|------|------|
-| `core`    | `com.matoo.core`    | —    | Shared library (no bootJar) — events, ports, JWT, tracing, exception handling, WebClient config |
-| `eureka`  | `com.matoo.eureka`  | 8761 | Service discovery (Netflix Eureka server) |
-| `gateway` | `com.matoo.gateway` | 8080 | Spring Cloud Gateway — routing, CORS, JWT auth |
-| `auth`    | `com.matoo.auth`    | 8081 | Login / OAuth (Google, Apple) / token issuance |
-| `user`    | `com.matoo.user`    | 8082 | Users, terms, email (SMTP/SES), web push |
-| `board`   | `com.matoo.board`   | 8083 | Posts, comments, file uploads (S3/Supabase) |
+| Module  | Package          | Port | Role |
+|---------|------------------|------|------|
+| `core`  | `com.matoo.core` | —    | Shared library (no bootJar) — events, ports, JWT, tracing, logging, exception handling, WebClient config |
+| `auth`  | `com.matoo.auth` | —    | Library (no bootJar) packaged into `user` — login, OAuth (Google, Apple), token issuance, JWKS |
+| `user`  | `com.matoo.user` | 8082 | Users, terms, email (SMTP/SES), web push; hosts `auth` |
+| `board` | `com.matoo.board`| 8083 | Posts, comments, file uploads (S3/Supabase) |
+
+The edge is Envoy, not an application: `deploy/envoy` (local and fly.io) and Envoy Gateway through Gateway API resources on Kubernetes (`deploy/helm/matoo/templates/gateway.yaml`). There is no service discovery server: services reach each other by platform DNS (Kubernetes Service, fly Flycast, compose service name).
+
+`auth` stays a separate module so it can be split out again: it depends only on `core` and the `UserClientPort` out-port, which `user` implements in-process (`user/.../adapter/in/auth/AuthMemberAdapter`). To make it a service again, give it a `@SpringBootApplication`, implement `UserClientPort` with an HTTP client, and route `/api/v1/auth` and the JWKS to it.
 
 ## Commands
 
@@ -50,38 +52,16 @@ java -jar user/build/libs/user-0.0.1-SNAPSHOT.jar
 ./gradlew clean --no-build-cache --no-configuration-cache
 ```
 
-Build/configuration caching is enabled (`gradle.properties`). Toolchain: **Java 21**, Kotlin 2.2.21, Spring Boot 3.5.0, Spring Cloud 2025.0.0.
+Build/configuration caching is enabled (`gradle.properties`). Toolchain: **Java 21**, Kotlin 2.5.0, Spring Boot 4.2.0. Dependency verification is on (`gradle/verification-metadata.xml`): after changing dependencies run `./gradlew --write-verification-metadata sha256 build`.
 
-**Run order locally:** start `eureka` first, then `gateway`, then `auth` / `user` / `board` (they register with Eureka at `localhost:8761`).
+**Run locally:** start PostgreSQL, Redis and Envoy with `docker compose -f deploy/compose/dev.yml up -d --wait`, then `user` and `board` with the `local` profile. Call the API through Envoy on `localhost:8080`; `scripts/e2e/smoke.sh` checks the edge end to end. See `docs/runbook.md`.
 
-### Environment / Docker
+### Profiles, environment, images
 
-Secrets and connection strings come from a `.env` file loaded via `dotenv-kotlin` (see `.env.sample` for the full key list — DB URLs per service, JWT RSA keypairs, OAuth, AWS S3/SES, Redis, VAPID, SMTP).
-
-**Image build model:** each service's `Dockerfile` (`eclipse-temurin:21-jre-jammy`, non-root uid 1000, `curl` for compose healthchecks) **COPYs a pre-built bootJar** from the module's `build/libs/`. There is no in-image Gradle build — you must build the jars first. Each module emits exactly one `*.jar` (`tasks.jar` disabled), so the `COPY build/libs/*.jar` glob is unambiguous. `HEALTHCHECK` lives in `docker-compose.yml`, not in the Dockerfiles.
-
-```bash
-# 1) Build the bootJars first (the Dockerfiles copy them in)
-./gradlew build            # or a subset: ./gradlew :user:bootJar
-
-# 2a) Build/run a single service image (module build context)
-docker build -t matoo-api/user:latest -f user/Dockerfile user
-docker run --env-file .env -p 8082:8082 matoo-api/user:latest
-```
-
-**Local full stack — `docker-compose.yml` (repo root):** brings up all 5 services plus PostgreSQL and Redis with health-gated startup ordering (postgres/redis/eureka healthy → gateway → auth/user/board).
-
-```bash
-./gradlew build
-docker compose up -d --build           # build images + start the stack
-docker compose ps                      # watch health
-docker compose logs -f user            # follow one service
-docker compose down                    # stop (add -v to drop the pgdata volume)
-```
-
-Compose reads the repo-root `.env` for secrets (`env_file`), and **overrides only the container-network values** in each service's `environment:` — Spring relaxed-binding env vars (`EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka:8761/eureka`, `REDIS_HOST=redis`, `SPRING_DATA_REDIS_PORT=6379`, `USER_DB_URL`/`POST_DB_URL=jdbc:postgresql://postgres:5432/...`, `DB=postgres`) win over the literal values baked into each `application.yml`. Postgres logical DBs/roles (`userdb`/`boarddb`) are created once by `docker/postgres/init/01-init-databases.sql`; table DDL is applied by Flyway on service start. The gateway's actuator runs on management port 8090 (not published to the host); its healthcheck curls `localhost:8090/actuator/health` inside the container.
-
-> Alternative: a fully self-contained CI image (root-context multi-stage + `./gradlew :<svc>:bootJar` with `--mount=type=cache`) is possible when reproducible in-image builds are required; the current setup favours fast local `docker compose build` over that.
+- Profiles: `local` (reads `.env`, readable logs, Swagger), `k8s`, `fly`. Logging is stdout only (`core/src/main/resources/logback-spring.xml`): pattern for `local`, JSON otherwise, so containers can run with a read-only root filesystem.
+- Secrets and connection strings are environment variables. Key lists: `.env.sample` (local), `.env.k8s.sample`, `.env.fly.sample`. JWT keys: `scripts/gen-jwt-keys.sh`.
+- Images are **GraalVM native images** (Spring AOT): `deploy/docker/Dockerfile` (`--build-arg SERVICE=user|board`, distroless runtime, UID 65532), built by `scripts/ci/build-images.sh`. The JVM does not fit fly.io's 256 MB machines (`docs/deploy-fly.md`). Native builds need ~6 GB of memory and several minutes. Reflection that Spring AOT cannot see needs a `RuntimeHintsRegistrar`; re-run the native build and the smoke test after adding a library. `./gradlew :<svc>:bootBuildImage` (Paketo) is the local alternative.
+- Deploy: `deploy/helm/matoo` + `scripts/k8s/deploy.sh` (`docs/deploy-k8s.md`), `deploy/argocd`, `deploy/jenkins`, `deploy/fly` + `scripts/fly/deploy.sh` (`docs/deploy-fly.md`).
 
 ## Architecture
 
@@ -109,16 +89,16 @@ Dependency direction: `adapter` → `application` (ports) → `domain`. Adapters
 
 ### Authentication & request context (important cross-cutting concern)
 
-- JWT is **RS256 asymmetric**. The `auth` service holds private keys and issues tokens; the `gateway` holds only the **access public key** and verifies tokens.
-- `gateway/security/JwtAuthenticationFilter` validates the `Authorization: Bearer` token, then injects `X-User-Id` and `X-Request-Id` headers into the downstream request. Paths in `router.whitelist` (e.g. `/api/v1/auth/**`, `/api/v1/board/public/**`) and `OPTIONS` requests skip auth.
-- **Downstream services trust these headers** — they do not re-validate the JWT. `core`'s `ReactiveContextFilter` reads `X-User-Id` and propagates it into both the reactive `Context` and SLF4J `MDC` for logging/tracing. Header and context key names live in `core/constant/TraceConstants`.
-- All routes are prefixed `/api/v1` (`router.prefix`). The gateway explicitly returns 404 for `/user/internal/**` so internal-only controllers aren't reachable from outside.
+- JWT is **ES256** (P-256), issuer `matoo-auth`, audience `matoo`, key id `k1`. `auth` (inside `user`) holds the private keys, issues tokens and publishes the access public key at `GET /.well-known/jwks.json`.
+- The edge (Envoy `jwt_authn`) verifies the `Authorization: Bearer` token against that JWKS, removes any client-sent `x-user-id`, then sets `x-user-id` from the `sub` claim. Public paths (`/api/v1/auth/**`, `/api/v1/board/public/**`, sign-up and recovery) accept a missing token but reject an invalid one; other `/api/**` paths require a token. Keep `deploy/envoy/envoy.yaml.tmpl` and `deploy/helm/matoo` (`gateway.publicPaths`) in step.
+- **Downstream services trust these headers** — they do not re-validate the JWT, so they must be reachable only through the edge (NetworkPolicy on Kubernetes, Flycast without public IPs on fly). `core`'s `ReactiveContextFilter` reads `X-User-Id` and propagates it into both the reactive `Context` and SLF4J `MDC`. Header and context key names live in `core/constant/TraceConstants`.
+- All routes are prefixed `/api/v1`. The edge returns 404 for any path with an `internal` segment, so internal-only controllers aren't reachable from outside.
 
 ### Inter-service communication
 
 Two mechanisms, both via `core`:
 
-1. **Synchronous** — load-balanced `WebClient` calls using `lb://<service>` URIs (see `core/constant/RemoteService` and `core/support/client/*`). Eureka resolves instances. `auth` calls `user` this way (`UserClientAdapter`). Resilience4j (circuit breaker + retry) wraps outbound calls in `user`.
+1. **Synchronous** — `WebClient` calls to a plain URL from configuration (platform DNS, no load-balanced `lb://` URIs). Resilience4j (circuit breaker + retry) wraps outbound calls in `user`. `auth` no longer calls `user` over HTTP; it runs in the same process. `board` makes no synchronous call to `user`.
 2. **Asynchronous events** — **Redis Streams**, not Kafka (the `kafka` packages exist but are empty placeholders). Producers implement `core.event.EventPublisher` (`board`'s `RedisEventPublisher` does `XADD` of a JSON envelope keyed by topic). Consumers extend `core.event.AbstractTopicHandler` / implement `EventHandler<T>`, deserializing the envelope via `EventSerde`. Example flow: board publishes a comment-created event → user's `CommentCreatedHandler` sends a notification email/push. Topics/DTOs are defined in `core/event/dto`.
 
 ### Persistence
@@ -135,7 +115,7 @@ Transaction boundaries live in the **application service**, never in adapters/re
 
 - **suspend services**: `@Transactional` (ThreadLocal) cannot cross a suspension point, so inject core's `TxExecutor` (`core/support/transaction`) and atomize a group of DB port calls with `tx { ... }` (read-only `readTx { ... }`). The block runs on `Dispatchers.IO`, so it may contain only non-suspend port calls; external I/O (S3/Redis/WebClient/email/push) runs outside the block. Do not swallow exceptions inside the block — a caught-then-returned exception commits.
 - **non-suspend services**: declare `@Transactional` on the service method (`readOnly = true` for reads), e.g. Terms/UserTerms.
-- The `TxExecutor` bean is created by `TxSupportConfig` from a `PlatformTransactionManager` and imported via each JPA service's `*ModuleConfig` (`@Import(TxSupportConfig::class)`). DB-less contexts (gateway/eureka/auth) do not import it.
+- The `TxExecutor` bean is created by `TxSupportConfig` from a `PlatformTransactionManager` and imported via each JPA service's `*ModuleConfig` (`@Import(TxSupportConfig::class)`). DB-less contexts (`auth`) do not import it.
 
 ### Errors
 

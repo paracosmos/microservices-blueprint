@@ -1,0 +1,122 @@
+# Defaults for local Kubernetes (minikube). Override per environment with
+# -f values-<env>.yaml. Secrets never go in values: each service reads an
+# existing Secret (see docs/deploy-k8s.md).
+
+image:
+  # minikube registry addon. For a cloud cluster use your registry, e.g. ECR.
+  registry: localhost:5000
+  tag: latest
+  pullPolicy: IfNotPresent
+
+# Spring profile: selects application-<profile>.yml in every service.
+profile: k8s
+
+# Satisfies the Pod Security Standards "restricted" profile, which
+# scripts/k8s/deploy.sh enforces on the namespace.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+# Seconds a pod keeps serving after it is told to stop, so the edge proxy
+# stops sending traffic before the service drains (preStop sleep).
+preStopSleepSeconds: 5
+
+# Schema migrations run inside each service at startup (Spring Boot's Flyway
+# integration). Flyway takes a database lock, so replicas starting together
+# apply each migration once.
+
+# Applies to every service unless the service sets its own `autoscaling`.
+# Needs metrics-server: `minikube addons enable metrics-server`.
+# When enabled, the HPA owns the replica count and `replicas` is ignored.
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 4
+  targetCPUUtilizationPercentage: 70
+
+# Rendered only for services that run two or more replicas: with one
+# replica, minAvailable 1 would block every node drain.
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+# Spread replicas over nodes and zones. ScheduleAnyway keeps a one-node
+# minikube working; use DoNotSchedule on a real multi-zone cluster.
+topologySpread:
+  enabled: true
+  whenUnsatisfiable: ScheduleAnyway
+  topologyKeys:
+    - kubernetes.io/hostname
+    - topology.kubernetes.io/zone
+
+# Default deny, then allow only the paths the services use. Needs a CNI that
+# enforces NetworkPolicy: minikube's default does not, start it with
+# `minikube start --cni=calico`.
+networkPolicy:
+  enabled: true
+  # Namespace of the Envoy proxies that reach `public` services
+  # (Envoy Gateway's default).
+  gatewayNamespace: envoy-gateway-system
+  # Egress outside the cluster (DB, Redis, SMTP, AWS, OTLP) is allowed on
+  # these TCP ports only. scripts/k8s/deploy.sh adds the ports of the
+  # database and Redis URLs (Redis Cloud uses a per-database port).
+  externalEgressPorts: [443, 587, 5432, 6379]
+
+# One entry per service. The key is the Kubernetes Service name.
+services:
+  user:
+    enabled: true
+    image: matoo-user
+    replicas: 2
+    port: 8082
+    # NetworkPolicy: HTTP comes from the edge (Envoy Gateway namespace).
+    public: true
+    existingSecret: user-secrets
+    resources:
+      requests: { cpu: 50m, memory: 96Mi }
+      limits: { memory: 256Mi }
+
+  board:
+    enabled: true
+    image: matoo-board
+    replicas: 2
+    port: 8083
+    public: true
+    existingSecret: board-secrets
+    resources:
+      requests: { cpu: 50m, memory: 96Mi }
+      limits: { memory: 256Mi }
+
+# Edge proxy: Gateway API resources for Envoy Gateway (templates/gateway.yaml).
+# Install Envoy Gateway and the GatewayClass first (docs/deploy-k8s.md).
+gateway:
+  enabled: true
+  className: eg
+  host: matoo.local
+  jwt:
+    # Same values as jwt.issuer and jwt.audience in user's application.yml.
+    issuer: matoo-auth
+    audience: matoo
+  # Browser origins allowed by CORS, e.g. the Next.js front end.
+  corsAllowedOrigins:
+    - http://localhost:3000
+  # Paths that work without a token (the former gateway whitelist). A
+  # missing token passes; an invalid one gets 401. Every other API path
+  # needs a valid token.
+  publicPaths:
+    prefix:
+      - /api/v1/auth
+      - /api/v1/board/public
+    exact:
+      - /api/v1/user/signup/local
+      - /api/v1/user/recovery/request
+      - /api/v1/user/recovery/confirm

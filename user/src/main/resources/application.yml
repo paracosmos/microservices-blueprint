@@ -5,11 +5,14 @@ spring:
   application:
     name: user
 
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
   data:
     redis:
       host: ${REDIS_HOST}
-      username: ${REDIS_USERNAME}
-      password: ${REDIS_PASSWORD}
+      username: ${REDIS_USERNAME:}
+      password: ${REDIS_PASSWORD:}
       port: 14519
       timeout: 60s
 
@@ -89,6 +92,8 @@ google:
 
 server:
   port: 8082
+  # Finish in-flight requests on SIGTERM (Kubernetes preStop, fly kill_signal).
+  shutdown: graceful
 
 email:
   smtp:

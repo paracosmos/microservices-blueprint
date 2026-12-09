@@ -1,0 +1,65 @@
+// Local CI for matoo-api (microservices-blueprint).
+//
+// Verify -> build and push native images -> point Argo CD at the new tag.
+// Jenkins runs in Docker (deploy/compose/ci.yml) and drives the host daemon
+// through the socket, so build containers share its volumes and network
+// with --volumes-from / --network container:.
+pipeline {
+  agent any
+
+  parameters {
+    booleanParam(name: 'USE_NEXUS', defaultValue: false,
+      description: 'Fetch Maven artifacts through the Nexus proxy (compose profile "nexus")')
+    string(name: 'REGISTRY', defaultValue: 'host.docker.internal:5000',
+      description: 'Image registry reachable from the Docker daemon (minikube registry addon)')
+  }
+
+  options {
+    disableConcurrentBuilds()
+    buildDiscarder(logRotator(numToKeepStr: '20'))
+  }
+
+  environment {
+    TAG = "${env.GIT_COMMIT?.take(7) ?: 'dev'}"
+  }
+
+  stages {
+    stage('Verify') {
+      steps {
+        // Tests, ktlint, detekt and the ArchUnit rules (./gradlew build).
+        sh '''
+          set -eu
+          init=""
+          if [ "$USE_NEXUS" = "true" ]; then
+            init="--init-script deploy/jenkins/nexus.init.gradle.kts"
+          fi
+          docker run --rm \
+            --volumes-from "$(hostname)" --network "container:$(hostname)" \
+            -w "$WORKSPACE" -e GRADLE_USER_HOME="$WORKSPACE/.gradle-home" \
+            eclipse-temurin:21-jdk ./gradlew build $init --no-daemon
+        '''
+      }
+    }
+
+    stage('Images') {
+      steps {
+        sh 'REGISTRY="$REGISTRY" PUSH=1 scripts/ci/build-images.sh "$TAG"'
+      }
+    }
+
+    stage('Deploy') {
+      when { branch 'main' }
+      steps {
+        // COMPROMISE (simplicity): the tag is set as an Argo CD parameter
+        // instead of a Git commit, so Jenkins never pushes to the repository.
+        // Argo CD Image Updater with Git write-back is the GitOps-pure option.
+        withCredentials([string(credentialsId: 'argocd-token', variable: 'ARGOCD_AUTH_TOKEN')]) {
+          sh '''
+            argocd --server "${ARGOCD_SERVER:-host.docker.internal:8443}" --insecure --grpc-web \
+              app set matoo --helm-set-string image.tag="$TAG"
+          '''
+        }
+      }
+    }
+  }
+}

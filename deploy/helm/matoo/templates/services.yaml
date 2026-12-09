@@ -1,0 +1,115 @@
+{{- range $name, $svc := .Values.services }}
+{{- if $svc.enabled }}
+{{- $ctx := dict "root" $ "name" $name "svc" $svc }}
+{{- $as := include "matoo.autoscaling" $ctx | fromYaml }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "matoo.labels" $ctx | nindent 4 }}
+spec:
+  {{- if not $as.enabled }}
+  replicas: {{ $svc.replicas }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "matoo.selector" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "matoo.labels" $ctx | nindent 8 }}
+    spec:
+      # One identity per service, with no API token: none of them calls the
+      # Kubernetes API. On EKS this is where IAM roles attach (Pod Identity).
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      securityContext:
+        {{- toYaml $.Values.podSecurityContext | nindent 8 }}
+      # preStop sleep plus Spring's graceful shutdown (30 s, application.yml).
+      terminationGracePeriodSeconds: 40
+      {{- if $.Values.topologySpread.enabled }}
+      topologySpreadConstraints:
+        {{- range $key := $.Values.topologySpread.topologyKeys }}
+        - maxSkew: 1
+          topologyKey: {{ $key }}
+          whenUnsatisfiable: {{ $.Values.topologySpread.whenUnsatisfiable }}
+          labelSelector:
+            matchLabels:
+              {{- include "matoo.selector" $ctx | nindent 14 }}
+          # Count only pods of the same rollout, not the ones being replaced.
+          matchLabelKeys: [pod-template-hash]
+        {{- end }}
+      {{- end }}
+      containers:
+        - name: {{ $name }}
+          image: {{ include "matoo.image" $ctx }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml $.Values.containerSecurityContext | nindent 12 }}
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: {{ $.Values.profile | quote }}
+            {{- range $k, $v := $svc.env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          {{- if $svc.existingSecret }}
+          envFrom:
+            - secretRef:
+                name: {{ $svc.existingSecret }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ $svc.port }}
+          # Spring Boot actuator health groups (management.endpoint.health.probes).
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            periodSeconds: 5
+          # Endpoint removal reaches the edge proxy a moment after
+          # SIGTERM; keep serving until then, then drain.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ $.Values.preStopSleepSeconds }}
+          resources:
+            {{- toYaml $svc.resources | nindent 12 }}
+          # The root filesystem is read-only; Netty and the JDK write temp files here.
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "matoo.labels" $ctx | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "matoo.labels" $ctx | nindent 4 }}
+spec:
+  selector:
+    {{- include "matoo.selector" $ctx | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ $svc.port }}
+      targetPort: http
+{{- end }}
+{{- end }}

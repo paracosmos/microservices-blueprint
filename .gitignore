@@ -47,6 +47,9 @@ bin/
 
 ### extra ###
 .env
+.env.*
+!.env.*.sample
+.keys/
 .*rules
 logs/
 **/sandbox/

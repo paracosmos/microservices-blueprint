@@ -19,6 +19,8 @@ ktlint = "14.2.0"
 detekt = "1.23.8"
 archunit = "1.3.0"
 sonarqube = "7.6.0.18749"
+# GraalVM Native Build Tools: Spring Boot runs AOT and builds native images when applied.
+graalvmNative = "1.1.20"
 
 [libraries]
 kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
@@ -92,4 +94,5 @@ detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }
 sonarqube = { id = "org.sonarqube", version.ref = "sonarqube" }
 
 spring-boot = { id = "org.springframework.boot", version.ref = "springBootVersion" }
+graalvm-native = { id = "org.graalvm.buildtools.native", version.ref = "graalvmNative" }
 spring-dependency-management = { id = "io.spring.dependency-management", version.ref = "springDependencyManagement" }

@@ -1,17 +1,14 @@
 com.matoo.auth
-├─ AuthApplication.kt
-│
 ├─ adapter
 │   ├─ in
 │   │   └─ web
 │   │       ├─ AuthController.kt
+│   │       ├─ JwksController.kt
 │   │       └─ dto
 │   │           ├─ AuthResponse.kt
 │   │           └─ OAuthRequest.kt
 │   │
 │   └─ out
-│       ├─ client
-│       │   └─ UserClientAdapter.kt
 │       ├─ jwt
 │       │   └─ JwtTokenProviderAdapter.kt
 │       └─ oauth
@@ -44,15 +41,12 @@ com.matoo.auth
 │   ├─ model
 │   │   ├─ OAuthUserInfo.kt
 │   │   └─ TokenPair.kt
-│   ├─ policy
 │   └─ service
 │       └─ AuthDomainService.kt
 │
 ├─ infrastructure
     └─ config
         ├─ AuthModuleConfig.kt
-        ├─ OpenApiConfig.kt
         └─ client
             ├─ ExternalWebClientConfig.kt
-            ├─ InternalWebClientConfig.kt
             └─ WebClientTracingConfig.kt

@@ -1,0 +1,12 @@
+**/build/
+.gradle/
+.git/
+.idea/
+.harness/
+.env
+.env.*
+!.env.sample
+.keys/
+*.pem
+deploy/fly/
+docs/
