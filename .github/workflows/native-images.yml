@@ -1,0 +1,53 @@
+# Builds the linux/amd64 native images for fly.io. GraalVM cannot
+# cross-compile, emulated amd64 builds on Apple Silicon stall, and fly's
+# remote builder has too little memory, so this one step runs on an amd64
+# runner (16 GB). The images are kept as run artifacts; deploy them as built:
+#
+#   scripts/fly/load-images.sh <run-id>      # download and docker load
+#   TAG=<tag> SKIP_BUILD=1 scripts/fly/deploy.sh
+#
+# Run it from the Actions tab, or push a tag named images-<anything>.
+name: native-images
+
+on:
+  workflow_dispatch:
+    inputs:
+      prefix:
+        description: fly app prefix (FLY_APP_PREFIX)
+        default: matoo
+  push:
+    tags: ["images-*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-images-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        service: [user, board]
+    env:
+      PREFIX: ${{ inputs.prefix || 'matoo' }}
+      SERVICE: ${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          tag=$(git rev-parse --short HEAD)
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          REGISTRY=registry.fly.io IMAGE_PREFIX="$PREFIX" PLATFORM=linux/amd64 \
+            scripts/ci/build-images.sh "$tag" "$SERVICE"
+      - name: Save
+        run: docker save "registry.fly.io/$PREFIX-$SERVICE:$TAG" | gzip -1 > "image-$SERVICE.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-${{ matrix.service }}
+          path: image-${{ matrix.service }}.tar.gz
+          retention-days: 7
+          compression-level: 0
+      - run: echo "Deploy with TAG=$TAG SKIP_BUILD=1 scripts/fly/deploy.sh" >> "$GITHUB_STEP_SUMMARY"

@@ -25,8 +25,8 @@ spring:
       maximum-pool-size: 2
 
   flyway:
-    default-schema: public
-    schemas: public
+    default-schema: ${USER_DB_SCHEMA:public}
+    schemas: ${USER_DB_SCHEMA:public}
     enabled: true
     baseline-on-migrate: true
     locations: classpath:db/migration/user/${DB}
@@ -37,6 +37,7 @@ spring:
     properties:
       hibernate:
         format_sql: true
+        default_schema: ${USER_DB_SCHEMA:public}
 
   mail:
     host: smtp.gmail.com
