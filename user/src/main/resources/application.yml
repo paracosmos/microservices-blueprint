@@ -67,6 +67,26 @@ webpush:
     private-key: ${VAPID_PRIVATE_KEY}
     subject: "mailto:admin@matoo.com"
 
+# Sign-in and token issuance (auth module, runs in this service).
+# The edge proxy verifies access tokens with /.well-known/jwks.json and checks
+# the same issuer and audience (deploy/envoy, deploy/helm).
+jwt:
+  issuer: matoo-auth
+  audience: matoo
+  key-id: k1
+  access:
+    private-key: ${JWT_ACCESS_PRIVATE_KEY}
+    public-key: ${JWT_ACCESS_PUBLIC_KEY}
+  refresh:
+    private-key: ${JWT_REFRESH_PRIVATE_KEY}
+
+google:
+  oauth:
+    uri: https://oauth2.googleapis.com
+    client-id: ${GOOGLE_CLIENT_ID}
+    client-secret: ${GOOGLE_CLIENT_SECRET}
+    redirect: ${GOOGLE_OAUTH_REDIRECT:http://localhost:3000}
+
 server:
   port: 8082
 
@@ -94,14 +114,6 @@ recovery:
 notification:
   post-url-base: ${NOTIFICATION_POST_URL_BASE:https://matoo.app}
 
-eureka:
-  client:
-    register-with-eureka: true
-    fetch-registry: true
-    service-url:
-      defaultZone: http://localhost:8761/eureka
-
-# Observability (safe operational defaults). local profile widens exposure.
 management:
   endpoints:
     web:

@@ -4,11 +4,10 @@ import com.matoo.core.util.CoreUtil
 import com.matoo.user.infrastructure.config.UserModuleConfig
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.runApplication
-import org.springframework.cloud.client.discovery.EnableDiscoveryClient
 import org.springframework.context.annotation.Import
 
-@SpringBootApplication
-@EnableDiscoveryClient
+// Scans the auth module too: sign-in and token issuance run in this service.
+@SpringBootApplication(scanBasePackages = ["com.matoo.user", "com.matoo.auth"])
 @Import(UserModuleConfig::class)
 class UserApplication
 

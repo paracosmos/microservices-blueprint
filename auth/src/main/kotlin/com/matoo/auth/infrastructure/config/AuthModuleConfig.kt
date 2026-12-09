@@ -11,6 +11,11 @@ import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Import
 import reactor.core.publisher.Hooks
 
+/**
+ * Shared setup of the auth module. The user service picks the whole module up
+ * by scanning com.matoo.auth (UserApplication); dropping that package from the
+ * scan detaches auth.
+ */
 @Configuration
 @Import(
     ReactiveContextFilter::class,

@@ -14,20 +14,6 @@ springdoc:
   swagger-ui:
     enabled: true
 
-eureka:
-  instance:
-    prefer-ip-address: true
-
-  client:
-    register-with-eureka: true
-    fetch-registry: true
-    registry-fetch-interval-seconds: 3
-    service-url:
-      defaultZone: http://localhost:8761/eureka
-
-# local: full actuator visibility + full-rate tracing to a local OTLP collector.
-# If no collector is running, the OTLP exporter only logs export failures (requests unaffected).
-# OTEL bridge uses W3C traceparent by default (the old B3 propagation note is obsolete).
 management:
   endpoints:
     web:

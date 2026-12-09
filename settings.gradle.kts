@@ -18,8 +18,6 @@ plugins {
 }
 
 include(":core")
-include(":eureka")
-include(":gateway")
 include(":auth")
 include(":user")
 include(":board")

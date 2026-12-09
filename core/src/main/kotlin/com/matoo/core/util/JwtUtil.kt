@@ -66,6 +66,9 @@ object JwtUtil {
         privateKeyString: String,
         claims: Map<String, Any>? = null,
         ttl: Long,
+        issuer: String? = null,
+        audience: String? = null,
+        keyId: String? = null,
     ): String {
         val sanitizedSubject = subject.trim()
         val now = Date()
@@ -74,7 +77,10 @@ object JwtUtil {
 
         return Jwts
             .builder()
+            .apply { keyId?.let { header().keyId(it) } }
             .subject(sanitizedSubject)
+            .apply { issuer?.let { issuer(it) } }
+            .apply { audience?.let { audience().add(it) } }
             .issuedAt(now)
             .expiration(expiryDate)
             .apply {

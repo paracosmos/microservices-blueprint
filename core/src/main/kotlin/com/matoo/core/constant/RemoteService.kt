@@ -1,9 +1,8 @@
 package com.matoo.core.constant
 
-enum class RemoteService(
-    val baseUrl: String,
-) {
-    AUTH("lb://auth"),
-    USER("lb://user"),
-    BOARD("lb://board"),
+/** Service names, used as Redis Streams consumer group names. */
+enum class RemoteService {
+    AUTH,
+    USER,
+    BOARD,
 }

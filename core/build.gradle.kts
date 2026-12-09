@@ -21,7 +21,6 @@ dependencies {
     implementation(libs.bundles.kotlinxEcosystem)
     implementation(libs.bundles.springFramework)
 
-    api("org.springframework.cloud:spring-cloud-starter-loadbalancer")
     api("org.springframework.boot:spring-boot-starter-webclient")
 
     // spring-tx: PlatformTransactionManager / TransactionTemplate for TxExecutor.
@@ -65,7 +64,6 @@ dependencies {
 dependencyManagement {
     imports {
         mavenBom("org.springframework.boot:spring-boot-dependencies:${libs.versions.springBootVersion.get()}")
-        mavenBom("org.springframework.cloud:spring-cloud-dependencies:${libs.versions.springCloudVersion.get()}")
     }
 }
 

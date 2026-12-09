@@ -29,24 +29,11 @@ spring:
       username:
       password:
 
-  cloud:
-    loadbalancer:
-      enabled: false
-
 # Keep OpenAPI generation off in tests for deterministic offline context load.
 springdoc:
   api-docs:
     enabled: false
 
-# Do not contact the discovery server in tests.
-eureka:
-  client:
-    enabled: false
-    register-with-eureka: false
-    fetch-registry: false
-
-# Dummy values so @Value-backed beans (S3/Supabase clients) instantiate without real secrets.
-# Clients are lazy, so no external calls happen during context load.
 cloud:
   aws:
     credentials:

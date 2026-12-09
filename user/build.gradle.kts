@@ -19,11 +19,11 @@ java {
 
 dependencies {
     implementation(project(":core"))
+    implementation(project(":auth"))
     implementation(libs.bundles.kotlinxEcosystem)
     implementation(libs.bundles.springFramework)
 
     implementation("org.springframework.boot:spring-boot-starter-data-redis-reactive")
-    implementation("org.springframework.cloud:spring-cloud-starter-netflix-eureka-client")
 
     // openapi (swagger)
     implementation("org.springdoc:springdoc-openapi-starter-webflux-ui:${property("springdoc")}")
@@ -34,13 +34,21 @@ dependencies {
     implementation("com.mysql:mysql-connector-j")
 
     // flyway
-    implementation("org.flywaydb:flyway-core")
+    // Boot 4 keeps Flyway auto-configuration in its own module; flyway-core alone
+    // never runs the migrations.
+    implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("org.flywaydb:flyway-database-postgresql")
     implementation("org.flywaydb:flyway-mysql")
 
     // webpush
     implementation("nl.martijndwars:web-push:${property("webPush")}")
     implementation("org.bouncycastle:bcprov-jdk18on:${property("bouncycastle")}")
+    // WebPushClientAdapter reads web-push's Apache HttpResponse; web-push puts
+    // httpcore only on the runtime classpath (Eureka's client used to bring it in).
+    implementation("org.apache.httpcomponents:httpcore:4.4.16")
+
+    // BCryptPasswordEncoder (Spring Cloud Commons used to bring it in).
+    implementation("org.springframework.security:spring-security-crypto")
 
     // mail
     implementation("org.springframework.boot:spring-boot-starter-mail")
@@ -50,7 +58,8 @@ dependencies {
     // resilience4j
     implementation("io.github.resilience4j:resilience4j-circuitbreaker")
     implementation("io.github.resilience4j:resilience4j-retry")
-    implementation("io.github.resilience4j:resilience4j-spring-boot4")
+    // Not in resilience4j-bom 2.4.0 (the Spring Cloud BOM used to pin it).
+    implementation("io.github.resilience4j:resilience4j-spring-boot4:${libs.versions.resilience4j.get()}")
 
     // observability: Prometheus scrape endpoint (registry autoconfigured at runtime)
     runtimeOnly(libs.micrometer.registry.prometheus)
@@ -68,7 +77,6 @@ dependencies {
 dependencyManagement {
     imports {
         mavenBom("org.springframework.boot:spring-boot-dependencies:${libs.versions.springBootVersion.get()}")
-        mavenBom("org.springframework.cloud:spring-cloud-dependencies:${libs.versions.springCloudVersion.get()}")
         mavenBom("io.github.resilience4j:resilience4j-bom:${libs.versions.resilience4j.get()}")
         mavenBom("software.amazon.awssdk:bom:${property("awssdk")}")
     }

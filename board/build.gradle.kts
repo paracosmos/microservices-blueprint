@@ -24,7 +24,6 @@ dependencies {
     implementation(libs.bundles.springFramework)
 
     implementation("org.springframework.boot:spring-boot-starter-data-redis-reactive")
-    implementation("org.springframework.cloud:spring-cloud-starter-netflix-eureka-client")
 
     // openapi / swagger (WebFlux)
     implementation("org.springdoc:springdoc-openapi-starter-webflux-ui:${property("springdoc")}")
@@ -41,7 +40,9 @@ dependencies {
     kapt("jakarta.persistence:jakarta.persistence-api")
 
     // flyway
-    implementation("org.flywaydb:flyway-core")
+    // Boot 4 keeps Flyway auto-configuration in its own module; flyway-core alone
+    // never runs the migrations.
+    implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("org.flywaydb:flyway-database-postgresql")
 //    implementation("org.flywaydb:flyway-mysql")
 
@@ -66,7 +67,6 @@ dependencies {
 dependencyManagement {
     imports {
         mavenBom("org.springframework.boot:spring-boot-dependencies:${libs.versions.springBootVersion.get()}")
-        mavenBom("org.springframework.cloud:spring-cloud-dependencies:${libs.versions.springCloudVersion.get()}")
         mavenBom("io.github.resilience4j:resilience4j-bom:${libs.versions.resilience4j.get()}")
         mavenBom("software.amazon.awssdk:bom:${property("awssdk")}")
     }
