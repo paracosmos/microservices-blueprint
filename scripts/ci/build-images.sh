@@ -1,17 +1,24 @@
 #!/usr/bin/env sh
 # Builds one native image per service from deploy/docker/Dockerfile.
-# Used by scripts/k8s/deploy.sh and deploy/jenkins/Jenkinsfile.
+# Used by scripts/k8s/deploy.sh, scripts/fly/deploy.sh and the Jenkinsfile.
 #
 #   REGISTRY=localhost:5000 PUSH=1 scripts/ci/build-images.sh <tag> [service...]
 #
-# services: user board (default: both). PUSH=1 pushes after the build.
-# The edge proxy is Envoy: Kubernetes uses Envoy Gateway's image, fly.io
-# builds deploy/envoy.
+#   services      user board (default: both)
+#   REGISTRY      image name prefix (default localhost:5000)
+#   IMAGE_PREFIX  image name is <REGISTRY>/<IMAGE_PREFIX>-<service> (default matoo)
+#   PLATFORM      target platform, e.g. linux/amd64 for fly.io from Apple
+#                 Silicon (emulated, slower); default is the Docker host's
+#   PUSH=1        push after the build
+#
+# A native image is a binary for one OS and CPU, so build for the platform
+# that runs it, then test and deploy that same image.
 set -eu
 
 tag=${1:?usage: build-images.sh <tag> [service...]}
 shift
 registry=${REGISTRY:-localhost:5000}
+prefix=${IMAGE_PREFIX:-matoo}
 services=${*:-user board}
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -22,8 +29,9 @@ for name in $services; do
     user | board) ;;
     *) echo "unknown service: $name" >&2; exit 1 ;;
   esac
-  image="$registry/matoo-$name:$tag"
-  echo "==> $image"
-  docker build -f deploy/docker/Dockerfile --build-arg SERVICE="$name" -t "$image" .
+  image="$registry/$prefix-$name:$tag"
+  echo "==> $image ${PLATFORM:-}"
+  docker build ${PLATFORM:+--platform "$PLATFORM"} -f deploy/docker/Dockerfile \
+    --build-arg SERVICE="$name" -t "$image" .
   [ "${PUSH:-0}" != 1 ] || docker push "$image"
 done

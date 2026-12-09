@@ -5,7 +5,7 @@
 #   scripts/e2e/smoke.sh                     # Envoy on http://localhost:8080
 #   EDGE=https://matoo-edge.fly.dev scripts/e2e/smoke.sh
 #
-# Creates one member and one post on each run.
+# Creates one member, one post and one comment on each run.
 set -eu
 
 edge=${EDGE:-http://localhost:8080}
@@ -40,6 +40,12 @@ post=$(curl -s -X POST "$edge/api/v1/board/posts" -H "authorization: Bearer $acc
   -H 'x-user-id: forged-user' -H 'content-type: application/json' -d '{"title":"smoke","content":"hello"}')
 check "token subject present" yes "$([ -n "$sub" ] && [ "$sub" != null ] && echo yes || echo no)"
 check "post written as the token's member, forged x-user-id dropped" "$sub" "$(printf '%s' "$post" | jq -r '.userId')"
+
+post_id=$(printf '%s' "$post" | jq -r '.postId')
+check "comment on the post" 200 \
+  "$(status -X POST "$edge/api/v1/board/posts/$post_id/comments" -H "authorization: Bearer $access" -H 'content-type: application/json' -d '{"content":"nice"}')"
+check "public post shows the comment" 1 \
+  "$(curl -s "$edge/api/v1/board/public/$post_id" | jq '.comments | length')"
 
 check "refresh token is not an access token" 401 \
   "$(status -X POST "$edge/api/v1/board/posts" -H "authorization: Bearer $refresh" -H 'content-type: application/json' -d '{"title":"t","content":"c"}')"
