@@ -9,6 +9,7 @@
 #   IMAGE_PREFIX  image name is <REGISTRY>/<IMAGE_PREFIX>-<service> (default matoo)
 #   PLATFORM      target platform, e.g. linux/amd64 for fly.io from Apple
 #                 Silicon (emulated, slower); default is the Docker host's
+#   NATIVE_IMAGE_XMX  native-image heap (Dockerfile default 8g; 12g on a 16 GB runner)
 #   PUSH=1        push after the build
 #
 # A native image is a binary for one OS and CPU, so build for the platform
@@ -32,6 +33,7 @@ for name in $services; do
   image="$registry/$prefix-$name:$tag"
   echo "==> $image ${PLATFORM:-}"
   docker build ${PLATFORM:+--platform "$PLATFORM"} -f deploy/docker/Dockerfile \
-    --build-arg SERVICE="$name" -t "$image" .
+    --build-arg SERVICE="$name" ${NATIVE_IMAGE_XMX:+--build-arg NATIVE_IMAGE_XMX="$NATIVE_IMAGE_XMX"} \
+    -t "$image" .
   [ "${PUSH:-0}" != 1 ] || docker push "$image"
 done
