@@ -21,12 +21,12 @@ Each service runs its own database migration with Flyway at startup. There is no
 The defaults follow the configurations the official Kubernetes docs recommend ([Pod Security Standards](https://kubernetes.io/docs/concepts/security/pod-security-standards/), [NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/), [PodDisruptionBudget](https://kubernetes.io/docs/tasks/run-application/configure-pdb/)).
 
 - **Pod Security Admission `restricted`**: `scripts/k8s/deploy.sh` labels the namespace `pod-security.kubernetes.io/enforce=restricted` (Argo CD uses `managedNamespaceMetadata`). Services run non-root (65532), with no privilege escalation, capabilities dropped, seccomp `RuntimeDefault` and a read-only root filesystem. Logs go to stdout only (`core/src/main/resources/logback-spring.xml`).
-- **NetworkPolicy**: the CNI enforces it. minikube's default CNI does not, so create the cluster with `--cni=calico`. `deploy.sh` takes the external ports from the JDBC URL and `SPRING_DATA_REDIS_PORT` in `.env.k8s`. With Argo CD, write them in `networkPolicy.externalEgressPorts` in `deploy/argocd/application.yaml`.
+- **NetworkPolicy**: the CNI enforces it. minikube's default CNI does not, so create the cluster with `--cni=calico`. `deploy.sh` takes the external ports from the database and Redis URLs in `.env.k8s`. With Argo CD, write them in `networkPolicy.externalEgressPorts` in `deploy/argocd/application.yaml`.
 - **Two replicas + PDB + topologySpread**: each service runs two pods spread across nodes and zones. minikube has one node, so `ScheduleAnyway` is the default; on a multi-zone cluster, switch to `topologySpread.whenUnsatisfiable=DoNotSchedule`.
 - **HPA**: off by default. When on, the Deployment's `replicas` is not rendered.
 - **Shutdown**: `server.shutdown: graceful`, 30 seconds per phase. In-flight requests finish before the pod goes down.
 
-Secrets do not go into values. Each service reads its Secret (`user-secrets`, `board-secrets`) through `envFrom`. `deploy.sh` splits the keys in `.env.k8s` per service. On AWS, if External Secrets Operator creates Secrets with the same names, the chart works unchanged.
+Secrets do not go into values. Each service reads its Secret (`user-secrets`, `board-secrets`) through `envFrom`. `deploy.sh` turns the keys in `.env.k8s` (the same keys as the Rust repository and `.env.fly`) into the names Spring reads, per service (`scripts/lib/spring-env.sh`). On AWS, if External Secrets Operator creates Secrets with the same names, the chart works unchanged.
 
 ## Prerequisites
 
@@ -37,7 +37,7 @@ minikube addons enable registry
 # Envoy Gateway (with the Gateway API CRDs) and the GatewayClass, once per cluster
 helm install eg oci://docker.io/envoyproxy/gateway-helm --version v1.10.0 -n envoy-gateway-system --create-namespace
 kubectl apply -f deploy/k8s/gatewayclass.yaml
-cp .env.k8s.sample .env.k8s  # fill in the database, Redis and JWT keys (scripts/gen-jwt-keys.sh)
+cp .env.k8s.sample .env.k8s  # database and Redis URLs; JWT keys are made in .keys/
 ```
 
 Use the database and Redis started on the host with `docker compose -f deploy/compose/dev.yml up -d`, through `host.minikube.internal`.

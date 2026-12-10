@@ -37,31 +37,33 @@ kubectl label namespace "$ns" --overwrite \
   pod-security.kubernetes.io/warn=restricted \
   pod-security.kubernetes.io/audit=restricted
 
-# KEY=VALUE lines of .env.k8s whose key matches $1 (a grep -E pattern),
-# empty values dropped, into Secret $2.
+# KEY=VALUE lines on stdin, empty values dropped, into Secret $1.
 apply_secret() {
   file=$(mktemp)
-  grep -E "^($1)=" .env.k8s | grep -v '^[^=]*=$' > "$file" || true
-  kubectl -n "$ns" create secret generic "$2" --from-env-file="$file" \
+  grep -v '^[^=]*=$' > "$file" || true
+  kubectl -n "$ns" create secret generic "$1" --from-env-file="$file" \
     --dry-run=client -o yaml | kubectl apply -f -
   rm -f "$file"
 }
 
-shared='DB|REDIS_[A-Z_]+|SPRING_DATA_REDIS_PORT|MANAGEMENT_OTLP_[A-Z_]+|TRACING_SAMPLE_RATE'
-apply_secret "$shared|USER_DB_[A-Z]+|JWT_[A-Z_]+|GOOGLE_[A-Z_]+|GMAIL_[A-Z_]+|SES_FROM|AWS_SES_[A-Z_]+|VAPID_[A-Z_]+|RECOVERY_[A-Z_]+|NOTIFICATION_[A-Z_]+" user-secrets
-apply_secret "$shared|POST_DB_[A-Z]+|AWS_S3_[A-Z_]+|SUPABASE_[A-Z_]+" board-secrets
+# .env.k8s has the Rust repository's keys; spring-env.sh turns them into the
+# names Spring reads, like the fly deploy.
+envfile=.env.k8s
+prefix=matoo
+. "$root/scripts/lib/spring-env.sh"
+env_user | apply_secret user-secrets
+env_board | apply_secret board-secrets
 
 # --- release ---------------------------------------------------------------
-# Port of a JDBC URL like jdbc:postgresql://host:port/db, or $2 when absent.
-jdbc_port() {
-  hp=${1#*://}; hp=${hp%%/*}
+# Port of a URL like postgres://user:pass@host:port/db, or $2 when absent.
+url_port() {
+  hp=${1#*://}; hp=${hp#*@}; hp=${hp%%/*}; hp=${hp%%\?*}
   case $hp in *:*) echo "${hp##*:}" ;; *) echo "$2" ;; esac
 }
-value() { grep -E "^$1=" .env.k8s | tail -1 | cut -d= -f2-; }
 
 # NetworkPolicy egress: the DB and Redis ports (Redis Cloud uses a
-# per-database port), 443 for AWS and OTLP, 587 for SMTP.
-egress_ports="443,587,$(jdbc_port "$(value USER_DB_URL)" 5432),$(jdbc_port "$(value POST_DB_URL)" 5432),$(value SPRING_DATA_REDIS_PORT | grep . || echo 6379)"
+# per-database port), 443 for AWS, OTLP and Sentry, 587 for SMTP.
+egress_ports="443,587,$(url_port "$(val USER_DATABASE_URL)" 5432),$(url_port "$(val BOARD_DATABASE_URL)" 5432),$(url_port "$(val REDIS_URL)" 6379)"
 
 helm upgrade --install matoo deploy/helm/matoo -n "$ns" \
   --set image.registry="$registry" --set-string image.tag="$tag" \
