@@ -53,8 +53,8 @@ class SupabaseStorageAdapter(
             uploadUrl = signed.url,
             headers =
                 mapOf(
-                    // Supabase Signed Upload는 보통 Content-Type만 맞추면 되는 편.
-                    // (S3 presign처럼 content-length까지 signed header로 묶는 느낌은 덜함)
+                    // A Supabase signed upload usually only needs the Content-Type to match.
+                    // (Unlike an S3 presign, it does not tend to bind content-length as a signed header.)
                     "Content-Type" to contentType,
                 ),
             key = key,

@@ -58,7 +58,7 @@ spring:
           timeout: 5000
           writetimeout: 5000
 
-# 기본(prod 포함)에서는 API 문서 비노출. local 프로파일에서만 활성화한다.
+# API docs are hidden by default (including prod) and enabled only in the local profile.
 springdoc:
   api-docs:
     enabled: false
@@ -110,13 +110,13 @@ aws:
     secret-key: ${AWS_SES_SECRET_KEY}
     region: ap-northeast-2
 
-# 탈퇴 계정 복구 코드 정책. 코드는 Redis TTL 로 저장(스키마/Flyway 무관).
+# Withdrawn account recovery code policy. Codes live in Redis with a TTL (no schema or Flyway).
 recovery:
   code-length: ${RECOVERY_CODE_LENGTH:8}
   ttl-seconds: ${RECOVERY_CODE_TTL_SECONDS:600}
   max-attempts: ${RECOVERY_MAX_ATTEMPTS:5}
 
-# 댓글 알림 메일의 게시글 링크 베이스 URL.
+# Base URL for post links in comment notification emails.
 notification:
   post-url-base: ${NOTIFICATION_POST_URL_BASE:https://matoo.app}
 

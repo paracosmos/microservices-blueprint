@@ -8,10 +8,10 @@ import org.springframework.stereotype.Repository
 import java.time.Duration
 
 /**
- * [RecoveryCodeStorePort] Redis 구현. user 모듈이 이미 주입받아 쓰는
- * ReactiveRedisTemplate<String, String>(ReactiveStringRedisTemplate) 빈을 재사용한다.
+ * Redis implementation of [RecoveryCodeStorePort]. Reuses the ReactiveRedisTemplate<String, String>
+ * (ReactiveStringRedisTemplate) bean the user module already injects.
  *
- * 키: recovery:code:{email} = 코드 SHA-256 해시(TTL), recovery:attempts:{email} = 시도 카운터(TTL 동기).
+ * Keys: recovery:code:{email} = SHA-256 hash of the code (TTL), recovery:attempts:{email} = attempt counter (same TTL).
  */
 @Repository
 class RecoveryCodeRedisAdapter(
@@ -25,7 +25,7 @@ class RecoveryCodeRedisAdapter(
         codeHash: String,
     ) {
         val ops = redisTemplate.opsForValue()
-        // 재요청은 단일 활성 코드로 덮어쓰고, 기존 시도 카운터는 초기화한다.
+        // A new request overwrites with a single active code and resets the attempt counter.
         redisTemplate.delete(attemptsKey(email)).awaitSingleOrNull()
         ops.set(codeKey(email), codeHash, ttl).awaitSingleOrNull()
     }
@@ -36,7 +36,7 @@ class RecoveryCodeRedisAdapter(
         val key = attemptsKey(email)
         val count = redisTemplate.opsForValue().increment(key).awaitSingleOrNull() ?: 0L
         if (count == 1L) {
-            // 첫 시도에서 코드와 동일 TTL 을 건다(카운터가 코드보다 오래 남지 않도록).
+            // Set the code's TTL on the first attempt (so the counter never outlives the code).
             redisTemplate.expire(key, ttl).awaitSingleOrNull()
         }
         return count

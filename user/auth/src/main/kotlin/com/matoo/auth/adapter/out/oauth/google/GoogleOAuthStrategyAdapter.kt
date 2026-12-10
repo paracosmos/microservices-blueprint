@@ -36,7 +36,7 @@ class GoogleOAuthStrategyAdapter(
         code: String,
         codeVerifier: String,
     ): OAuthUserInfo {
-        // Google에 Token 요청 (Code + Verifier + Secret 조합)
+        // Token request to Google (code + verifier + secret)
         val responseBody =
             googleOAuthWebClient
                 .post()
@@ -72,6 +72,6 @@ class GoogleOAuthStrategyAdapter(
                 picture = payload.picture,
                 provider = OAuthProvider.GOOGLE,
             )
-        }.getOrThrow() // 실패 시 상위 에러 핸들러로 위임
+        }.getOrThrow() // on failure, defer to the upstream error handler
     }
 }

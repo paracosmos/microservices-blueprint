@@ -1,121 +1,121 @@
-# fly.io 배포 런북
+# fly.io deployment runbook
 
-## 구성
+## Layout
 
-| 앱 | 공개 여부 | 내용 | 머신 정책 |
+| App | Exposure | Contents | Machine policy |
 |---|---|---|---|
-| `matoo-edge` | 공개 (`https://matoo-edge.fly.dev`) | Envoy: 라우팅, JWT 검증, `x-user-id` 주입, CORS (`deploy/envoy`) | 유휴 시 정지, 요청 시 시작 |
-| `matoo-user` | 사설 (Flycast `matoo-user.flycast`) | REST :80(회원, 로그인, 토큰, JWKS), Redis Streams 소비자 | 상시 1대 (소비자 유지) |
-| `matoo-board` | 사설 (Flycast `matoo-board.flycast`) | REST :80 | 유휴 시 정지 |
+| `matoo-edge` | Public (`https://matoo-edge.fly.dev`) | Envoy: routing, JWT verification, `x-user-id` injection, CORS (`deploy/envoy`) | Stops when idle, starts on request |
+| `matoo-user` | Private (Flycast `matoo-user.flycast`) | REST :80 (members, sign-in, tokens, JWKS), Redis Streams consumer | One always on (keeps the consumer running) |
+| `matoo-board` | Private (Flycast `matoo-board.flycast`) | REST :80 | Stops when idle |
 
-- 리전: `nrt`(도쿄). fly에는 서울 리전이 없다.
-- 머신: 앱마다 `shared-cpu-1x` 1대(`--ha=false`). edge는 256MB, user와 board는 512MB다(아래 "256MB가 아닌 이유").
-- 이미지: user, board는 `deploy/docker/Dockerfile` 하나를 `SERVICE` 빌드 인자로 공유하는 GraalVM 네이티브 이미지다. edge는 `deploy/envoy/Dockerfile`(Envoy 공식 distroless 이미지 + 렌더링한 설정). 이미지는 한 번 빌드해 레지스트리에 올리고, 같은 이미지를 `fly deploy --image`로 배포한다(아래 "이미지 빌드").
-- 구성은 로컬, K8s와 같다(Envoy + user + board).
-- 타협(비용): edge가 1대라 단일 장애점이다. K8s는 Envoy Gateway가 복제본을 둘 수 있다.
+- Region: `nrt` (Tokyo). fly has no Seoul region.
+- Machines: one `shared-cpu-1x` per app (`--ha=false`). The edge has 256MB, user and board have 512MB (see "Why not 256MB" below).
+- Images: user and board are GraalVM native images that share `deploy/docker/Dockerfile` through the `SERVICE` build argument. The edge uses `deploy/envoy/Dockerfile` (the official distroless Envoy image plus the rendered config). An image is built once, pushed to the registry, and that same image is deployed with `fly deploy --image` (see "Image build" below).
+- The layout matches local and K8s (Envoy + user + board).
+- Trade-off (cost): a single edge machine is a single point of failure. On K8s, Envoy Gateway can run replicas.
 
-## 왜 네이티브 이미지인가
+## Why native images
 
-JVM으로 실행한 user는 256MB 컨테이너에서 기동 중 OOM으로 죽었다. 힙을 줄여도 힙 밖(메타스페이스, 코드 캐시, 스레드 스택, Netty 다이렉트 버퍼)이 약 220MB라 256MB 안에 들어가지 않는다(2026-12-09 측정). 그래서 Spring AOT + GraalVM 네이티브 이미지로 빌드한다. 측정값은 아래 "검증 상태"에 있다.
+On the JVM, user died of OOM while starting in a 256MB container. Even with a smaller heap, the non-heap memory (metaspace, code cache, thread stacks, Netty direct buffers) is about 220MB, so it does not fit in 256MB (measured 2026-12-09). So the services are built as Spring AOT + GraalVM native images. Measurements are under "Verification status" below.
 
-- 타협(빌드 시간): 네이티브 컴파일은 서비스마다 수 분, 빌드 머신에 메모리 12GB가 필요하다(8GB에서 OOM 확인). JVM jar보다 CI가 느리고 무겁다.
-- 타협(리플렉션): 네이티브 이미지는 빌드 시점에 보이는 클래스만 넣는다. 리플렉션, 프록시, 리소스는 Spring AOT 힌트나 GraalVM 도달성 메타데이터 저장소가 등록해야 한다. 새 라이브러리를 넣으면 네이티브 빌드와 E2E로 다시 확인한다.
+- Trade-off (build time): native compilation takes several minutes per service and needs 12GB of memory on the build machine (OOM confirmed at 8GB). CI is slower and heavier than with JVM jars.
+- Trade-off (reflection): a native image includes only the classes visible at build time. Reflection, proxies and resources must be registered by Spring AOT hints or the GraalVM reachability metadata repository. After adding a library, check again with a native build and the E2E run.
 
-## 256MB가 아닌 이유
+## Why not 256MB
 
-네이티브 이미지는 로컬 Docker 256MB 제한에서 0.3~0.6초에 뜨고 103~124MiB를 쓴다. 그런데 fly 256MB VM에서는 기동이 96초 걸렸다. fly 머신은 커널이 같은 256MB를 나눠 쓰고, 바이너리(user 387MB, board 340MB)의 코드 페이지가 메모리에 다 올라가지 못해 디스크에서 다시 읽기를 반복한다(2026-12-10 측정, board).
+In a local Docker 256MB limit, the native images start in 0.3 to 0.6 seconds and use 103 to 124MiB. On a fly 256MB VM, though, startup took 96 seconds. A fly machine's kernel shares the same 256MB, so the code pages of the binary (user 387MB, board 340MB) cannot all stay in memory and are read from disk again and again (measured 2026-12-10, board).
 
-| 시도 | board 기동 |
+| Attempt | board startup |
 |---|---|
-| 256MB | 96~104초 |
-| 256MB + swap 512MB(`swap_size_mb`) | 96초 |
-| 256MB + 힙 64MB(`-Xmx64m`) | 54초 |
-| 256MB + 크기 최적화 빌드(`-Os`, 바이너리 약 20% 감소) | 78초 |
-| 512MB | 8초 |
+| 256MB | 96 to 104 s |
+| 256MB + 512MB swap (`swap_size_mb`) | 96 s |
+| 256MB + 64MB heap (`-Xmx64m`) | 54 s |
+| 256MB + size-optimized build (`-Os`, binary about 20% smaller) | 78 s |
+| 512MB | 8 s |
 
-- 타협(비용): user와 board는 512MB로 띄운다. board는 유휴 시 정지해서 첫 요청이 기동을 기다리므로, 수십 초 기동은 받아들일 수 없다. 512MB는 256MB보다 머신당 월 약 1.3달러 비싸다(fly 가격표 기준 추정).
-- `-Os`는 `NATIVE_IMAGE_EXTRA=-Os`로 켤 수 있지만 기본값은 끈 상태다. 256MB를 맞추지 못했고 실행 속도를 낮춘다.
+- Trade-off (cost): user and board run with 512MB. board stops when idle and its first request waits for startup, so a startup of tens of seconds is not acceptable. 512MB costs about $1.30 more per machine per month than 256MB (estimate from the fly price list).
+- `-Os` can be turned on with `NATIVE_IMAGE_EXTRA=-Os` but is off by default: it did not make 256MB work, and it slows execution.
 
-## 이미지 빌드
+## Image build
 
-GraalVM은 교차 컴파일을 하지 않는다. fly는 linux/amd64이므로 amd64 머신에서 빌드해야 한다.
+GraalVM does not cross-compile. fly runs linux/amd64, so the build must run on an amd64 machine.
 
-- Apple Silicon에서 에뮬레이션으로 빌드하면 실패한다. 24분 동안 시간의 72%를 GC에 쓰다가 GraalVM 감시 장치가 "진행 없음"으로 빌드를 멈췄다(2026-12-09).
-- fly 원격 빌더는 메모리가 약 4GB라 네이티브 빌드(최대 약 10GB)에 모자란다.
-- 결정(빌드는 로컬 원칙의 예외): amd64 네이티브 이미지 빌드만 GitHub Actions 표준 러너(amd64, 16GB)에서 한다. 공개 저장소라 무료다. 이미지는 실행 결과물(artifact, 7일 보관)로 남기고, 배포는 로컬에서 한다.
+- An emulated build on Apple Silicon fails. It spent 72% of 24 minutes in GC until the GraalVM watchdog stopped the build for "no progress" (2026-12-09).
+- fly's remote builder has about 4GB of memory, too little for a native build (up to about 10GB).
+- Decision (an exception to building locally): only the amd64 native image build runs on a GitHub Actions standard runner (amd64, 16GB). It is free for a public repository. The images stay as run artifacts (kept 7 days), and the deploy runs locally.
 
 ```sh
-gh workflow run native-images.yml          # 또는 images-<이름> 태그를 push
-gh run list -w native-images               # 실행 id 확인
-scripts/fly/load-images.sh <run-id>        # 내려받아 docker load
-TAG=<커밋 short sha> SKIP_BUILD=1 scripts/fly/deploy.sh
+gh workflow run native-images.yml          # or push an images-<name> tag
+gh run list -w native-images               # find the run id
+scripts/fly/load-images.sh <run-id>        # download and docker load
+TAG=<commit short sha> SKIP_BUILD=1 scripts/fly/deploy.sh
 ```
 
-빌드 시간(GitHub Actions 작업 전체, 2026-12-09): user 11~14분, board 12~13분. 두 서비스는 병렬로 빌드한다. 네이티브 빌드 힙은 12GB(`NATIVE_IMAGE_XMX=12g`)다. 8GB 힙에서는 board가 힙 부족으로 실패했다.
+Build time (whole GitHub Actions job, 2026-12-09): user 11 to 14 minutes, board 12 to 13 minutes. The two services build in parallel. The native build heap is 12GB (`NATIVE_IMAGE_XMX=12g`); with an 8GB heap, board ran out of heap.
 
-amd64 머신(Linux)이 있으면 `scripts/fly/deploy.sh`가 로컬에서 빌드부터 배포까지 한다. 빌드 머신에는 메모리 12GB 이상이 필요하다.
+With an amd64 (Linux) machine, `scripts/fly/deploy.sh` builds and deploys locally. The build machine needs 12GB of memory or more.
 
-## 사전 준비
+## Prerequisites
 
-1. `brew install flyctl` 후 `fly auth login`. Rust 서비스와 다른 fly 계정에 배포하면 그 계정의 `fly tokens create org` 값을 `.env.fly`의 `FLY_API_TOKEN`에 넣는다. 스크립트가 로그인 계정 대신 그 토큰을 쓴다(2026-12-10부터 Rust와 Kotlin은 fly 계정을 나눠 쓴다. 트라이얼 머신 3대 한도 때문)
-2. Supabase 프로젝트 2개(user, board), 리전 도쿄. Session pooler(5432) 연결 정보.
-3. Redis Cloud 무료 DB(도쿄 권장).
-4. `.env.fly.sample`을 `.env.fly`로 복사해 채운다. `.env.fly`와 `.keys/`는 커밋되지 않는다.
+1. `brew install flyctl`, then `fly auth login`. To deploy to a fly account other than the Rust services' account, put that account's `fly tokens create org` value in `FLY_API_TOKEN` in `.env.fly`, quoted. The script uses that token instead of the signed-in account (since 2026-12-10 the Rust and Kotlin repositories use separate fly accounts, because of the trial's three-machine limit)
+2. Two Supabase projects (user, board) in the Tokyo region. Session pooler (5432) connection details.
+3. A free Redis Cloud database (Tokyo recommended).
+4. Copy `.env.fly.sample` to `.env.fly` and fill it in. `.env.fly` and `.keys/` are not committed.
 
-`.env.fly`의 키는 Rust 저장소와 같다. 같은 파일에서 `FLY_APP_PREFIX`만 바꾸면 된다. `scripts/fly/deploy.sh`가 그 키를 Spring이 읽는 이름으로 바꿔 fly secrets에 넣는다.
+The `.env.fly` keys are the same as in the Rust repository; with the same file, only `FLY_APP_PREFIX` changes. `scripts/fly/deploy.sh` turns those keys into the names Spring reads and puts them in fly secrets.
 
-| `.env.fly` (Rust와 공통) | Spring이 받는 값 |
+| `.env.fly` (shared with Rust) | What Spring receives |
 |---|---|
-| `USER_DATABASE_URL`, `BOARD_DATABASE_URL` (`postgres://`) | `USER_DB_*`, `POST_DB_*` (JDBC URL, 사용자, 비밀번호, 스키마 `<접두사>_user`, `<접두사>_board`) |
+| `USER_DATABASE_URL`, `BOARD_DATABASE_URL` (`postgres://`) | `USER_DB_*`, `POST_DB_*` (JDBC URL, user, password, schemas `<prefix>_user`, `<prefix>_board`) |
 | `REDIS_URL` | `REDIS_HOST`, `SPRING_DATA_REDIS_PORT`, `REDIS_USERNAME`, `REDIS_PASSWORD` |
 | `OTLP_ENDPOINT`, `OTLP_AUTHORIZATION` | `MANAGEMENT_OTLP_TRACING_*`, `TRACING_SAMPLE_RATE` |
 | `APP__AUTH__OAUTH__GOOGLE__*` | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_OAUTH_REDIRECT` |
-| (없음, `.keys/`에서 생성) | `JWT_*` (`scripts/gen-jwt-keys.sh`, Rust와 같은 방식) |
+| (none, generated in `.keys/`) | `JWT_*` (`scripts/gen-jwt-keys.sh`, the same way as Rust) |
 
-- 이 저장소에만 있는 키: 메일(Gmail, SES), 웹 푸시(VAPID), S3, Supabase 스토리지. Rust 서비스에 없는 기능이다.
-- Rust에만 있는 키: `FLY_TELEMETRY=sidecar`(Alloy 사이드카), `OPENSEARCH_URL`, `SENTRY_DSN`, Apple 로그인. 이 저장소는 읽지 않는다.
-- 스키마를 나눠 Rust 서비스와 같은 DB를 쓸 수 있다. Redis 스트림 이름도 다르다(Rust `board.events`, 이 저장소 `comment.created`).
+- Keys only in this repository: mail (Gmail, SES), web push (VAPID), S3, Supabase storage. The Rust services do not have these features.
+- Keys only in Rust: `FLY_TELEMETRY=sidecar` (Alloy sidecar), `OPENSEARCH_URL`, `SENTRY_DSN`, Apple sign-in. This repository does not read them.
+- With separate schemas, this repository can share the Rust services' databases. The Redis stream names differ too (Rust `board.events`, this repository `comment.created`).
 
-## 배포
+## Deploy
 
 ```sh
-scripts/fly/deploy.sh                          # amd64 빌드 -> 시크릿 -> user, board, edge 배포
-scripts/fly/deploy.sh edge                     # 한 앱만
-TAG=<tag> SKIP_BUILD=1 scripts/fly/deploy.sh   # 미리 빌드한 이미지 그대로 배포
+scripts/fly/deploy.sh                          # amd64 build -> secrets -> deploy user, board, edge
+scripts/fly/deploy.sh edge                     # one app only
+TAG=<tag> SKIP_BUILD=1 scripts/fly/deploy.sh   # deploy prebuilt images as built
 ```
 
-스크립트가 하는 일:
+What the script does:
 
-1. 앱이 없으면 `fly apps create`. 이미지는 `registry.fly.io/<앱>:<태그>`로 push하고 `fly deploy --image`로 배포한다
-2. `.env.fly`의 키를 위 표대로 바꿔 서비스별로 `fly secrets import --stage`(다음 배포 때 반영). 빈 값은 넣지 않는다
-3. user, board는 `--no-public-ips --flycast`로 사설 주소만 받는다. DB 마이그레이션은 서비스가 시작할 때 Flyway가 한다
-4. edge는 `scripts/envoy/render.sh`로 Envoy 설정을 만든다. upstream은 `<접두사>-user.flycast`, `<접두사>-board.flycast`이고 CORS는 `CORS_ALLOWED_ORIGINS`다. 그 설정을 이미지에 넣어 배포한다. 공개키는 user가 JWKS로 내놓으므로 edge에는 비밀값이 없다
+1. `fly apps create` if the app does not exist. Images are pushed as `registry.fly.io/<app>:<tag>` and deployed with `fly deploy --image`
+2. Converts the `.env.fly` keys as in the table above and runs `fly secrets import --stage` per service (applied on the next deploy). Empty values are skipped
+3. user and board get private addresses only, with `--no-public-ips --flycast`. Flyway runs the database migrations when each service starts
+4. The edge renders its Envoy config with `scripts/envoy/render.sh`. The upstreams are `<prefix>-user.flycast` and `<prefix>-board.flycast`, CORS comes from `CORS_ALLOWED_ORIGINS`. The config is baked into the image and deployed. user publishes the public key as JWKS, so the edge holds no secret
 
-## 확인
+## Check
 
 ```sh
 EDGE=https://matoo-edge.fly.dev scripts/e2e/smoke.sh
 fly logs -a matoo-user
 ```
 
-## 검증 상태
+## Verification status
 
-2026-12-10, GitHub Actions에서 빌드한 amd64 이미지(커밋 8ad9d83)를 그대로 배포했다.
+2026-12-10: deployed the amd64 images built on GitHub Actions (commit 8ad9d83) as built.
 
-- `EDGE=https://matoo-edge.fly.dev scripts/e2e/smoke.sh`: 14개 모두 통과(가입, 로그인, 글, 댓글, JWT 검사, 내부 경로 차단).
-- DB: Rust 저장소와 같은 Supabase 프로젝트에 스키마만 나눴다(`matoo_user`, `matoo_board`).
-- 기동: board 8초, user, board 512MB. 로컬(arm64, Docker 256MB 제한) 기동은 user 0.56초, board 0.3초, 메모리는 user 103~124MiB, board 107MiB다.
-- 트라이얼 계정 제약: 머신 3대까지이고, 머신은 5분 뒤 자동으로 멈춘다. 상시 운영하려면 결제 수단을 등록한다.
+- `EDGE=https://matoo-edge.fly.dev scripts/e2e/smoke.sh`: all 14 checks passed (sign-up, sign-in, posts, comments, JWT checks, internal path blocking).
+- Database: the same Supabase projects as the Rust repository, with separate schemas (`matoo_user`, `matoo_board`).
+- Startup: board 8 seconds with user and board at 512MB. Locally (arm64, Docker 256MB limit), user starts in 0.56 seconds and board in 0.3 seconds, using 103 to 124MiB (user) and 107MiB (board).
+- Trial account limits: at most three machines, and machines stop automatically after 5 minutes. Add a payment method to keep them running.
 
-## 관측
+## Observability
 
-- 로그: stdout JSON(`LogstashEncoder`). `fly logs`로 본다.
-- 트레이스: `MANAGEMENT_OTLP_TRACING_ENDPOINT`와 `TRACING_SAMPLE_RATE`를 넣으면 OTLP/HTTP로 직접 보낸다.
-- 타협(메모리): Rust 저장소처럼 Grafana Alloy 사이드카를 같은 머신에 두지 않는다. 머신 메모리를 서비스 혼자 쓰게 하고, 서비스가 Grafana Cloud로 직접 보낸다. 실제 Grafana Cloud 전송은 검증하지 않았다.
+- Logs: stdout JSON (`LogstashEncoder`). Read them with `fly logs`.
+- Traces: setting `MANAGEMENT_OTLP_TRACING_ENDPOINT` and `TRACING_SAMPLE_RATE` sends OTLP/HTTP directly.
+- Trade-off (memory): unlike the Rust repository, there is no Grafana Alloy sidecar on the same machine. The service keeps the machine's memory to itself and sends to Grafana Cloud directly. Actual delivery to Grafana Cloud was not verified.
 
-## 알려진 제약
+## Known limits
 
-- Redis Cloud 무료 플랜은 TLS가 없다(타협). 유료 플랜이나 ElastiCache로 옮기면 TLS를 켠다.
-- Supabase 연결은 `sslmode=require`(암호화, 인증서 미검증).
-- board는 첫 요청에 콜드 스타트 지연이 있다. 네이티브 이미지라 JVM보다 짧다.
-- 네이티브 바이너리가 커서(270~390MB) fly 256MB 머신에 맞지 않는다. 위 "256MB가 아닌 이유".
+- The free Redis Cloud plan has no TLS (a trade-off). Turn TLS on after moving to a paid plan or ElastiCache.
+- The Supabase connection uses `sslmode=require` (encrypted, certificate not verified).
+- board has a cold-start delay on the first request; as a native image, shorter than on the JVM.
+- The native binaries are large (270 to 390MB) and do not fit a fly 256MB machine. See "Why not 256MB" above.

@@ -39,15 +39,16 @@ class CommentService(
                 userId = userId,
                 content = content,
             )
-        // post 존재 확인 + comment 저장을 단일 트랜잭션으로 원자화한다.
-        // 알림 수신자(게시글 작성자)·제목을 이벤트에 채우려면 이미 조회하는 post 값을 tx 밖으로 반출한다.
+        // Make the post existence check + comment save atomic in one transaction.
+        // To fill the notification receiver (post author) and title in the event, carry the already loaded post out of the tx.
         val (post, saved) =
             txExecutor.tx {
                 val foundPost = repositoryPort.findById(postId).orNotFound()
                 val savedComment = commentCommandPort.save(comment)
                 foundPost to savedComment
             }
-        // 저장이 성공한 뒤에 이벤트를 발행해야 유령 알림/카운트 불일치를 막을 수 있다(커밋 후 tx 밖).
+        // Publish the event only after the save succeeds, to avoid phantom notifications and count mismatches (after commit, outside the
+        // tx).
         val published =
             eventPublisher.publish(
                 topic = UserEventTopic.COMMENT_CREATED,
@@ -55,14 +56,14 @@ class CommentService(
                     CommentCreatedEvent(
                         commentId = saved.commentId,
                         postId = saved.postId,
-                        userId = saved.userId, // 댓글 작성자(commenter)
-                        postAuthorId = post.userId, // 알림 수신자(게시글 작성자)
+                        userId = saved.userId, // comment author (commenter)
+                        postAuthorId = post.userId, // notification receiver (post author)
                         postTitle = post.title,
                         content = saved.content,
                     ),
             )
-        // 댓글은 이미 커밋됐으나 이벤트 발행이 실패하면 알림/카운트가 유실된다.
-        // 아웃박스/재시도는 범위 밖이므로, 최소한 운영이 감지·복구할 수 있도록 error 로 남긴다.
+        // The comment is already committed, so a failed publish loses the notification and count.
+        // Outbox and retries are out of scope, so at least log at error so operations can notice and recover.
         if (!published) {
             logger.error(
                 "Failed to publish COMMENT_CREATED event after comment commit. commentId={}, postId={}, topic={}",

@@ -13,10 +13,10 @@ class PushSubscriptionPersistenceAdapter(
 ) : PushSubscriptionCommandPort,
     PushSubscriptionQueryPort {
     /**
-     * upsert 기준:
-     * - endpoint는 브라우저 구독의 유니크 키로 보고 전역 unique 처리(권장)
-     * - endpoint가 이미 있으면 p256dh/auth 갱신 + active=true + userId 갱신(공용PC 등 케이스 허용)
-     * - 없으면 신규 생성
+     * Upsert rules:
+     * - endpoint is the unique key of a browser subscription, unique globally (recommended)
+     * - if the endpoint exists, update p256dh/auth + active=true + userId (allows shared PCs and similar)
+     * - otherwise create a new one
      */
     override fun upsert(
         userId: String,
@@ -26,7 +26,7 @@ class PushSubscriptionPersistenceAdapter(
         if (existing == null) {
             val entity =
                 PushSubscriptionEntity(
-                    pushSubscriptionId = CoreUtil.generateId(), // ULID(26) 생성기 사용
+                    pushSubscriptionId = CoreUtil.generateId(), // ULID (26) generator
                     userId = userId,
                     endpoint = command.endpoint,
                     p256dh = command.p256dh,
@@ -36,13 +36,13 @@ class PushSubscriptionPersistenceAdapter(
             pushSubscriptionJpaRepository.save(entity)
             return
         }
-        // endpoint 재구독/키 로테이션/유저 변경 케이스 대응
+        // Handles resubscribing an endpoint, key rotation and user changes
         existing.userId = userId
         existing.p256dh = command.p256dh
         existing.auth = command.auth
         existing.active = true
-        // save 호출 없어도 영속 컨텍스트면 flush 때 반영되지만,
-        // 명시적으로 남겨도 무방
+        // A managed entity is flushed without save,
+        // but keeping it explicit does no harm
         pushSubscriptionJpaRepository.save(existing)
     }
 
@@ -57,7 +57,7 @@ class PushSubscriptionPersistenceAdapter(
     }
 
     /**
-     * 전송 실패(404/410 등)로 endpoint가 죽었을 때 전역 비활성화
+     * Deactivates an endpoint globally when it is dead (send failed with 404/410 and similar)
      */
     override fun deactivateByEndpointGlobal(endpoint: String) {
         val entity = pushSubscriptionJpaRepository.findByEndpoint(endpoint) ?: return

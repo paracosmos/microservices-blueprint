@@ -3,11 +3,11 @@ package com.matoo.user.infrastructure.config.notification
 import org.springframework.boot.context.properties.ConfigurationProperties
 
 /**
- * 알림 메일에 들어갈 게시글 링크 base URL.
+ * Base URL for post links in notification emails.
  *
- * 기본값은 placeholder 이며, 배포 환경에서 application.yml `notification.post-url-base`
- * (env NOTIFICATION_POST_URL_BASE)로 오버라이드한다. 값이 없어도 바인딩·컨텍스트 로드가
- * 실패하지 않도록 기본값을 둔다.
+ * The default is a placeholder; deployments override it with application.yml `notification.post-url-base`
+ * (env NOTIFICATION_POST_URL_BASE). The default exists so binding and context loading
+ * do not fail without a value.
  */
 @ConfigurationProperties(prefix = "notification")
 data class NotificationProperties(

@@ -20,17 +20,17 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
- * signupLocal 원자화(단일 tx) 검증 — 계획서 2.4 / 2.6, 5장.
+ * Checks that signupLocal is atomic (one tx): plan 2.4 / 2.6, chapter 5.
  *
- * check-then-act(findByEmail + save)가 하나의 tx 블록 안에서 조회→저장 순으로 함께 실행되는지,
- * 저장 실패 시 예외가 삼켜지지 않고 tx 블록 밖으로 전파되는지, DataIntegrityViolationException 은
- * tx 밖 catch 에서 별도 readTx(existsByEmail)로 처리되는지를 계약 수준에서 결정론적으로 검증한다.
+ * Checks deterministically at the contract level that check-then-act (findByEmail + save) runs inside one tx block, lookup then save,
+ * that a save failure is not swallowed but propagates out of the tx block, and that a DataIntegrityViolationException
+ * is handled by the catch outside the tx with a separate readTx (existsByEmail).
  *
- * 인프라 없이: fake 포트 + tx/readTx 진입·종료와 포트 호출을 단일 이벤트 로그로 기록하는
- * RecordingTxExecutor 로 "한 블록 안에서 함께 실행"을 이벤트 순서로 증명한다.
+ * Without infrastructure: fake ports plus a RecordingTxExecutor that logs tx/readTx entry and exit and port calls
+ * in one event log prove "run together in one block" by event order.
  */
 class UserSignupLocalAtomicityTest {
-    /** tx/readTx 호출 횟수와 진입·종료를 기록하되, 블록은 동기 실행한다(no-op 경계). */
+    /** Records tx/readTx call counts and entry/exit, but runs the block synchronously (no-op boundary). */
     private class RecordingTxExecutor(
         private val events: MutableList<String>,
     ) : TxExecutor {
@@ -67,7 +67,7 @@ class UserSignupLocalAtomicityTest {
         ): Boolean = encodedPassword == "enc:$rawPassword"
     }
 
-    /** 포트 호출을 events 에 기록하는 fake. onSave 로 save 시 예외를 주입할 수 있다. */
+    /** Fake that records port calls in events. onSave can inject an exception on save. */
     private class FakePorts(
         private val events: MutableList<String>,
         private val existing: User? = null,
@@ -126,7 +126,7 @@ class UserSignupLocalAtomicityTest {
         assertTrue(ok)
         assertEquals(1, tx.txCount, "check-then-act must open exactly one write tx")
         assertEquals(0, tx.readTxCount, "happy path opens no read tx")
-        // 조회와 저장이 같은 tx 블록 안에서, 조회 후 저장 순으로 실행돼야 한다(원자성 경계).
+        // Lookup and save must run in the same tx block, lookup first (atomicity boundary).
         assertEquals(listOf("tx{", "findByEmail", "save", "}tx"), events)
         assertEquals(1, ports.saved.size)
     }
@@ -145,7 +145,7 @@ class UserSignupLocalAtomicityTest {
 
         assertEquals(ErrorCode.CONFLICT, ex.errorCode)
         assertEquals(1, tx.txCount)
-        // 충돌은 tx 블록 안에서 findByEmail 직후 발생하고 save 는 실행되지 않는다(부분 커밋 없음).
+        // The conflict happens in the tx block right after findByEmail, and save does not run (no partial commit).
         assertEquals(listOf("tx{", "findByEmail", "}tx"), events)
         assertTrue(ports.saved.isEmpty())
     }
@@ -165,7 +165,7 @@ class UserSignupLocalAtomicityTest {
         assertEquals("db down", thrown.message)
         assertEquals(1, tx.txCount)
         assertEquals(0, tx.readTxCount, "a generic failure must not trigger the recovery readTx")
-        // 예외가 삼켜지지 않고 tx 블록을 빠져나온다(finally 로 }tx 기록 → 실제 구현에선 롤백 트리거).
+        // The exception is not swallowed and leaves the tx block (finally records }tx -> triggers a rollback in the real implementation).
         assertEquals(listOf("tx{", "findByEmail", "save", "}tx"), events)
     }
 
@@ -173,7 +173,7 @@ class UserSignupLocalAtomicityTest {
     fun `signupLocal maps a unique-violation on save to CONFLICT via a separate readTx`() {
         val events = mutableListOf<String>()
         val tx = RecordingTxExecutor(events)
-        // race: 다른 tx 가 먼저 커밋 → flush-at-commit 로 unique 위반. 재조회 existsByEmail=true 면 CONFLICT.
+        // race: another tx commits first -> unique violation at flush-at-commit. If the re-query existsByEmail=true, CONFLICT.
         val ports =
             FakePorts(
                 events,
@@ -191,7 +191,8 @@ class UserSignupLocalAtomicityTest {
         assertTrue(ex.message?.contains("ACCOUNT_RECOVERY_REQUIRED") == true)
         assertEquals(1, tx.txCount)
         assertEquals(1, tx.readTxCount)
-        // 변환은 tx 밖 catch 에서, 재조회는 롤백된 세션과 무관한 별도 readTx 로 수행된다(계획서 2.6).
+        // The translation happens in the catch outside the tx, and the re-query in a separate readTx independent of the rolled-back
+        // session (plan 2.6).
         assertEquals(
             listOf("tx{", "findByEmail", "save", "}tx", "readTx{", "existsByEmail", "}readTx"),
             events,
@@ -202,7 +203,7 @@ class UserSignupLocalAtomicityTest {
     fun `signupLocal rethrows the unique-violation when the email is not actually present`() {
         val events = mutableListOf<String>()
         val tx = RecordingTxExecutor(events)
-        // 위반은 났지만 재조회 시 존재하지 않으면(다른 제약 등) 원래 예외를 그대로 던진다.
+        // A violation occurred but the re-query finds nothing (another constraint and so on), so the original exception is rethrown.
         val ports =
             FakePorts(
                 events,

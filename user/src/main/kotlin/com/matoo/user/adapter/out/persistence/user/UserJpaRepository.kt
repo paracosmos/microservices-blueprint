@@ -43,8 +43,8 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
         @Param("email") email: String,
     ): Boolean
 
-    // 복구 대상은 호출자 본인(userId) 계정으로 한정한다. deleted_at 조건이 있는 @SQLRestriction 을
-    // 우회해 soft-delete 된 행을 되살려야 하므로 native query 를 사용한다.
+    // Restoring is limited to the caller's own (userId) account. It must bypass the @SQLRestriction on deleted_at
+    // to revive a soft-deleted row, so it uses a native query.
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
         value = """
@@ -59,8 +59,8 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
         @Param("userId") userId: IdType,
     ): Int
 
-    // 탈퇴(soft-delete) 계정만 조회한다. deleted_at 조건이 있는 @SQLRestriction 을 우회해야
-    // 하므로 native query 를 사용한다. email 은 unique 라 행은 최대 1개.
+    // Finds withdrawn (soft-deleted) accounts only. It must bypass the @SQLRestriction on deleted_at,
+    // so it uses a native query. email is unique, so there is at most one row.
     @Query(
         value = """
         select user_id

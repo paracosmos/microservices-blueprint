@@ -4,7 +4,7 @@ import com.matoo.board.application.model.PostSummary
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
 
-@Schema(description = "게시글 목록 항목 (본문 제외, 댓글 수 포함)")
+@Schema(description = "Post list item (no body, with comment count)")
 data class PostSummaryResponse(
     val postId: String,
     val title: String,

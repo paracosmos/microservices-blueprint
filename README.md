@@ -12,7 +12,7 @@ same edge, same deployment layout, so the two can be compared side by side.
 Where the setup trades a best practice for cost, the code and docs say so and
 mark it as a compromise.
 
-**New here? Follow the [runbook](docs/runbook.md)** (Korean): local run,
+**New here? Follow the [runbook](docs/runbook.md)**: local run,
 native images, minikube, fly.io and CI/CD, with a command to check each step.
 
 For the contributor guide see [AGENTS.md](./AGENTS.md). Each module keeps a

@@ -54,7 +54,8 @@ class PostService(
         userId: String,
     ): Unit =
         txExecutor.tx {
-            // post soft-delete 와 동일 postId 댓글 cascade 정리를 단일 트랜잭션으로 원자화한다(부분 커밋 방지).
+            // Make the post soft-delete and the cascading cleanup of the same postId's comments atomic in one transaction (no partial
+            // commit).
             val post = postQueryPort.findById(postId).orNotFound()
             post.assertOwnedBy(userId)
             postCommandPort.deleteById(postId)

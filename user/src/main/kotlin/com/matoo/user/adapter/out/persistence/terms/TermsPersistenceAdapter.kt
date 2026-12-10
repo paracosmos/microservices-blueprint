@@ -16,8 +16,8 @@ class TermsPersistenceAdapter(
         termsJpaRepository.findAllByTypeOrderByCreatedAtDesc(type).map(TermsMapper::toDomain)
 
     override fun findLatestByTypes(types: List<TermType>): Map<TermType, Terms> =
-        // TermType은 작은 enum이라 type별 최신 1행씩만 조회하는 게 가장 효율적이다.
-        // (IN 쿼리로 전체 이력을 메모리에 적재한 뒤 버리는 방식은 버전이 쌓일수록 비효율.)
+        // TermType is a small enum, so reading only the latest row per type is the most efficient.
+        // (Loading the whole history with an IN query and discarding it gets slower as versions pile up.)
         types
             .distinct()
             .mapNotNull { type ->

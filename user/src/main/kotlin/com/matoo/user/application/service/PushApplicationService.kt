@@ -53,9 +53,9 @@ class PushApplicationService(
                 ),
             )
         subs.forEach { sub ->
-            // 외부 웹푸시 전송(suspend)은 tx 밖에서 수행한다.
+            // The external web push send (suspend) runs outside the tx.
             val ok = senderPort.send(sub, payload)
-            // invalid면 비활성화 정리
+            // If invalid, deactivate it
             if (!ok) {
                 txExecutor.tx {
                     commandPort.deactivateByEndpointGlobal(sub.endpoint)

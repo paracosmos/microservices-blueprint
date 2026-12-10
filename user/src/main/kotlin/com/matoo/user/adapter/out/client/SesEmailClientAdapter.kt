@@ -67,7 +67,7 @@ class SesEmailClientAdapter(
                     .destination(destination)
                     .content(emailContent)
 
-            // replyTo는 SES에서 replyToAddresses로
+            // replyTo maps to replyToAddresses in SES
             message.replyTo?.takeIf { it.isNotBlank() }?.let { reqBuilder.replyToAddresses(it) }
 
             ses.sendEmail(reqBuilder.build())

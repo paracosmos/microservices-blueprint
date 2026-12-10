@@ -31,7 +31,7 @@ class RedisEventPublisher(
             .opsForStream<String, String>()
             .add(key, mapOf("payload" to json))
             .thenReturn(true)
-            // Redis 에러를 삼키기 전에 원인 예외와 토픽을 error 로 남겨 운영 감지가 가능하게 한다.
+            // Log the cause and topic at error before swallowing a Redis error, so operations can notice it.
             .doOnError { e -> logger.error("Failed to publish event to Redis stream. topic={}", key, e) }
             .onErrorReturn(false)
             .awaitSingle()

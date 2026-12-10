@@ -18,9 +18,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * fake 포트로 대체한 application 서비스 단위 테스트(외부 인프라 불필요).
- * 소유권 인가는 도메인(Post.assertOwnedBy/editBy)에 위임되었으므로, 예외 타입은
- * DomainException + errorCode 기준으로 단언한다(외부 동작: 403/404 불변).
+ * An application service unit test with fake ports (no external infrastructure).
+ * Ownership authorization is delegated to the domain (Post.assertOwnedBy/editBy), so exceptions are
+ * asserted by DomainException + errorCode (external behaviour: 403/404 unchanged).
  */
 class PostServiceAuthorizationTest {
     private class FakePorts(

@@ -6,6 +6,6 @@ import jakarta.validation.Valid
 
 data class RecoveryRequestRequest(
     @field:Valid
-    @Schema(description = "복구할 계정 이메일", example = "user@matoo.com", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(description = "Email of the account to restore", example = "user@matoo.com", requiredMode = Schema.RequiredMode.REQUIRED)
     val email: EmailType,
 )

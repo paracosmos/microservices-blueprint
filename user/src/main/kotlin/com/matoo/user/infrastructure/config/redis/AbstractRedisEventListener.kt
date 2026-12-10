@@ -74,9 +74,11 @@ abstract class AbstractRedisEventListener<T : EventDto>(
                             Consumer.from(group, consumerName),
                             StreamOffset.create(streamKey, ReadOffset.lastConsumed()),
                         )
-                        // 일시적 Redis 오류(연결 끊김 등)를 스트림 완료로 바꾸면 컨슈머 코루틴이 조용히 죽는다.
-                        // 에러를 error 로 남기고 지수 백오프로 무한 재구독해 컨슈머를 살려둔다.
-                        // (구독은 launch 된 코루틴 안에서 지연 수행되므로 컨텍스트 로드 시 즉시 연결을 시도하지 않는다 = 오프라인 테스트 안전)
+                        // Turning a transient Redis error (a dropped connection and so on) into stream completion silently kills the
+                        // consumer coroutine.
+                        // Log the error and resubscribe forever with exponential backoff to keep the consumer alive.
+                        // (Subscribing is deferred inside the launched coroutine, so context loading does not connect right away = safe
+                        // for offline tests)
                         .retryWhen(
                             Retry
                                 .backoff(Long.MAX_VALUE, Duration.ofSeconds(1))
@@ -119,10 +121,10 @@ abstract class AbstractRedisEventListener<T : EventDto>(
                             .onErrorResume { Mono.empty() }
                             .awaitSingleOrNull()
                     }
-                    // 실패면 ack 안 해서 pending에 남김(재처리/리트라이 정책 가능)
+                    // On failure, do not ack, so it stays pending (allows a reprocess/retry policy)
                 } catch (e: Exception) {
                     logger.error("Failed to handle stream message {} on {}", recordId, streamKey, e)
-                    // 예외도 ack 안 하면 pending 유지
+                    // On an exception too, do not ack, so it stays pending
                 }
             }
         }

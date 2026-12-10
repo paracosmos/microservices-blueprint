@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 
-@Tag(name = "Account Recovery", description = "탈퇴 계정 복구 API (이메일 검증 기반, 익명)")
+@Tag(name = "Account Recovery", description = "Withdrawn account recovery API (email verification, anonymous)")
 @Validated
 @RestController
 @RequestMapping("/api/v1/user/recovery")
@@ -21,10 +21,10 @@ class AccountRecoveryController(
     private val accountRecoveryUseCase: AccountRecoveryUseCase,
 ) {
     @Operation(
-        summary = "복구 코드 요청",
+        summary = "Request a recovery code",
         description =
-            "이메일로 복구 코드를 발송한다. 인증 없이 호출 가능하다. 계정 존재 여부와 무관하게 " +
-                "항상 202 Accepted 로 균일 응답한다(계정 열거 방지).",
+            "Sends a recovery code by email. Callable without authentication. Always answers " +
+                "202 Accepted, whether or not the account exists (prevents account enumeration).",
     )
     @PostMapping("/request")
     suspend fun request(
@@ -36,10 +36,10 @@ class AccountRecoveryController(
     }
 
     @Operation(
-        summary = "복구 코드 제출",
+        summary = "Submit a recovery code",
         description =
-            "이메일로 받은 복구 코드를 제출해 탈퇴 계정을 복구한다. 인증 없이 호출 가능하다. " +
-                "코드 불일치/만료/시도 초과 등 모든 실패는 동일한 400 으로 응답한다(계정 열거 방지).",
+            "Submits the recovery code received by email to restore a withdrawn account. Callable without authentication. " +
+                "Every failure, such as a wrong, expired or over-attempted code, answers the same 400 (prevents account enumeration).",
     )
     @PostMapping("/confirm")
     suspend fun confirm(

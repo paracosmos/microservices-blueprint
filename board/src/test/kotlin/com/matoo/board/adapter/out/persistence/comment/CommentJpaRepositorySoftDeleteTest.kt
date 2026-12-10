@@ -11,13 +11,13 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 /**
- * 회귀 테스트: CommentJpaRepository.softDeleteById 가 commentId(PK)로 필터해야 한다.
+ * Regression test: CommentJpaRepository.softDeleteById must filter by commentId (the PK).
  *
- * 과거 버그에서는 쿼리가 `where c.postId = :id` 로 되어 있어 commentId 를 넘겨도
- * 어떤 행과도 매칭되지 않아 댓글 삭제가 동작하지 않았다(영향 행 0). 이 테스트는
- * 그 회귀를 막는다.
+ * In an earlier bug the query was `where c.postId = :id`, so passing a commentId
+ * matched no row and comment deletion did nothing (0 rows affected). This test
+ * prevents that regression.
  *
- * DB 설정은 공용 `test` 프로파일(application-test.yml)을 재사용한다.
+ * The database setup reuses the shared `test` profile (application-test.yml).
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -45,11 +45,11 @@ class CommentJpaRepositorySoftDeleteTest {
 
         val affected = commentRepository.softDeleteById(target.commentId)
 
-        // 정확히 대상 1행만 갱신되어야 한다(과거 버그에서는 0행).
+        // Exactly the one target row must be updated (0 rows in the earlier bug).
         assertEquals(1, affected)
-        // @SQLRestriction("deleted_at IS NULL") 로 soft-delete 된 댓글은 조회되지 않는다.
+        // With @SQLRestriction("deleted_at IS NULL"), a soft-deleted comment is not found.
         assertNull(commentRepository.findByIdOrNull(target.commentId), "target comment should be soft-deleted")
-        // 같은 게시글의 다른 댓글은 영향을 받지 않아야 한다.
+        // Other comments on the same post must not be affected.
         assertNotNull(commentRepository.findByIdOrNull(sibling.commentId), "sibling comment must remain")
     }
 

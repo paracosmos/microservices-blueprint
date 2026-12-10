@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 
-@Tag(name = "Board", description = "게시글/댓글 작성 API (인증 필요)")
+@Tag(name = "Board", description = "Post and comment write API (authentication required)")
 @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 @Validated
 @RestController
@@ -31,7 +31,7 @@ class BoardController(
     private val postUseCase: PostUseCase,
     private val commentUseCase: CommentUseCase,
 ) {
-    @Operation(summary = "게시글 작성", description = "제목과 본문으로 새 게시글을 생성한다.")
+    @Operation(summary = "Create a post", description = "Creates a new post with a title and body.")
     @PostMapping("/posts")
     suspend fun createPost(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
@@ -41,7 +41,7 @@ class BoardController(
         return ResponseEntity.ok(body)
     }
 
-    @Operation(summary = "게시글 수정", description = "본인이 작성한 게시글의 제목/본문을 수정한다.")
+    @Operation(summary = "Update a post", description = "Updates the title and body of a post the caller wrote.")
     @PutMapping("/posts/{postId}")
     suspend fun updatePost(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
@@ -52,7 +52,7 @@ class BoardController(
         return ResponseEntity.ok(body)
     }
 
-    @Operation(summary = "게시글 삭제", description = "본인이 작성한 게시글을 삭제한다.")
+    @Operation(summary = "Delete a post", description = "Deletes a post the caller wrote.")
     @DeleteMapping("/posts/{postId}")
     suspend fun deletePost(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
@@ -62,7 +62,7 @@ class BoardController(
         return ResponseEntity.ok().build()
     }
 
-    @Operation(summary = "댓글 작성", description = "게시글에 댓글을 작성한다.")
+    @Operation(summary = "Create a comment", description = "Adds a comment to a post.")
     @PostMapping("/posts/{postId}/comments")
     suspend fun createComment(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,

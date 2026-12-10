@@ -20,10 +20,10 @@ class User private constructor(
         require(email.isNotBlank()) { "email must not be blank" }
     }
 
-    // 회원가입
-    // LOCAL provider 가 이미 있으면(=이미 로컬 비밀번호 보유) 절대 덮어쓰지 않는다(계정 탈취 방지).
-    // 상위 계층(application service)이 이메일 중복을 먼저 CONFLICT 로 거르지만,
-    // 도메인에서도 불변식을 지켜 익명 재등록으로 비밀번호가 재설정되는 경로를 원천 차단한다.
+    // Sign-up
+    // If a LOCAL provider exists (= a local password is already set), never overwrite it (prevents account takeover).
+    // The upper layer (application service) filters duplicate emails first as CONFLICT,
+    // but the domain also keeps the invariant, closing the path where an anonymous re-registration resets the password.
     fun registerLocal(encodedPassword: String) {
         require(!hasProvider(ProviderKey.LOCAL)) { "local provider already registered" }
         providers.add(Provider.local(this))
@@ -60,7 +60,7 @@ class User private constructor(
         return touched
     }
 
-    // 로그인
+    // Sign-in
     fun verifyPassword(
         raw: String,
         matcher: (String, String) -> Boolean,
