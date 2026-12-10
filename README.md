@@ -82,4 +82,4 @@ locally `.env` is loaded by `dotenv-kotlin` or by compose `env_file`.
 
 ## License
 
-[Unlicense](LICENSE) (public domain).
+[MIT](LICENSE).
