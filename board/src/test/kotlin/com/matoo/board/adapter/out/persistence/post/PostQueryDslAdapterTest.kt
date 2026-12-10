@@ -34,16 +34,16 @@ class PostQueryDslAdapterTest {
 
     @BeforeEach
     fun seed() {
-        createPost("p-before", "2026-09-16T14:59:59.999Z", comments = 1)
-        createPost("p-from", "2026-09-16T15:00:00Z", comments = 2)
-        createPost("p-to-last", "2026-09-18T14:59:59.999Z", comments = 3)
-        createPost("p-after", "2026-09-18T15:00:00Z", comments = 0)
+        createPost("p-before", "2026-09-16T23:59:59.999Z", comments = 1)
+        createPost("p-from", "2026-09-17T00:00:00Z", comments = 2)
+        createPost("p-to-last", "2026-09-18T23:59:59.999Z", comments = 3)
+        createPost("p-after", "2026-09-19T00:00:00Z", comments = 0)
         em.flush()
         em.clear()
     }
 
     @Test
-    fun `range keeps from day start and the whole to day, excludes neighbours`() {
+    fun `range keeps the UTC from day start and the whole UTC to day, excludes neighbours`() {
         val range = DateRange(LocalDate.of(2026, 9, 17), LocalDate.of(2026, 9, 18))
 
         val ids = adapter.findPosts(limit = 10, offset = 0, createdAt = range).map { it.postId }

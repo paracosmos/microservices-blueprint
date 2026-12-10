@@ -5,7 +5,6 @@ import com.matoo.board.application.port.`in`.CommentUseCase
 import com.matoo.board.application.port.out.CommentCommandPort
 import com.matoo.board.application.port.out.OutboxPort
 import com.matoo.board.application.port.out.PostQueryPort
-import com.matoo.board.domain.model.BoardText
 import com.matoo.board.domain.model.Comment
 import com.matoo.core.event.EventSerde
 import com.matoo.core.event.dto.CommentCreatedEvent
@@ -35,11 +34,11 @@ class CommentService(
         content: String,
     ): Comment {
         val comment =
-            Comment(
+            Comment.create(
                 commentId = CoreUtil.generateId(),
                 postId = postId,
                 userId = userId,
-                content = BoardText.comment(content),
+                content = content,
                 createdAt = Instant.now(),
             )
         return txExecutor.tx {

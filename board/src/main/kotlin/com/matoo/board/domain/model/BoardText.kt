@@ -3,7 +3,7 @@ package com.matoo.board.domain.model
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 
-/** Length rules for board text, counted in Unicode code points after trimming (same limits as the Rust service). */
+/** Length rules for board text, counted in Unicode code points after trimming. */
 object BoardText {
     const val TITLE_MAX = 200
     const val CONTENT_MAX = 20_000

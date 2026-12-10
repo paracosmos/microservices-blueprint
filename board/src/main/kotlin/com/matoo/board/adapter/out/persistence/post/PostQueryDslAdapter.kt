@@ -12,12 +12,9 @@ import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.aot.hint.MemberCategory
 import org.springframework.aot.hint.annotation.RegisterReflection
 import org.springframework.stereotype.Component
+import java.time.ZoneOffset
 
-/**
- * Read-only QueryDSL adapter.
- * Soft-deleted rows are excluded with an explicit deleted_at IS NULL predicate instead of relying on @SQLRestriction propagation.
- * Projections.constructor finds constructors by reflection, so the projection targets are registered for the native image.
- */
+/** Reads active posts and comments; dates are UTC days, and projection targets are registered for the native image. */
 @RegisterReflection(
     classes = [Post::class, Comment::class],
     memberCategories = [MemberCategory.INVOKE_PUBLIC_CONSTRUCTORS],
@@ -67,7 +64,7 @@ class PostQueryDslAdapter(
         queryFactory
             .select(postProjection)
             .from(post)
-            .where(post.deletedAt.isNull, DateRangePredicates.within(post.createdAt, createdAt))
+            .where(post.deletedAt.isNull, DateRangePredicates.within(post.createdAt, createdAt, ZoneOffset.UTC))
             .orderBy(post.createdAt.desc(), post.postId.desc())
             .offset(offset)
             .limit(limit.toLong())
@@ -77,7 +74,7 @@ class PostQueryDslAdapter(
         queryFactory
             .select(post.postId.count())
             .from(post)
-            .where(post.deletedAt.isNull, DateRangePredicates.within(post.createdAt, createdAt))
+            .where(post.deletedAt.isNull, DateRangePredicates.within(post.createdAt, createdAt, ZoneOffset.UTC))
             .fetchOne() ?: 0L
 
     override fun findComments(

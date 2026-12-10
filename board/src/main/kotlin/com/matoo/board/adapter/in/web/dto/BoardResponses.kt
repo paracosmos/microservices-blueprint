@@ -45,4 +45,5 @@ data class PageResponse<T>(
     }
 }
 
-private fun java.time.Instant?.epochMillis(): Long = this?.toEpochMilli() ?: 0L
+// Stored rows always carry createdAt; a missing one is a bug, not an empty value.
+private fun java.time.Instant?.epochMillis(): Long = checkNotNull(this) { "createdAt is not set" }.toEpochMilli()

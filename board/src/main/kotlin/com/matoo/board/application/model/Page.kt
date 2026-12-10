@@ -17,7 +17,7 @@ data class Page<T>(
         /** The deepest page, so offsets stay bounded on public endpoints. */
         const val MAX_PAGE = 1_000
 
-        /** The size to use (0 means [DEFAULT_SIZE]); a page or size out of range is 400, as in the Rust service. */
+        /** The size to use (0 means [DEFAULT_SIZE]); a page or size out of range is 400. */
         fun sizeFor(
             page: Int,
             size: Int,

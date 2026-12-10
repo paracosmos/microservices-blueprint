@@ -34,7 +34,7 @@ import org.springframework.web.bind.annotation.RestController
 import java.time.LocalDate
 
 /** Posts and comments: reads are public, writes need a member, and a post is deleted or edited only by its author. */
-@Tag(name = "Posts", description = "Post and comment API (same contract as the Rust service; PUT is an extra here)")
+@Tag(name = "Posts", description = "Posts and comments: reads are public, writes need a signed-in member")
 @Validated
 @RestController
 @RequestMapping("/api/v1/posts")
@@ -45,7 +45,7 @@ class PostController(
 ) {
     @Operation(
         summary = "List posts",
-        description = "Newest first. size 0 means 20, size <= 100, page <= 1000; from/to are inclusive dates.",
+        description = "Newest first. size 0 means 20, size <= 100, page <= 1000; from/to are inclusive UTC dates.",
     )
     @GetMapping
     suspend fun list(
@@ -54,11 +54,11 @@ class PostController(
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) from: LocalDate?,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) to: LocalDate?,
     ): PageResponse<PostResponse> {
-        val range = if (from == null && to == null) null else DateRange(from, to, "created")
+        val range = if (from == null && to == null) null else DateRange(from, to, CREATED_LABEL)
         return PageResponse.from(boardQueryUseCase.listPosts(page, size, range), PostResponse::from)
     }
 
-    @Operation(summary = "Get a post")
+    @Operation(summary = "Get a post", description = "404 when the post does not exist or was deleted.")
     @GetMapping("/{postId}")
     suspend fun get(
         @PathVariable postId: String,
@@ -95,7 +95,7 @@ class PostController(
         return ResponseEntity.noContent().build()
     }
 
-    @Operation(summary = "List comments", description = "Oldest first, same paging rules as posts.")
+    @Operation(summary = "List comments", description = "Oldest first, same paging rules as posts; 404 when the post does not exist.")
     @GetMapping("/{postId}/comments")
     suspend fun comments(
         @PathVariable postId: String,
@@ -118,4 +118,8 @@ class PostController(
     // The edge sets x-user-id only for a verified token, so its absence means an anonymous caller.
     private fun member(userId: String?): String =
         userId?.takeIf { it.isNotBlank() } ?: throw DomainException(ErrorCode.UNAUTHORIZED, "Sign in required")
+
+    private companion object {
+        const val CREATED_LABEL = "작성일"
+    }
 }
