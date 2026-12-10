@@ -11,6 +11,7 @@
 # A throwaway stack (compose project matoo-e2e) with its own JWT key; its
 # containers and volumes are removed at the end. It publishes the same ports
 # as the dev stack (5432, 6379, 8080, 8082, 8083), so stop that stack first.
+# Needs Docker Compose 2.24 or later (env_file with required: false).
 set -eu
 
 user=${1:?usage: images.sh <user-image> <board-image> [memory]}
@@ -26,8 +27,10 @@ cleanup() {
   rm -rf "$work"
 }
 trap cleanup EXIT
+trap 'exit 130' INT TERM
 
-"$root/scripts/gen-jwt-keys.sh" "$work/keys" | sed "s/^export //; s/='\(.*\)'$/=\1/" > "$work/env"
+keys=$("$root/scripts/gen-jwt-keys.sh" "$work/keys")
+printf '%s\n' "$keys" | sed "s/^export //; s/='\(.*\)'$/=\1/" > "$work/env"
 export APP_ENV_FILE="$work/env" USER_IMAGE="$user" BOARD_IMAGE="$board" APP_MEMORY="$memory"
 export ENVOY_USER_HOST=user ENVOY_BOARD_HOST=board
 
@@ -37,11 +40,17 @@ compose up -d
 for port in 8082 8083; do
   until curl -sf "http://localhost:$port/actuator/health/readiness" >/dev/null; do
     if [ $(($(date +%s) - start)) -ge 300 ]; then
-      compose logs --tail 80 user board
+      compose ps -a
+      compose logs --tail 80
       exit 1
     fi
     sleep 2
   done
+done
+# The edge's /health/ready is a fixed answer: it shows the listener is up.
+until curl -sf http://localhost:8080/health/ready >/dev/null; do
+  [ $(($(date +%s) - start)) -lt 300 ] || { compose ps -a; compose logs --tail 80; exit 1; }
+  sleep 2
 done
 echo "services ready in $(($(date +%s) - start)) s"
 docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' matoo-e2e-user-1 matoo-e2e-board-1

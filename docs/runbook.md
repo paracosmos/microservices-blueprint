@@ -51,6 +51,8 @@ The services read only environment variables, never a `.env` file, with the Rust
 
 Each service creates its schema with Flyway at startup. Call the services through Envoy. Called directly (8082, 8083), there is no JWT check and anyone can set `x-user-id`.
 
+**API documentation** (local profile only): each service serves its OpenAPI document at `/v3/api-docs` and Swagger UI at `/swagger-ui.html`, on its own port: http://localhost:8082/swagger-ui.html (user) and http://localhost:8083/swagger-ui.html (board). The edge does not route them, and they are off in every other profile (the default in `application.yml`). JVM builds only: a native image is built without springdoc, since Spring AOT leaves it out while it is off.
+
 ### 3-1. Sign-in, refresh and limits
 
 The auth API is the same as in the Rust repository, so one front end works with both.
