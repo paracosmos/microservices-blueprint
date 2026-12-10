@@ -29,6 +29,7 @@ package tree in its own `*.md` (`user/auth/auth.md`, `user/user.md`, `board/boar
 | `deploy/envoy` | edge proxy config template (fly.io, local), rendered by `scripts/envoy/render.sh` |
 | `deploy/` | compose (dev, CI), Helm chart with Gateway API, fly.toml, Jenkins, Argo CD |
 | `scripts/` | deploy, image build and end-to-end test scripts |
+| `frontend/` | Next.js front end, a git submodule ([microservices-blueprint-frontend](https://github.com/paracosmos/microservices-blueprint-frontend)) |
 
 ## Docs
 
@@ -61,6 +62,15 @@ Envoy is the only public entry point. For each request it
 
 Services trust `x-user-id` and do not re-validate the token; on Kubernetes a
 NetworkPolicy lets only the edge reach them.
+
+## Clone
+
+The front end is a git submodule in `frontend/`. Clone with it:
+
+```sh
+git clone --recurse-submodules https://github.com/paracosmos/microservices-blueprint.git
+git submodule update --init --remote   # in an existing clone; --remote takes the latest main
+```
 
 ## Run
 
