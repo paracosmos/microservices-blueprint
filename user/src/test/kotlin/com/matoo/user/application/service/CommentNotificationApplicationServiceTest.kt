@@ -32,6 +32,8 @@ class CommentNotificationApplicationServiceTest {
 
         override fun findByEmail(email: String): User? = users.values.firstOrNull { it.email == email }
 
+        override fun existsActiveAdmin(): Boolean = false
+
         override fun existsByEmail(email: String): Boolean = users.values.any { it.email == email }
 
         override fun restoreByUserId(userId: IdType): Int = 0

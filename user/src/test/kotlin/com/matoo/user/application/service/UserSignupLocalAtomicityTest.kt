@@ -84,6 +84,8 @@ class UserSignupLocalAtomicityTest {
 
         override fun findById(id: IdType): User? = null
 
+        override fun existsActiveAdmin(): Boolean = false
+
         override fun existsByEmail(email: String): Boolean {
             events.add("existsByEmail")
             return existsByEmailResult
@@ -100,6 +102,8 @@ class UserSignupLocalAtomicityTest {
         }
 
         override fun deleteById(id: IdType) {}
+
+        override fun grantAdmin(userId: IdType) {}
     }
 
     private fun command(email: String = "fresh@example.com") = LocalSignupCommand(email = email, password = "secret12!", name = "kim")
