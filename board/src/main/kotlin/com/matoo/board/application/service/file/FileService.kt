@@ -114,11 +114,9 @@ class FileService(
         return stale.count { sweep(it) }
     }
 
-    // The record goes first and only while still pending, so a late callback that activated it wins.
-    // One failing object does not hold up the rest of the batch.
-    @Suppress("TooGenericExceptionCaught")
     // Claimed first and only while pending, so a late callback that activated it wins.
     // The row goes only after its object, so a failed delete is retried on the next pass.
+    @Suppress("TooGenericExceptionCaught")
     private suspend fun sweep(file: File): Boolean {
         if (!txExecutor.tx { fileCommandPort.claimPending(file.fileId) }) return false
         return try {

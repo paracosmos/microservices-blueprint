@@ -1,8 +1,6 @@
 package com.matoo.board.adapter.out.persistence.file
 
-import com.matoo.board.domain.model.FileStatus
 import com.matoo.core.constant.IdType
-import org.springframework.data.domain.Limit
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
