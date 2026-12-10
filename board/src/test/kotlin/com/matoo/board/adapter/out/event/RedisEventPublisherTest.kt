@@ -39,7 +39,7 @@ class RedisEventPublisherTest {
     }
 
     @Test
-    fun `adds the envelope under the payload field`() =
+    fun `adds the envelope under the payload field`(): Unit =
         runBlocking {
             assumeTrue(factory != null, "TEST_REDIS_URL not set")
             val stream = "test.${UUID.randomUUID()}"
@@ -58,7 +58,7 @@ class RedisEventPublisherTest {
         }
 
     @Test
-    fun `a broker error is reported as false`() =
+    fun `a broker error is reported as false`(): Unit =
         runBlocking {
             assumeTrue(factory != null, "TEST_REDIS_URL not set")
             val key = "test.${UUID.randomUUID()}"

@@ -1,0 +1,29 @@
+package com.matoo.board.application.service.post
+
+import com.matoo.board.application.port.`in`.AdminPostUseCase
+import com.matoo.board.application.port.out.CommentCommandPort
+import com.matoo.board.application.port.out.PostCommandPort
+import com.matoo.board.application.port.out.PostQueryPort
+import com.matoo.board.domain.model.Post
+import com.matoo.core.support.exception.orNotFound
+import com.matoo.core.support.transaction.TxExecutor
+import org.springframework.beans.factory.annotation.Qualifier
+import org.springframework.stereotype.Service
+
+@Service
+class AdminPostService(
+    @Qualifier("postRepositoryAdapter")
+    private val postCommandPort: PostCommandPort,
+    @Qualifier("postRepositoryAdapter")
+    private val postQueryPort: PostQueryPort,
+    private val commentCommandPort: CommentCommandPort,
+    private val txExecutor: TxExecutor,
+) : AdminPostUseCase {
+    override suspend fun remove(postId: String): Post =
+        txExecutor.tx {
+            val post = postQueryPort.findById(postId).orNotFound()
+            postCommandPort.deleteById(postId)
+            commentCommandPort.deleteByPostId(postId)
+            post
+        }
+}
