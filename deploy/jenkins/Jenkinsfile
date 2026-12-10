@@ -12,6 +12,8 @@ pipeline {
       description: 'Fetch Maven artifacts through the Nexus proxy (compose profile "nexus")')
     string(name: 'REGISTRY', defaultValue: 'localhost:5000',
       description: 'Image registry reachable from the Docker daemon (minikube registry addon)')
+    string(name: 'NATIVE_IMAGE_XMX', defaultValue: '10g',
+      description: 'native-image heap. Peak memory is about the heap plus 2 GB, next to minikube (about 5 GB): Docker needs 18 GB or more')
   }
 
   options {
@@ -30,7 +32,7 @@ pipeline {
         sh '''
           set -eu
           init=""
-          if [ "$USE_NEXUS" = "true" ]; then
+          if [ "${USE_NEXUS:-false}" = "true" ]; then
             init="--init-script deploy/jenkins/nexus.init.gradle.kts"
           fi
           docker run --rm \
@@ -43,7 +45,7 @@ pipeline {
 
     stage('Images') {
       steps {
-        sh 'REGISTRY="$REGISTRY" PUSH=1 scripts/ci/build-images.sh "$TAG"'
+        sh 'REGISTRY="$REGISTRY" NATIVE_IMAGE_XMX="$NATIVE_IMAGE_XMX" PUSH=1 scripts/ci/build-images.sh "$TAG"'
       }
     }
 
