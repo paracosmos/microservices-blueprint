@@ -7,7 +7,9 @@ import com.matoo.user.application.port.`in`.PushUseCase
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import io.swagger.v3.oas.annotations.tags.Tag
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import org.slf4j.LoggerFactory
@@ -31,7 +33,7 @@ class PushController(
     private val backgroundScope: CoroutineScope,
 ) {
     companion object {
-        /** Test sends handled at once in the background; more are dropped. */
+        /** Test sends handled at once in the background, for all members together; more are dropped. */
         const val MAX_PENDING_TESTS = 8
 
         private val log = LoggerFactory.getLogger(PushController::class.java)
@@ -71,6 +73,8 @@ class PushController(
         summary = "Send a test web push",
         description = "Sends a test push to the caller's subscriptions in the background (202).",
     )
+    // A failed test send is logged; nothing waits for it.
+    @Suppress("TooGenericExceptionCaught")
     @PostMapping("/test")
     suspend fun testSend(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
@@ -79,10 +83,14 @@ class PushController(
             log.warn("Too many push tests in flight; one dropped")
             return ResponseEntity.accepted().build()
         }
-        backgroundScope.launch {
+        // ATOMIC: the body, and so the release, runs even if the scope is already cancelled.
+        backgroundScope.launch(start = CoroutineStart.ATOMIC) {
             try {
-                runCatching { pushUseCase.sendToUser(userId, "테스트", "Web Push 도착!") }
-                    .onFailure { log.error("Test push not sent. userId={}", userId, it) }
+                pushUseCase.sendToUser(userId, "테스트", "Web Push 도착!")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log.error("Test push not sent. userId={}", userId, e)
             } finally {
                 pending.release()
             }

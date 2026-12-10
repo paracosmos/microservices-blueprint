@@ -31,6 +31,7 @@ class PushSubscriptionPersistenceAdapter(
         command: PushSubscribeCommand,
         keep: Int,
     ) {
+        require(keep >= 1) { "keep must be at least 1" }
         val existing = pushSubscriptionJpaRepository.findByEndpoint(command.endpoint)
         if (existing == null) {
             pushSubscriptionJpaRepository.save(

@@ -87,9 +87,7 @@ class PushApplicationService(
                         async {
                             try {
                                 senderPort.send(sub, payload).also {
-                                    if (it == PushDelivery.GONE) {
-                                        txExecutor.tx { commandPort.deactivateByEndpointGlobal(sub.endpoint) }
-                                    }
+                                    if (it == PushDelivery.GONE) deactivate(userId, sub.endpoint)
                                 }
                             } catch (e: CancellationException) {
                                 throw e
@@ -108,5 +106,20 @@ class PushApplicationService(
             outcomes.count { it == PushDelivery.GONE },
             outcomes.count { it == null },
         )
+    }
+
+    // A failed cleanup is logged; the send still counts as gone.
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun deactivate(
+        userId: String,
+        endpoint: String,
+    ) {
+        try {
+            txExecutor.tx { commandPort.deactivateByEndpointGlobal(endpoint) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log.warn("Gone web push subscription not deactivated. userId={}", userId, e)
+        }
     }
 }

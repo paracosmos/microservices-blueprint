@@ -5,17 +5,28 @@ import com.matoo.user.application.port.out.PushDelivery
 import com.matoo.user.application.port.out.WebPushSenderPort
 import com.matoo.user.domain.model.notification.PushSubscription
 import com.matoo.user.infrastructure.config.webpush.WebPushProperties
+import jakarta.annotation.PreDestroy
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.runInterruptible
 import nl.martijndwars.webpush.Encoding
 import nl.martijndwars.webpush.Notification
 import nl.martijndwars.webpush.PushService
+import org.apache.http.HttpRequest
+import org.apache.http.HttpResponse
+import org.apache.http.client.RedirectStrategy
+import org.apache.http.client.config.RequestConfig
+import org.apache.http.client.methods.HttpUriRequest
+import org.apache.http.impl.nio.client.CloseableHttpAsyncClient
+import org.apache.http.impl.nio.client.HttpAsyncClients
+import org.apache.http.protocol.HttpContext
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.TimeoutException
 
-/** Sends RFC 8291 (aes128gcm) messages with RFC 8292 VAPID through web-push-java. */
+/**
+ * Sends RFC 8291 (aes128gcm) messages with RFC 8292 VAPID: web-push-java builds the request, and one shared
+ * HTTP client that never follows redirects sends it, so the allow-listed host is the only one contacted.
+ */
 @Component
 class WebPushClientAdapter(
     private val props: WebPushProperties,
@@ -26,6 +37,7 @@ class WebPushClientAdapter(
 
         /** Per message; the sends to one member run side by side. */
         private const val TIMEOUT_SECONDS = 5L
+        private const val TIMEOUT_MILLIS = 5_000
 
         private val log = LoggerFactory.getLogger(WebPushClientAdapter::class.java)
 
@@ -39,12 +51,49 @@ class WebPushClientAdapter(
             }
     }
 
-    // Built on first send, so empty VAPID keys are fine while push is off.
+    // Built on first send, so empty VAPID keys are fine while push is off. keyPair() registers BouncyCastle,
+    // which Notification needs to read the browser key.
     private val pushService: PushService by lazy {
         PushService().apply {
             subject = props.vapid.contact
             setKeyPair(props.keyPair())
         }
+    }
+
+    private val clientHolder: Lazy<CloseableHttpAsyncClient> =
+        lazy {
+            HttpAsyncClients
+                .custom()
+                .setRedirectStrategy(NoRedirects)
+                .setDefaultRequestConfig(
+                    RequestConfig
+                        .custom()
+                        .setConnectTimeout(TIMEOUT_MILLIS)
+                        .setConnectionRequestTimeout(TIMEOUT_MILLIS)
+                        .setSocketTimeout(TIMEOUT_MILLIS)
+                        .build(),
+                ).build()
+                .apply { start() }
+        }
+    private val client: CloseableHttpAsyncClient by clientHolder
+
+    private object NoRedirects : RedirectStrategy {
+        override fun isRedirected(
+            request: HttpRequest,
+            response: HttpResponse,
+            context: HttpContext,
+        ) = false
+
+        override fun getRedirect(
+            request: HttpRequest,
+            response: HttpResponse,
+            context: HttpContext,
+        ): HttpUriRequest = error("redirects are not followed")
+    }
+
+    @PreDestroy
+    fun close() {
+        if (clientHolder.isInitialized()) client.close()
     }
 
     override suspend fun send(
@@ -57,6 +106,7 @@ class WebPushClientAdapter(
         }
         // Checked again before any connection: only allow-listed push services are contacted.
         check(PushSubscribeCommand.isPushService(subscription.endpoint)) { "endpoint is not an allowed push service" }
+        val service = pushService
         val notification =
             Notification(
                 subscription.endpoint,
@@ -65,16 +115,14 @@ class WebPushClientAdapter(
                 payloadJson.toByteArray(),
                 TTL_SECONDS,
             )
-        return withContext(Dispatchers.IO) {
-            val future = pushService.sendAsync(notification, Encoding.AES128GCM)
-            val response =
-                try {
-                    future.get(TIMEOUT_SECONDS, TimeUnit.SECONDS)
-                } catch (e: TimeoutException) {
-                    future.cancel(true)
-                    throw e
-                }
-            delivery(response.statusLine.statusCode)
+        val post = service.preparePost(notification, Encoding.AES128GCM)
+        val future = client.execute(post, null)
+        return try {
+            runInterruptible(Dispatchers.IO) {
+                delivery(future.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).statusLine.statusCode)
+            }
+        } finally {
+            future.cancel(true)
         }
     }
 }

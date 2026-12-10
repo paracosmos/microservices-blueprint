@@ -76,8 +76,8 @@ networkPolicy:
   # Namespace of the Envoy proxies that reach `public` services
   # (Envoy Gateway's default).
   gatewayNamespace: envoy-gateway-system
-  # Egress outside the cluster (DB, Redis, SMTP, AWS, OTLP) is allowed on
-  # these TCP ports only. scripts/k8s/deploy.sh adds the ports of the
+  # Egress outside the cluster (DB, Redis, SMTP, AWS, OTLP, web push
+  # services) is allowed on these TCP ports only. scripts/k8s/deploy.sh adds the ports of the
   # database and Redis URLs (Redis Cloud uses a per-database port).
   externalEgressPorts: [443, 587, 5432, 6379]
 
