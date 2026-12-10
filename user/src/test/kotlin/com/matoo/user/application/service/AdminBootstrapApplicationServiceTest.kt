@@ -52,7 +52,10 @@ class AdminBootstrapApplicationServiceTest {
 
         override fun hasAnyUser() = active.isNotEmpty() || withdrawn.isNotEmpty()
 
-        override fun findDeletedUserIdByEmail(email: String): IdType? = null
+        override fun findDeletedUserIdByEmail(
+            email: String,
+            since: java.time.Instant,
+        ): IdType? = null
 
         override fun save(data: User): User {
             check(tx.open) { "save outside the transaction" }

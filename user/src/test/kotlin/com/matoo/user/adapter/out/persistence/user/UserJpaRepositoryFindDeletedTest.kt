@@ -52,7 +52,7 @@ class UserJpaRepositoryFindDeletedTest {
         // Regular finders cannot see it (precondition).
         assertNull(userRepository.findByUserId("user-deleted"))
 
-        assertEquals("user-deleted", userRepository.findDeletedUserIdByEmail("gone@example.com"))
+        assertEquals("user-deleted", userRepository.findDeletedUserIdByEmail("gone@example.com", Instant.EPOCH))
     }
 
     @Test
@@ -60,22 +60,22 @@ class UserJpaRepositoryFindDeletedTest {
         userRepository.save(newUser("user-active", "active@example.com"))
 
         // An active account is not a recovery target -> null (nothing sent -> no enumeration leak).
-        assertNull(userRepository.findDeletedUserIdByEmail("active@example.com"))
+        assertNull(userRepository.findDeletedUserIdByEmail("active@example.com", Instant.EPOCH))
     }
 
     @Test
     fun `findDeletedUserIdByEmail returns null for an unknown email`() {
-        assertNull(userRepository.findDeletedUserIdByEmail("nobody@example.com"))
+        assertNull(userRepository.findDeletedUserIdByEmail("nobody@example.com", Instant.EPOCH))
     }
 
     @Test
     fun `findDeletedUserIdByEmail returns null after the account is restored`() {
         userRepository.save(newUser("user-x", "x@example.com"))
         userRepository.softDeleteById("user-x")
-        assertEquals("user-x", userRepository.findDeletedUserIdByEmail("x@example.com"))
+        assertEquals("user-x", userRepository.findDeletedUserIdByEmail("x@example.com", Instant.EPOCH))
 
         // After restore it is active again and drops out of the recovery targets.
         assertEquals(1, userRepository.restoreWithdrawn("user-x", Instant.EPOCH))
-        assertNull(userRepository.findDeletedUserIdByEmail("x@example.com"))
+        assertNull(userRepository.findDeletedUserIdByEmail("x@example.com", Instant.EPOCH))
     }
 }

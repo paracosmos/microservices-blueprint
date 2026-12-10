@@ -52,5 +52,12 @@ spec:
               {{- end }}
               resources:
                 {{- toYaml $svc.resources | nindent 16 }}
+              # The root filesystem is read-only; Netty and the JDK write temp files here.
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: tmp
+              emptyDir: {}
 {{- end }}
 {{- end }}

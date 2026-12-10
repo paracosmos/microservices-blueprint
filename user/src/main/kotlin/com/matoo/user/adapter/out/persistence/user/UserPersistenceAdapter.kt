@@ -29,7 +29,10 @@ class UserPersistenceAdapter(
 
     override fun existsByEmail(email: String): Boolean = userJpaRepository.existsByEmail(email)
 
-    override fun findDeletedUserIdByEmail(email: String): IdType? = userJpaRepository.findDeletedUserIdByEmail(email)
+    override fun findDeletedUserIdByEmail(
+        email: String,
+        since: Instant,
+    ): IdType? = userJpaRepository.findDeletedUserIdByEmail(email, since)
 
     override fun grantAdmin(userId: IdType): Int = userJpaRepository.grantAdmin(userId)
 

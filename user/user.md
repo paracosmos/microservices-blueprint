@@ -5,6 +5,8 @@ com.matoo.user
 │   ├─ in
 │   │   ├─ auth
 │   │   │   └─ AuthMemberAdapter.kt
+│   │   ├─ cli
+│   │   │   └─ Command.kt              (purge-withdrawn command)
 │   │   ├─ event
 │   │   │   ├─ UserEventDispatcher.kt
 │   │   │   ├─ UserEventListener.iml
@@ -13,7 +15,11 @@ com.matoo.user
 │   │   │       ├─ UserRedisRedisEventListener.kt
 │   │   │       └─ handler
 │   │   │           └─ CommentCreatedHandler.kt
+│   │   ├─ ops
+│   │   │   └─ OpsController.kt        (internal API, job token)
 │   │   ├─ scheduler
+│   │   ├─ startup
+│   │   │   └─ AdminBootstrapRunner.kt
 │   │   └─ web
 │   │       ├─ PushController.kt
 │   │       ├─ TermsController.kt
@@ -54,6 +60,8 @@ com.matoo.user
 │       │       ├─ UserJpaRepository.kt
 │       │       ├─ UserMapper.kt
 │       │       └─ UserPersistenceAdapter.kt
+│       ├─ session
+│       │   └─ AuthSessionAdapter.kt   (ends sessions through the auth module)
 │       └─ template
 │           └─ ThymeleafTemplateRenderer.kt
 │
@@ -71,11 +79,13 @@ com.matoo.user
 │   │   │   ├─ EmailUseCase.kt
 │   │   │   ├─ PushUseCase.kt
 │   │   │   ├─ TermsUseCase.kt
-│   │   │   └─ UserUseCase.kt
+│   │   │   ├─ UserUseCase.kt
+│   │   │   └─ WithdrawalUseCase.kt
 │   │   └─ out
 │   │       ├─ EmailSenderPort.kt
 │   │       ├─ PushSubscriptionCommandPort.kt
 │   │       ├─ PushSubscriptionQueryPort.kt
+│   │       ├─ SessionPort.kt
 │   │       ├─ TemplateRendererPort.kt
 │   │       ├─ TermsPort.kt
 │   │       ├─ UserCommandPort.kt
@@ -85,7 +95,8 @@ com.matoo.user
 │       ├─ EmailApplicationService.kt
 │       ├─ PushApplicationService.kt
 │       ├─ TermsApplicationService.kt
-│       └─ UserApplicationService.kt
+│       ├─ UserApplicationService.kt
+│       └─ WithdrawalApplicationService.kt
 │
 ├─ domain
 │   ├─ model
@@ -117,7 +128,9 @@ com.matoo.user
     │   ├─ redis
     │   │   ├─ AbstractRedisEventListener.kt
     │   │   └─ RedisConfig.kt
-    │   └─ webpush
-    │       ├─ WebPushConfig.kt
-    │       └─ WebPushProperties.kt
+    │   ├─ webpush
+    │   │   ├─ WebPushConfig.kt
+    │   │   └─ WebPushProperties.kt
+    │   └─ withdrawal
+    │       └─ WithdrawalProperties.kt
     └─ logging

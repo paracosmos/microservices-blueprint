@@ -54,7 +54,10 @@ class UserApplicationServiceSigninLocalTest {
 
         override fun existsByEmail(email: String): Boolean = email in byEmail
 
-        override fun findDeletedUserIdByEmail(email: String): IdType? = null
+        override fun findDeletedUserIdByEmail(
+            email: String,
+            since: java.time.Instant,
+        ): IdType? = null
 
         override fun save(data: User): User = data.also { saved += it }
 

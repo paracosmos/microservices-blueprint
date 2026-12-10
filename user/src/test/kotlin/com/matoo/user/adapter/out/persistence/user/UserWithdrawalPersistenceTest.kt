@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase
+import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.test.context.ActiveProfiles
@@ -31,6 +32,40 @@ class UserWithdrawalPersistenceTest {
 
     @Autowired
     lateinit var userRepository: UserJpaRepository
+
+    @Autowired
+    lateinit var em: TestEntityManager
+
+    // Child rows of every kind the purge removes.
+    private fun children(userId: String) {
+        val native = em.entityManager
+        native
+            .createNativeQuery(
+                "insert into provider (provider_id, user_id, provider_key, provider_uid, created_at) values (?2, ?1, 'G', ?2, ?3)",
+            ).setParameter(1, userId)
+            .setParameter(2, "p-$userId")
+            .setParameter(3, now)
+            .executeUpdate()
+        native
+            .createNativeQuery(
+                "insert into push_subscription (push_subscription_id, user_id, endpoint, p256dh, auth, active, created_at) " +
+                    "values (?1, ?1, ?2, 'k', 'a', true, ?3)",
+            ).setParameter(1, userId)
+            .setParameter(2, "https://push.example/$userId")
+            .setParameter(3, now)
+            .executeUpdate()
+    }
+
+    private fun count(
+        table: String,
+        userId: String,
+    ): Long =
+        (
+            em.entityManager
+                .createNativeQuery("select count(*) from $table where user_id = ?1")
+                .setParameter(1, userId)
+                .singleResult as Number
+        ).toLong()
 
     private val adapter by lazy { UserPersistenceAdapter(userRepository, UserMapper()) }
     private val now = Instant.now().truncatedTo(ChronoUnit.SECONDS)
@@ -67,8 +102,13 @@ class UserWithdrawalPersistenceTest {
         member("old-2", withdrawnAt = now.minus(Duration.ofDays(31)))
         member("recent", withdrawnAt = now.minus(Duration.ofDays(1)))
         member("active")
+        children("old-1")
+        children("recent")
 
         assertEquals(1, adapter.purgeWithdrawnBefore(cutoff, 1), "the oldest first, up to the limit")
+        assertEquals(0, count("provider", "old-1"))
+        assertEquals(0, count("push_subscription", "old-1"))
+        assertEquals(1, count("provider", "recent"))
         assertEquals(1, adapter.purgeWithdrawnBefore(cutoff, 500))
         assertEquals(0, adapter.purgeWithdrawnBefore(cutoff, 500))
         assertEquals(2, userRepository.countIncludingDeleted())

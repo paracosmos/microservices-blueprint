@@ -136,12 +136,13 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
         select user_id
           from users
          where email = :email
-           and deleted_at is not null
+           and deleted_at >= :since
          limit 1
         """,
         nativeQuery = true,
     )
     fun findDeletedUserIdByEmail(
         @Param("email") email: String,
+        @Param("since") since: Instant,
     ): String?
 }

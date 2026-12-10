@@ -15,6 +15,8 @@ class OpsControllerTest {
 
         override suspend fun restore(userId: IdType) = false
 
+        override suspend fun findRestorable(email: String): IdType? = null
+
         override suspend fun purgeWithdrawn(): Int = 3.also { calls++ }
     }
 

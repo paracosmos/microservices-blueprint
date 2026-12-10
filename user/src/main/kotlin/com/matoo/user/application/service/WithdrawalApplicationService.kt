@@ -1,10 +1,13 @@
 package com.matoo.user.application.service
 
 import com.matoo.core.constant.IdType
+import com.matoo.core.support.exception.DomainException
+import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.transaction.TxExecutor
 import com.matoo.user.application.port.`in`.WithdrawalUseCase
 import com.matoo.user.application.port.out.SessionPort
 import com.matoo.user.application.port.out.UserCommandPort
+import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.infrastructure.config.withdrawal.WithdrawalProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -16,6 +19,7 @@ import java.time.temporal.ChronoUnit
 @Service
 class WithdrawalApplicationService(
     private val userCommandPort: UserCommandPort,
+    private val userQueryPort: UserQueryPort,
     private val sessionPort: SessionPort,
     private val txExecutor: TxExecutor,
     private val properties: WithdrawalProperties,
@@ -29,16 +33,26 @@ class WithdrawalApplicationService(
         // Refresh already refuses a withdrawn member; restore ends the sessions again.
         try {
             sessionPort.endAll(userId)
-        } catch (e: Exception) {
+        } catch (e: RuntimeException) {
             log.warn("member withdrew; sessions not ended", e)
         }
     }
 
+    @Suppress("TooGenericExceptionCaught")
     override suspend fun restore(userId: IdType): Boolean {
         // Sessions from before the withdrawal must not come back with the account.
-        sessionPort.endAll(userId)
+        // The port does not name its store's exceptions, so any runtime failure counts.
+        try {
+            sessionPort.endAll(userId)
+        } catch (e: RuntimeException) {
+            log.error("restore refused; sessions not ended", e)
+            throw DomainException(ErrorCode.SERVICE_UNAVAILABLE, "sessions could not be ended, try again", e)
+        }
         return txExecutor.tx { userCommandPort.restoreWithdrawn(userId, cutoff()) }
     }
+
+    override suspend fun findRestorable(email: String): IdType? =
+        txExecutor.readTx { userQueryPort.findDeletedUserIdByEmail(email, cutoff()) }
 
     override suspend fun purgeWithdrawn(): Int {
         val cutoff = cutoff()

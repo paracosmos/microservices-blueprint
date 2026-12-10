@@ -94,7 +94,10 @@ class UserSignupLocalAtomicityTest {
             return existsByEmailResult
         }
 
-        override fun findDeletedUserIdByEmail(email: String): IdType? = null
+        override fun findDeletedUserIdByEmail(
+            email: String,
+            since: java.time.Instant,
+        ): IdType? = null
 
         override fun save(data: User): User {
             events.add("save")

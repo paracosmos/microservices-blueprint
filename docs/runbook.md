@@ -184,6 +184,8 @@ A withdrawn member restores the account in one of two ways, both only within the
 | With an access token issued before the withdrawal (15 minutes) | `POST /api/v1/users/me/restore`: 204, or 404 when not withdrawn or past the retention |
 | By mail, without a token | `POST /api/v1/user/recovery/request {email}` (always 202), then `POST /api/v1/user/recovery/confirm {email, code}` (the same 400 for every failure). Needs mail (`APP__MAIL__ENABLED`) |
 
+Calling restore on an account that is not withdrawn answers 404 and still ends its sessions. Mail recovery sends a code only while the account is within the retention.
+
 The purge is one use case with two entry points, both idempotent and working in batches of 500:
 
 | Where | How it runs |
@@ -193,6 +195,8 @@ The purge is one use case with two entry points, both idempotent and working in 
 | fly.io, or any scheduler outside the cluster | `POST /internal/v1/users/purge-withdrawn` with `authorization: Bearer $APP__ADMIN__JOB_TOKEN` answers `{"purged": n}`. Off (404) while the token is empty; the edge never routes `internal` paths |
 
 On fly.io there is no CronJob. COMPROMISE: `.github/workflows/purge-withdrawn.yml` runs daily on GitHub, opens `fly proxy` to `<prefix>-user.flycast` and calls the internal API. It reads `FLY_API_TOKEN`, `FLY_APP_PREFIX` and `APP__ADMIN__JOB_TOKEN` from the repository secret `ENV_FLY` (the whole `.env.fly`, see [deploy-fly.md](deploy-fly.md)); without that secret the run is skipped, and with it but without the tokens the run fails, so a missed purge shows as a failed workflow. GitHub may start a scheduled run late and turns schedules off in a repository with no activity for 60 days; a late run only deletes later.
+
+What the purge leaves: board posts, comments and files keep the member's id (pseudonymous, no profile behind it), and Redis keys with the member id or email expire on their own TTL (recovery codes in 10 minutes, spent refresh tokens in 14 days).
 
 ## 4. Images
 

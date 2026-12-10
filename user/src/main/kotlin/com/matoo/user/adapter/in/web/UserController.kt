@@ -81,8 +81,8 @@ class UserController(
     @Operation(
         summary = "Restore the account",
         description =
-            "Restores the caller's own (X-User-Id) account withdrawn within the retention and ends its old sessions. " +
-                "404 when it is not withdrawn or the retention has passed.",
+            "Restores the caller's own (X-User-Id) account withdrawn within the retention and ends its sessions. " +
+                "Needs an access token from before the withdrawal; afterwards use mail recovery. 404 when not restorable.",
     )
     @SecurityRequirement(name = "bearerAuth")
     @PostMapping("/me/restore")

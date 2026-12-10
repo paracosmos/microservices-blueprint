@@ -1,8 +1,11 @@
 package com.matoo.user.application.service
 
 import com.matoo.core.constant.IdType
+import com.matoo.core.support.exception.DomainException
+import com.matoo.core.support.exception.ErrorCode
 import com.matoo.user.application.port.out.SessionPort
 import com.matoo.user.application.port.out.UserCommandPort
+import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.domain.model.user.User
 import com.matoo.user.infrastructure.config.withdrawal.WithdrawalProperties
 import com.matoo.user.support.NoopTxExecutor
@@ -23,8 +26,24 @@ class WithdrawalApplicationServiceTest {
     /** Members withdrawn at the given time; the purge takes the oldest first. */
     private class Users(
         val withdrawnAt: MutableMap<IdType, Instant> = mutableMapOf(),
-    ) : UserCommandPort {
+    ) : UserCommandPort,
+        UserQueryPort {
         val batches = mutableListOf<Int>()
+
+        override fun findById(id: IdType): User? = null
+
+        override fun findByEmail(email: String): User? = null
+
+        override fun existsByEmail(email: String): Boolean = false
+
+        override fun existsActiveAdmin(): Boolean = false
+
+        override fun hasAnyUser(): Boolean = withdrawnAt.isNotEmpty()
+
+        override fun findDeletedUserIdByEmail(
+            email: String,
+            since: Instant,
+        ): IdType? = withdrawnAt.entries.firstOrNull { "${it.key}@example.com" == email && it.value >= since }?.key
 
         override fun save(data: User): User = data
 
@@ -81,6 +100,7 @@ class WithdrawalApplicationServiceTest {
         sessions: Sessions = Sessions(),
     ) = WithdrawalApplicationService(
         users,
+        users,
         sessions,
         NoopTxExecutor(),
         WithdrawalProperties(withdrawnMemberDays = 30),
@@ -112,8 +132,17 @@ class WithdrawalApplicationServiceTest {
             assertEquals(listOf("in", "out", "in"), sessions.ended)
 
             users.withdrawnAt["down"] = now
-            assertFailsWith<IllegalStateException> { service(users, Sessions(down = true)).restore("down") }
+            val e = assertFailsWith<DomainException> { service(users, Sessions(down = true)).restore("down") }
+            assertEquals(ErrorCode.SERVICE_UNAVAILABLE, e.errorCode)
             assertTrue("down" in users.withdrawnAt, "no restore while sessions cannot be ended")
+        }
+
+    @Test
+    fun `only members within the retention are restorable by email`() =
+        runBlocking {
+            val users = Users(mutableMapOf("in" to now.minus(Duration.ofDays(29)), "out" to now.minus(Duration.ofDays(31))))
+            assertEquals("in", service(users).findRestorable("in@example.com"))
+            assertEquals(null, service(users).findRestorable("out@example.com"))
         }
 
     @Test

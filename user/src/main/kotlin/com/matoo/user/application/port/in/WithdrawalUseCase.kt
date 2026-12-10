@@ -7,8 +7,11 @@ interface WithdrawalUseCase {
     /** Withdraws an active member and ends its sessions. */
     suspend fun withdraw(userId: IdType)
 
-    /** Restores a member withdrawn within the retention; false otherwise. */
+    /** Ends old sessions, then restores a member withdrawn within the retention; false otherwise. */
     suspend fun restore(userId: IdType): Boolean
+
+    /** The member with [email] withdrawn within the retention, or null. */
+    suspend fun findRestorable(email: String): IdType?
 
     /** Deletes members withdrawn before the retention, in batches; returns how many. */
     suspend fun purgeWithdrawn(): Int

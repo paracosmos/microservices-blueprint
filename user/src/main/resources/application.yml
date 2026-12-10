@@ -68,7 +68,7 @@ admin:
 
 # Withdrawn members can restore their account for this many days; then the purge deletes them.
 retention:
-  withdrawn-member-days: 30
+  withdrawn-member-days: ${APP__RETENTION__WITHDRAWN_MEMBER_DAYS:30}
 
 # Web push. Off by default (APP__PUSH__ENABLED): sends are skipped.
 webpush:

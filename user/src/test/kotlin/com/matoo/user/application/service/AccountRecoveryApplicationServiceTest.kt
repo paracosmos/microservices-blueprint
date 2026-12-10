@@ -11,10 +11,10 @@ import com.matoo.user.domain.model.notification.EmailMessage
 import com.matoo.user.domain.model.recovery.RecoveryCode
 import com.matoo.user.domain.model.user.User
 import com.matoo.user.infrastructure.config.recovery.RecoveryProperties
-import com.matoo.user.support.NoopTxExecutor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -47,7 +47,10 @@ class AccountRecoveryApplicationServiceTest {
 
         override fun existsByEmail(email: String): Boolean = false
 
-        override fun findDeletedUserIdByEmail(email: String): IdType? = deletedByEmail[email]
+        override fun findDeletedUserIdByEmail(
+            email: String,
+            since: Instant,
+        ): IdType? = deletedByEmail[email]
     }
 
     private class FakeRecoveryCodeStore(
@@ -118,6 +121,8 @@ class AccountRecoveryApplicationServiceTest {
 
         override suspend fun restore(userId: IdType): Boolean = query.restored.add(userId)
 
+        override suspend fun findRestorable(email: String): IdType? = query.findDeletedUserIdByEmail(email, Instant.EPOCH)
+
         override suspend fun purgeWithdrawn(): Int = 0
     }
 
@@ -126,11 +131,9 @@ class AccountRecoveryApplicationServiceTest {
         store: RecoveryCodeStorePort,
         email: EmailUseCase,
     ) = AccountRecoveryApplicationService(
-        userQueryPort = query,
         recoveryCodeStorePort = store,
         emailUseCase = email,
         withdrawalUseCase = FakeWithdrawal(query),
-        txExecutor = NoopTxExecutor(),
         recoveryProperties = properties,
         // Unconfined: lets the fire-and-forget issue/send branch finish synchronously in the test
         // (the fake ports never really suspend, so the launch block ends at once).
