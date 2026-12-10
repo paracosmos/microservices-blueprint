@@ -12,6 +12,9 @@ interface UserQueryPort : QueryPort<User> {
     /** Whether an active member has the admin role. */
     fun existsActiveAdmin(): Boolean
 
+    /** Whether any member row exists, withdrawn ones included. */
+    fun hasAnyUser(): Boolean
+
     fun restoreByUserId(userId: IdType): Int
 
     // userId of a withdrawn (soft-deleted) account. null for active or missing accounts.

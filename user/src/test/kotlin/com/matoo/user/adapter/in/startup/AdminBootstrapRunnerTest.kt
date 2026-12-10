@@ -1,56 +1,61 @@
 package com.matoo.user.adapter.`in`.startup
 
 import com.matoo.user.application.port.`in`.AdminBootstrapUseCase
+import com.matoo.user.application.port.`in`.AdminCreation
+import com.matoo.user.domain.model.user.AdminAccount
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class AdminBootstrapRunnerTest {
-    /** Members by email; the admins among them. */
-    private class Admins : AdminBootstrapUseCase {
-        val members = mutableMapOf<String, Boolean>()
+    /** Records each call and answers with [answer]. */
+    private class Admins(
+        val answer: AdminCreation = AdminCreation.CREATED,
+    ) : AdminBootstrapUseCase {
+        val calls = mutableListOf<String>()
 
-        override suspend fun createAdmin(
+        override suspend fun bootstrapAdmin(
             email: String,
             password: String,
-        ): Boolean = members.putIfAbsent(email, true) == null
+        ) = answer.also { calls.add("bootstrap $email") }
 
-        override suspend fun hasAdmin() = members.containsValue(true)
+        override suspend fun seedAdmin(
+            email: String,
+            password: String,
+        ) = answer.also {
+            assertTrue(AdminAccount.isPassword(password))
+            calls.add("seed $email")
+        }
     }
 
-    private fun runner(admins: Admins) = AdminBootstrapRunner(AdminProperties(), admins, "local", "")
+    private suspend fun run(
+        plan: AdminPlan,
+        admins: Admins = Admins(),
+    ) = admins.also { AdminBootstrapRunner(plan, it).execute(plan) }.calls
 
     @Test
-    fun `the seed creates one admin and then does nothing`() =
+    fun `each plan calls its use case`() =
         runBlocking {
-            val admins = Admins()
-            runner(admins).apply(AdminPlan.LocalSeed)
-            runner(admins).apply(AdminPlan.LocalSeed)
-            assertEquals(mapOf(AdminBootstrapRunner.LOCAL_SEED_EMAIL to true), admins.members)
+            assertEquals(listOf("seed ${AdminBootstrapRunner.LOCAL_SEED_EMAIL}"), run(AdminPlan.LocalSeed))
+            assertEquals(listOf("bootstrap root@example.com"), run(AdminPlan.Bootstrap("root@example.com", "long-enough-passphrase")))
+            assertEquals(emptyList(), run(AdminPlan.None))
+            assertEquals(emptyList(), run(AdminPlan.SeedSkipped))
         }
 
     @Test
-    fun `the bootstrap does nothing once an admin exists`() =
+    fun `every outcome is handled`() =
         runBlocking {
-            val admins = Admins()
-            runner(admins).apply(AdminPlan.Bootstrap("first@example.com", "long-enough-passphrase"))
-            runner(admins).apply(AdminPlan.Bootstrap("second@example.com", "long-enough-passphrase"))
-            assertEquals(setOf("first@example.com"), admins.members.keys)
-        }
-
-    @Test
-    fun `the bootstrap leaves an existing member alone`() =
-        runBlocking {
-            val admins = Admins().apply { members["kim@example.com"] = false }
-            runner(admins).apply(AdminPlan.Bootstrap("kim@example.com", "long-enough-passphrase"))
-            assertEquals(mapOf("kim@example.com" to false), admins.members)
+            AdminCreation.entries.forEach {
+                run(AdminPlan.Bootstrap("root@example.com", "long-enough-passphrase"), Admins(it))
+                run(AdminPlan.LocalSeed, Admins(it))
+            }
         }
 
     @Test
     fun `random passwords meet the policy and differ`() {
         val a = AdminBootstrapRunner.randomPassword()
-        assertEquals(32, a.length)
+        assertTrue(AdminAccount.isPassword(a))
         assertTrue(a != AdminBootstrapRunner.randomPassword())
     }
 }

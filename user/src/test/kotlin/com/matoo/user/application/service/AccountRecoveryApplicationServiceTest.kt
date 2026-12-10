@@ -42,6 +42,8 @@ class AccountRecoveryApplicationServiceTest {
 
         override fun existsActiveAdmin(): Boolean = false
 
+        override fun hasAnyUser(): Boolean = false
+
         override fun existsByEmail(email: String): Boolean = false
 
         override fun findDeletedUserIdByEmail(email: String): IdType? = deletedByEmail[email]

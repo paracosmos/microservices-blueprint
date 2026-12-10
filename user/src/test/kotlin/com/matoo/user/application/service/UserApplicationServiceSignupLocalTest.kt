@@ -50,6 +50,8 @@ class UserApplicationServiceSignupLocalTest {
 
         override fun existsActiveAdmin(): Boolean = false
 
+        override fun hasAnyUser(): Boolean = false
+
         override fun existsByEmail(email: String): Boolean = existing?.email == email
 
         override fun restoreByUserId(userId: IdType): Int = 0
@@ -60,7 +62,7 @@ class UserApplicationServiceSignupLocalTest {
 
         override fun deleteById(id: IdType) {}
 
-        override fun grantAdmin(userId: IdType) {}
+        override fun grantAdmin(userId: IdType): Int = 1
     }
 
     private fun service(ports: FakePorts) = UserApplicationService(ports, ports, FakePasswordEncoder(), NoopTxExecutor())

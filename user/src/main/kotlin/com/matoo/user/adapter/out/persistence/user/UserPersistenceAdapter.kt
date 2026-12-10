@@ -3,6 +3,7 @@ package com.matoo.user.adapter.out.persistence.user
 import com.matoo.core.constant.IdType
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
+import com.matoo.user.domain.model.user.AdminAccount
 import com.matoo.user.domain.model.user.User
 import org.springframework.stereotype.Repository
 
@@ -31,11 +32,11 @@ class UserPersistenceAdapter(
 
     override fun findDeletedUserIdByEmail(email: String): IdType? = userJpaRepository.findDeletedUserIdByEmail(email)
 
-    override fun grantAdmin(userId: IdType) {
-        userJpaRepository.grantAdmin(userId)
-    }
+    override fun grantAdmin(userId: IdType): Int = userJpaRepository.grantAdmin(userId)
 
-    override fun existsActiveAdmin(): Boolean = userJpaRepository.existsActiveAdmin()
+    override fun existsActiveAdmin(): Boolean = userJpaRepository.existsByRole(AdminAccount.ROLE)
+
+    override fun hasAnyUser(): Boolean = userJpaRepository.countIncludingDeleted() > 0
 
     override fun deleteById(id: IdType) {
         userJpaRepository.softDeleteById(id)

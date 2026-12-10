@@ -32,7 +32,7 @@ open class UserEntity(
     var updatedAt: Instant? = null,
     @Column(name = "deleted_at")
     var deletedAt: Instant? = null,
-    // Read only: granted with SQL (V4__role.sql), never written by the service. The entity
+    // Read only here: written by UserJpaRepository.grantAdmin and operator SQL. The entity
     // returned by save() does not carry it, so read the role before saving.
     @Column(name = "role", length = 20, insertable = false, updatable = false)
     val role: String? = null,

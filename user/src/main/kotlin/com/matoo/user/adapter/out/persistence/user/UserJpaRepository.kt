@@ -45,16 +45,16 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
 
     // role is read-only on the entity, so it is written with a native update.
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = "update users set role = 'admin' where user_id = :userId", nativeQuery = true)
+    @Query(value = "update users set role = 'admin' where user_id = :userId and deleted_at is null", nativeQuery = true)
     fun grantAdmin(
         @Param("userId") userId: IdType,
     ): Int
 
-    @Query(
-        value = "select exists(select 1 from users where role = 'admin' and deleted_at is null)",
-        nativeQuery = true,
-    )
-    fun existsActiveAdmin(): Boolean
+    fun existsByRole(role: String): Boolean
+
+    // Counts withdrawn rows too, which @SQLRestriction would hide.
+    @Query(value = "select count(*) from users", nativeQuery = true)
+    fun countIncludingDeleted(): Long
 
     // Restoring is limited to the caller's own (userId) account. It must bypass the @SQLRestriction on deleted_at
     // to revive a soft-deleted row, so it uses a native query.
