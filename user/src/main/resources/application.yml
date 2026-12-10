@@ -1,4 +1,10 @@
 spring:
+  # gRPC for board's member checks (internal only; the edge does not route it).
+  grpc:
+    server:
+      port: 50051
+      reflection:
+        enabled: false
   application:
     name: user
 

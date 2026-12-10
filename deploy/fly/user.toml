@@ -35,6 +35,25 @@ kill_timeout = "30s"
     # check must not count as failed, or fly replaces the machine.
     grace_period = "180s"
 
+# gRPC (HTTP/2 cleartext) for board's member checks. No handlers: Fly Proxy
+# passes the TCP stream through unchanged, so h2c works without TLS or HTTP
+# handling at the proxy.
+[[services]]
+  internal_port = 50051
+  protocol = "tcp"
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[services.ports]]
+    port = 50051
+
+  [[services.tcp_checks]]
+    interval = "15s"
+    timeout = "2s"
+    # The same start-up allowance as the HTTP check above.
+    grace_period = "180s"
+
 # Memory is not set here: scripts/fly/deploy.sh passes --vm-memory from
 # FLY_IMAGE_MODE (native 256 MB, jvm 512 MB). GraalVM native is used only so
 # the services fit 256 MB; to drop it, set FLY_IMAGE_MODE=jvm (512 MB).

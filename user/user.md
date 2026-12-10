@@ -7,6 +7,8 @@ com.matoo.user
 │   │   │   └─ AuthMemberAdapter.kt
 │   │   ├─ cli
 │   │   │   └─ Command.kt              (purge-withdrawn command)
+│   │   ├─ grpc
+│   │   │   └─ MemberDirectoryGrpcService.kt  (member checks for board)
 │   │   ├─ event
 │   │   │   ├─ UserEventDispatcher.kt
 │   │   │   ├─ UserEventListener.iml

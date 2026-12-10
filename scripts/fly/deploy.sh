@@ -1,7 +1,8 @@
 #!/usr/bin/env sh
 # Deploys the three fly apps from the repository root:
-#   <prefix>-user  private (Flycast), always on: users, sign-in, the JWKS
-#   <prefix>-board private (Flycast), stops when idle
+#   <prefix>-user  private (Flycast), always on, REST :80 + gRPC :50051:
+#                  users, sign-in, the JWKS
+#   <prefix>-board private (Flycast), stops when idle, asks user over gRPC
 #   <prefix>-edge  public, Envoy: routing, JWT check, CORS
 #
 # Needs: Docker, .env.fly (see .env.fly.sample; the same keys as the Rust
@@ -194,7 +195,8 @@ fi
 
 if [ "$only" = all ] || [ "$only" = board ]; then
   ensure_app "$prefix-board"
-  env_board > "$secrets_file"
+  # user's Flycast address follows the app prefix (application-fly.yml has the default prefix).
+  { env_board; echo "APP__MEMBERS__USER_GRPC_URL=http://$prefix-user.flycast:50051"; } > "$secrets_file"
   stage_secrets "$prefix-board" < "$secrets_file"
   deploy_image "$prefix-board" deploy/fly/board.toml --no-public-ips --flycast --vm-memory "$vm_memory"
 fi

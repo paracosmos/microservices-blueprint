@@ -3,8 +3,10 @@ package com.matoo.board.application.service.comment
 import com.matoo.board.application.model.OutboxEvent
 import com.matoo.board.application.port.`in`.CommentUseCase
 import com.matoo.board.application.port.out.CommentCommandPort
+import com.matoo.board.application.port.out.MemberPort
 import com.matoo.board.application.port.out.OutboxPort
 import com.matoo.board.application.port.out.PostQueryPort
+import com.matoo.board.application.port.out.requireActive
 import com.matoo.board.domain.model.Comment
 import com.matoo.core.event.EventSerde
 import com.matoo.core.event.dto.CommentCreatedEvent
@@ -26,6 +28,7 @@ class CommentService(
     @Qualifier("postRepositoryAdapter")
     private val repositoryPort: PostQueryPort,
     private val outboxPort: OutboxPort,
+    private val memberPort: MemberPort,
     private val txExecutor: TxExecutor,
 ) : CommentUseCase {
     override suspend fun addComment(
@@ -41,6 +44,7 @@ class CommentService(
                 content = content,
                 createdAt = Instant.now(),
             )
+        memberPort.requireActive(userId)
         return txExecutor.tx {
             val post = repositoryPort.findById(postId).orNotFound()
             val saved = commentCommandPort.save(comment)

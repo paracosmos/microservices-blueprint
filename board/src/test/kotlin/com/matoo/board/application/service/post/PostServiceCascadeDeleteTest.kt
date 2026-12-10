@@ -5,6 +5,7 @@ import com.matoo.board.application.port.out.PostCommandPort
 import com.matoo.board.application.port.out.PostQueryPort
 import com.matoo.board.domain.model.Comment
 import com.matoo.board.domain.model.Post
+import com.matoo.board.testsupport.FakeMemberPort
 import com.matoo.board.testsupport.NoopTxExecutor
 import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.DomainException
@@ -65,7 +66,7 @@ class PostServiceCascadeDeleteTest {
     private fun service(
         post: FakePostPorts,
         comment: FakeCommentCommandPort,
-    ) = PostService(post, post, comment, NoopTxExecutor())
+    ) = PostService(post, post, comment, FakeMemberPort(), NoopTxExecutor())
 
     @Test
     fun `delete by the owner soft-deletes the post and cascades to its comments`() {
