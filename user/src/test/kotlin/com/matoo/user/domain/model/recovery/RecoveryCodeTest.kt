@@ -41,13 +41,13 @@ class RecoveryCodeTest {
     }
 
     @Test
-    fun `hash is deterministic and produces a 64-char SHA-256 hex`() {
+    fun `hash is deterministic and produces a 43-char base64url SHA-256`() {
         val h1 = RecoveryCode.hash("ABCD1234")
         val h2 = RecoveryCode.hash("ABCD1234")
 
         assertEquals(h1, h2, "same input must hash identically")
-        assertEquals(64, h1.length, "SHA-256 hex is 64 chars")
-        assertTrue(h1.all { it in "0123456789abcdef" }, "hex only")
+        assertEquals(43, h1.length, "SHA-256 base64url without padding is 43 chars")
+        assertTrue(h1.all { it.isLetterOrDigit() || it == '-' || it == '_' }, "base64url only")
     }
 
     @Test

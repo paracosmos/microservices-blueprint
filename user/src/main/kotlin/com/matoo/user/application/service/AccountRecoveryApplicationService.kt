@@ -17,10 +17,9 @@ import org.springframework.stereotype.Service
  * Anonymous withdrawn-account recovery orchestration.
  *
  * Database work goes through the withdrawal use case; Redis (code storage) and email stay outside its transactions.
- * Enumeration prevention: a request always completes normally whether or not it is a no-op (the controller returns a uniform 202), and
- * every submit failure throws the same DomainException (BAD_REQUEST). In the withdrawn-account branch, code issuing and sending
- * run in a fire-and-forget coroutine off the response path, which also closes the timing side channel
- * where response latency would reveal that the account exists.
+ * Enumeration prevention: a request always completes normally (the controller returns a uniform 202), and every submit
+ * failure throws the same DomainException (BAD_REQUEST). The lookup, issuing and sending all run in a fire-and-forget
+ * coroutine off the response path, so response latency does not reveal whether the account exists.
  */
 @Service
 class AccountRecoveryApplicationService(
@@ -34,20 +33,16 @@ class AccountRecoveryApplicationService(
     private val logger = LoggerFactory.getLogger(this::class.java)
 
     override suspend fun requestRecovery(email: String) {
-        // Not withdrawn within the retention (missing, active or expired): do nothing, so sending does not reveal the account.
-        val userId = withdrawalUseCase.findRestorable(email)
-        if (userId == null) {
-            return
-        }
-
-        // Issue and send off the response path (fire-and-forget): response time is the same whether or not the account exists.
+        // Everything runs off the response path (fire-and-forget), so response time is the same whether or not the account exists.
         recoveryScope.launch {
             runCatching {
+                // Not withdrawn within the retention (missing, active or expired): do nothing.
+                if (withdrawalUseCase.findRestorable(email) == null) return@runCatching
                 val rawCode = RecoveryCode.generate(recoveryProperties.codeLength)
-                val codeHash = RecoveryCode.hash(rawCode)
-                // Redis storage and email sending are outside the tx.
-                recoveryCodeStorePort.issue(email, codeHash)
-                emailUseCase.sendAccountRecoveryMail(to = email, code = rawCode)
+                // Redis storage and email sending are outside the tx. No mail within the cooldown or past the attempt limit.
+                if (recoveryCodeStorePort.issue(email, RecoveryCode.hash(rawCode))) {
+                    emailUseCase.sendAccountRecoveryMail(to = email, code = rawCode)
+                }
             }.onFailure {
                 // Even if issuing or sending fails, the uniform response has already returned. The code expires with its TTL.
                 logger.error("Failed to issue/send account recovery code", it)
@@ -77,7 +72,9 @@ class AccountRecoveryApplicationService(
 
         // Only within the retention; old sessions end with it. The code is single use.
         if (!withdrawalUseCase.restore(userId)) fail()
-        recoveryCodeStorePort.clear(email)
+        // A code left behind is harmless (it only checks against withdrawn members), so a failure here keeps the 204.
+        runCatching { recoveryCodeStorePort.clear(email) }
+            .onFailure { logger.warn("Account recovered; recovery code not cleared", it) }
     }
 
     // Collapse every failure into the same exception so active, withdrawn and missing cannot be told apart.

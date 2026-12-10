@@ -145,14 +145,17 @@ aws:
     region: ap-northeast-2
 
 # Withdrawn account recovery code policy. Codes live in Redis with a TTL (no schema or Flyway).
+# Same keys and defaults as the Rust services (APP__RECOVERY__*).
 recovery:
-  code-length: ${RECOVERY_CODE_LENGTH:8}
-  ttl-seconds: ${RECOVERY_CODE_TTL_SECONDS:600}
-  max-attempts: ${RECOVERY_MAX_ATTEMPTS:5}
+  code-length: ${APP__RECOVERY__CODE_LENGTH:8}
+  ttl-seconds: ${APP__RECOVERY__TTL_SECS:600}
+  max-attempts: ${APP__RECOVERY__MAX_ATTEMPTS:5}
+  # A new code for the same email waits this long (one mail a minute).
+  cooldown-seconds: ${APP__RECOVERY__COOLDOWN_SECS:60}
 
 # Base URL for post links in comment notification emails.
 notification:
-  post-url-base: ${NOTIFICATION_POST_URL_BASE:https://matoo.app}
+  post-url-base: ${APP__NOTIFICATION__POST_URL_BASE:http://localhost:3000}
 
 management:
   endpoints:

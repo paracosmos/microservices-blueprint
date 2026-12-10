@@ -7,11 +7,15 @@ package com.matoo.user.application.port.out
  * the application service reaches the store only through this port.
  */
 interface RecoveryCodeStorePort {
-    /** Stores the code hash with a TTL; a new request overwrites the code but keeps the attempt counter. */
+    /**
+     * Stores the code hash with a TTL and returns true; a new code overwrites the old one, keeps the attempt counter
+     * and keeps it alive at least as long as the code. Returns false, storing nothing, within the cooldown of the
+     * last code or while the attempts are used up.
+     */
     suspend fun issue(
         email: String,
         codeHash: String,
-    )
+    ): Boolean
 
     /** Returns the stored code hash, or null if expired or never issued. */
     suspend fun find(email: String): String?

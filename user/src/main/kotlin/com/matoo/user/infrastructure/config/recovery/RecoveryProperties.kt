@@ -10,4 +10,18 @@ data class RecoveryProperties(
     val ttlSeconds: Long = 600,
     /** Maximum attempts allowed. The code is invalidated beyond it. */
     val maxAttempts: Int = 5,
-)
+    /** A new code for the same email is refused this long after the last (seconds). */
+    val cooldownSeconds: Long = 60,
+) {
+    init {
+        require(codeLength in MIN_CODE_LENGTH..MAX_CODE_LENGTH) { "recovery.code-length must be $MIN_CODE_LENGTH to $MAX_CODE_LENGTH" }
+        require(ttlSeconds > 0 && maxAttempts > 0) { "recovery.ttl-seconds and recovery.max-attempts must be positive" }
+        require(cooldownSeconds in 0 until ttlSeconds) { "recovery.cooldown-seconds must be shorter than recovery.ttl-seconds" }
+    }
+
+    private companion object {
+        // 6 letters are 30 bits.
+        const val MIN_CODE_LENGTH = 6
+        const val MAX_CODE_LENGTH = 32
+    }
+}
