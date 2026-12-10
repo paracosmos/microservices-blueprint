@@ -1,0 +1,7 @@
+# Weekly update PRs for the front-end submodule.
+version: 2
+updates:
+  - package-ecosystem: gitsubmodule
+    directory: /
+    schedule:
+      interval: weekly
