@@ -47,8 +47,9 @@ for port in 8082 8083; do
     sleep 2
   done
 done
+# The edge's /health/ready is a fixed answer: it shows the listener is up.
 until curl -sf http://localhost:8080/health/ready >/dev/null; do
-  [ $(($(date +%s) - start)) -lt 300 ] || { compose logs --tail 80 envoy; exit 1; }
+  [ $(($(date +%s) - start)) -lt 300 ] || { compose ps -a; compose logs --tail 80; exit 1; }
   sleep 2
 done
 echo "services ready in $(($(date +%s) - start)) s"

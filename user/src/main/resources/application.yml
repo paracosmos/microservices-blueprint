@@ -54,7 +54,7 @@ spring:
           timeout: 5000
           writetimeout: 5000
 
-# API docs are off by default and on only in the local profile (document below).
+# API docs are off by default and on only in the local profile (the local section at the end of this file).
 springdoc:
   api-docs:
     enabled: false
@@ -205,11 +205,12 @@ management:
             Authorization: ${APP__TELEMETRY__OTLP__HEADERS__AUTHORIZATION:}
 
 ---
-# Local-only compromise: seed admin@example.com into an empty database, password printed once to stderr.
+# Local profile.
 spring:
   config:
     activate:
       on-profile: local
+# Local-only compromise: seed admin@example.com into an empty database, password printed once to stderr.
 admin:
   local-seed: ${APP__ADMIN__LOCAL_SEED:true}
 # API docs (/v3/api-docs, /swagger-ui.html) on the service port; the edge does not route them.

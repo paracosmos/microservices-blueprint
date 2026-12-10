@@ -47,7 +47,7 @@ server:
   # Finish in-flight requests on SIGTERM (Kubernetes preStop, fly kill_signal).
   shutdown: graceful
 
-# OpenAPI/Swagger is off by default and on only in the local profile (document below).
+# OpenAPI/Swagger is off by default and on only in the local profile (the local section at the end of this file).
 springdoc:
   api-docs:
     enabled: false
