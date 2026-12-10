@@ -45,8 +45,9 @@ jobs:
       - name: Build
         run: |
           tag=$(git rev-parse --short HEAD)-$MODE
+          # -Os: a smaller binary pages in faster in a 256 MB machine.
           IMAGE_MODE=$MODE REGISTRY=ci IMAGE_PREFIX=matoo PLATFORM=linux/amd64 NATIVE_IMAGE_XMX=12g \
-            scripts/ci/build-images.sh "$tag" "${{ matrix.service }}"
+            NATIVE_IMAGE_EXTRA=-Os scripts/ci/build-images.sh "$tag" "${{ matrix.service }}"
           docker save "ci/matoo-${{ matrix.service }}:$tag" | gzip -1 > "image-${{ matrix.service }}.tar.gz"
       - uses: actions/upload-artifact@v4
         with:
