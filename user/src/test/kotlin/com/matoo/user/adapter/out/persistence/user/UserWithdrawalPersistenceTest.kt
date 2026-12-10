@@ -49,8 +49,8 @@ class UserWithdrawalPersistenceTest {
             .executeUpdate()
         native
             .createNativeQuery(
-                "insert into push_subscriptions (id, user_id, endpoint, p256dh, auth, active, created_at) " +
-                    "values (?1, ?1, ?2, 'k', 'a', true, ?3)",
+                "insert into push_subscriptions (id, user_id, endpoint, p256dh, auth, active, created_at, updated_at) " +
+                    "values (?1, ?1, ?2, 'k', 'a', true, ?3, ?3)",
             ).setParameter(1, userId)
             .setParameter(2, "https://push.example/$userId")
             .setParameter(3, now)

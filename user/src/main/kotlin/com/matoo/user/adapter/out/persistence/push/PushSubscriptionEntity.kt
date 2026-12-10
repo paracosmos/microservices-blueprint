@@ -28,16 +28,23 @@ class PushSubscriptionEntity(
     var active: Boolean = true,
     @Column(name = "created_at", nullable = false, updatable = false)
     var createdAt: Instant? = null,
-    @Column(name = "updated_at")
+    @Column(name = "updated_at", nullable = false)
     var updatedAt: Instant? = null,
 ) {
     @PrePersist
     fun onCreate() {
-        createdAt = Instant.now()
+        val now = Instant.now()
+        createdAt = now
+        updatedAt = now
     }
 
     @PreUpdate
     fun onUpdate() {
+        updatedAt = Instant.now()
+    }
+
+    /** Marks a resubscribe as the latest even when no column changes. */
+    fun touched() {
         updatedAt = Instant.now()
     }
 
