@@ -1,5 +1,8 @@
 package com.matoo.core.support.env
 
+import org.springframework.boot.SpringApplication
+import org.springframework.core.env.MapPropertySource
+import org.springframework.core.env.StandardEnvironment
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -27,5 +30,20 @@ class AppEnvironmentTest {
 
         assertEquals("jdbc:postgresql://localhost:5432/userdb", props["spring.datasource.url"])
         assertEquals(null, props["spring.flyway.default-schema"])
+    }
+
+    private fun processed(vararg env: Pair<String, String>) =
+        StandardEnvironment().also {
+            it.propertySources.addFirst(MapPropertySource("test", mapOf(*env)))
+            AppEnvironment().postProcessEnvironment(it, SpringApplication())
+        }
+
+    @Test
+    fun `traces are sampled only when an OTLP endpoint is set`() {
+        assertEquals("0.0", processed().getProperty(AppEnvironment.SAMPLING))
+        assertEquals(
+            null,
+            processed(AppEnvironment.OTLP_ENDPOINT to "http://127.0.0.1:4318").getProperty(AppEnvironment.SAMPLING),
+        )
     }
 }

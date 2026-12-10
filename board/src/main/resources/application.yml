@@ -16,7 +16,7 @@ spring:
     # url, username and password come from APP__DATABASE__URL (AppEnvironment).
     driver-class-name: org.postgresql.Driver
     hikari:
-      maximum-pool-size: 2
+      maximum-pool-size: ${APP__DATABASE__MAX_CONNECTIONS:5}
 
   flyway:
     default-schema: public
@@ -89,12 +89,11 @@ management:
           include: livenessState
         readiness:
           include: readinessState
-  # Tracer/Propagator beans stay present; sampling 0.0 means no spans are exported,
-  # so no collector is required. The deploy scripts set the rate to 1.0 when
-  # APP__TELEMETRY__OTLP__ENDPOINT is set (the same names as the Rust services).
+  # Tracer/Propagator beans stay present. Without APP__TELEMETRY__OTLP__ENDPOINT the
+  # rate is 0.0 (AppEnvironment), so no spans are exported and no collector is needed.
   tracing:
     sampling:
-      probability: ${TRACING_SAMPLE_RATE:0.0}
+      probability: ${APP__TELEMETRY__OTLP__SAMPLE_RATIO:1.0}
   # The endpoint keys must exist at build time: a native image fixes the
   # auto-configuration conditions then. Log records go out only when the
   # endpoint is set (TelemetryAppenders).
