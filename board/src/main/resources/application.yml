@@ -103,6 +103,11 @@ management:
   # The endpoint keys must exist at build time: a native image fixes the
   # auto-configuration conditions then. Log records go out only when the
   # endpoint is set (TelemetryAppenders).
+  # Metrics stay on /actuator/prometheus, like the Rust services: no OTLP metrics.
+  otlp:
+    metrics:
+      export:
+        enabled: false
   opentelemetry:
     tracing:
       export:

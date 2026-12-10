@@ -34,7 +34,10 @@ tokens=$(curl -s -X POST "$edge/api/v1/auth/login" -H 'content-type: application
 access=$(printf '%s' "$tokens" | jq -r '.accessToken')
 refresh=$(printf '%s' "$tokens" | jq -r '.refreshToken')
 check "login returns a token" yes "$([ -n "$access" ] && [ "$access" != null ] && echo yes || echo no)"
-sub=$(printf '%s' "$access" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | jq -r '.sub' 2>/dev/null || true)
+# base64url without padding: add the "=" that base64 -d needs.
+payload=$(printf '%s' "$access" | cut -d. -f2 | tr '_-' '/+')
+while [ $(( ${#payload} % 4 )) -ne 0 ]; do payload="$payload="; done
+sub=$(printf '%s' "$payload" | base64 -d 2>/dev/null | jq -r '.sub' 2>/dev/null || true)
 
 post=$(curl -s -X POST "$edge/api/v1/board/posts" -H "authorization: Bearer $access" \
   -H 'x-user-id: forged-user' -H 'content-type: application/json' -d '{"title":"smoke","content":"hello"}')
