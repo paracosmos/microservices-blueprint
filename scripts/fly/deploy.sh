@@ -73,6 +73,12 @@ telemetry=${telemetry:-sidecar}
 case $telemetry in sidecar | direct | none) ;; *)
   echo "FLY_TELEMETRY must be sidecar or direct" >&2; exit 1 ;;
 esac
+# Alloy does not fit next to a native image in 256 MB: board had not started
+# after 5 minutes (2026-12-10). Native machines send telemetry directly.
+if [ "$mode" = native ] && [ "$telemetry" = sidecar ]; then
+  echo "FLY_IMAGE_MODE=native: telemetry direct (no Alloy sidecar in 256 MB)" >&2
+  telemetry=direct
+fi
 
 secrets_file=$(mktemp)
 trap 'rm -f "$secrets_file"' EXIT
@@ -151,6 +157,14 @@ deploy_image() {
           "$tmp/machine.json"
       } > "$tmp/fly.toml"
       config="$tmp/fly.toml"
+      ;;
+    *)
+      # fly deploy keeps the Alloy container of a machine made in sidecar
+      # mode, so such a machine is replaced.
+      for id in $(fly machine list -a "$app" --json 2>/dev/null |
+        jq -r '.[] | select((.config.containers // []) | length > 0) | .id'); do
+        fly machine destroy --force -a "$app" "$id"
+      done
       ;;
   esac
   # A native image needs about 100 s to start in 256 MB; wait well past it.
