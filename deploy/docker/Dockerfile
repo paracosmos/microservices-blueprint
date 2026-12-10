@@ -54,7 +54,9 @@ COPY --from=native-builder /server /usr/local/bin/server
 # Numeric UID so Kubernetes runAsNonRoot can verify it (65532 = nonroot).
 USER 65532:65532
 # APP_PROFILE has no default on purpose: the platform must set it.
-ENTRYPOINT ["/usr/local/bin/server"]
+# A 64 MB heap: in a 256 MB fly machine the rest of the memory keeps the
+# binary's code pages resident, which is what makes startup slow there.
+ENTRYPOINT ["/usr/local/bin/server", "-Xmx64m"]
 
 FROM eclipse-temurin:21-jdk AS jvm-builder
 ARG SERVICE
