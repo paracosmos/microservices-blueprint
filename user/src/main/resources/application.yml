@@ -54,7 +54,7 @@ spring:
           timeout: 5000
           writetimeout: 5000
 
-# API docs are hidden by default (including prod) and enabled only in the local profile.
+# API docs are off by default and on only in the local profile (document below).
 springdoc:
   api-docs:
     enabled: false
@@ -212,3 +212,9 @@ spring:
       on-profile: local
 admin:
   local-seed: ${APP__ADMIN__LOCAL_SEED:true}
+# API docs (/v3/api-docs, /swagger-ui.html) on the service port; the edge does not route them.
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
