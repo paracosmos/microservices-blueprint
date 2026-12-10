@@ -14,7 +14,7 @@ data class SignInRequest(
     @field:Size(max = 128)
     val password: String,
 ) {
-    override fun toString(): String = "SignInRequest(email=***, password=***)"
+    override fun toString(): String = "SignInRequest(masked)"
 }
 
 /** Body of POST /api/v1/auth/refresh and /signout. */
@@ -22,7 +22,7 @@ data class RefreshRequest(
     @field:NotBlank
     val refreshToken: String,
 ) {
-    override fun toString(): String = "RefreshRequest(refreshToken=***)"
+    override fun toString(): String = "RefreshRequest(masked)"
 }
 
 @Schema(description = "Token response (RFC 6749 section 5.1 field meanings, camelCase names).")

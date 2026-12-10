@@ -7,13 +7,12 @@ import org.springframework.security.crypto.password.PasswordEncoder
 /**
  * Argon2id for new hashes (OWASP Password Storage Cheat Sheet: m=19 MiB, t=2, p=1), stored as a
  * plain PHC string like the Rust services, so a hash works on either backend. Hashes made by
- * earlier versions with bcrypt still verify.
+ * earlier versions with bcrypt still verify and are replaced at the next sign-in.
  */
-class PasswordHashing : PasswordEncoder {
-    private val argon2 = Argon2PasswordEncoder(SALT_BYTES, HASH_BYTES, PARALLELISM, MEMORY_KIB, ITERATIONS)
+class PasswordHashing(
+    private val argon2: PasswordEncoder = Argon2PasswordEncoder(SALT_BYTES, HASH_BYTES, PARALLELISM, MEMORY_KIB, ITERATIONS),
+) : PasswordEncoder by argon2 {
     private val legacy = BCryptPasswordEncoder()
-
-    override fun encode(rawPassword: CharSequence?): String? = argon2.encode(rawPassword)
 
     override fun matches(
         rawPassword: CharSequence?,
@@ -24,6 +23,8 @@ class PasswordHashing : PasswordEncoder {
             encodedPassword.startsWith(ARGON2_PREFIX) -> argon2.matches(rawPassword, encodedPassword)
             else -> legacy.matches(rawPassword, encodedPassword)
         }
+
+    override fun upgradeEncoding(encodedPassword: String?): Boolean = encodedPassword != null && !encodedPassword.startsWith(ARGON2_PREFIX)
 
     private companion object {
         const val ARGON2_PREFIX = "\$argon2"

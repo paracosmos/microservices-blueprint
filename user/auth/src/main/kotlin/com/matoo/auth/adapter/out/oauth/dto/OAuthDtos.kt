@@ -48,6 +48,8 @@ data class AppleIdTokenPayload(
 data class GoogleIdTokenPayload(
     val sub: String,
     val email: String,
+    @param:JsonProperty("email_verified")
+    val emailVerified: Boolean? = null,
     val name: String?,
     val picture: String?,
 )

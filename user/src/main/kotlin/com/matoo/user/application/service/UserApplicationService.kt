@@ -16,6 +16,7 @@ import com.matoo.user.application.port.`in`.UserUseCase
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.domain.model.user.User
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.springframework.dao.DataIntegrityViolationException
@@ -28,6 +29,8 @@ class UserApplicationService(
     private val userQueryPort: UserQueryPort,
     private val passwordEncoder: PasswordEncoder,
     private val txExecutor: TxExecutor,
+    // Password hashing is CPU work; it runs here, off the event loop.
+    private val hashing: CoroutineDispatcher = Dispatchers.Default,
 ) : UserUseCase {
     override suspend fun signupLocal(command: LocalSignupCommand): MemberView {
         val email = normalize(command.email)
@@ -43,8 +46,7 @@ class UserApplicationService(
                 email = email,
                 name = command.name?.trim(),
             )
-        // Hashing is CPU work; keep it off the event loop.
-        val encoded = withContext(Dispatchers.Default) { passwordEncoder.encode(command.password) }
+        val encoded = withContext(hashing) { passwordEncoder.encode(command.password) }
         user.registerLocal(encodedPassword = checkNotNull(encoded))
         try {
             // Make check-then-act (findByEmail + save) atomic in one tx to close the two-connection window.
@@ -70,10 +72,17 @@ class UserApplicationService(
         val user = txExecutor.readTx { userQueryPort.findByEmail(normalize(command.email)) }
         // An unknown email still costs one hash check, so the response time does not tell whether
         // the email is registered (OWASP Authentication Cheat Sheet).
-        val encoded = user?.encodedPassword() ?: dummyHash
-        val matches = withContext(Dispatchers.Default) { passwordEncoder.matches(command.password, encoded) }
-        if (user == null || user.encodedPassword() == null || !matches) {
+        val stored = user?.encodedPassword()
+        val matches = withContext(hashing) { passwordEncoder.matches(command.password, stored ?: dummyHash) }
+        if (user == null || stored == null || !matches) {
             return null
+        }
+        if (passwordEncoder.upgradeEncoding(stored)) {
+            // A bcrypt hash from an earlier version: store Argon2id now that the password is known,
+            // so the hash also works on the Rust services and costs the same as the dummy check.
+            val upgraded = withContext(hashing) { passwordEncoder.encode(command.password) }
+            user.replacePasswordHash(checkNotNull(upgraded))
+            txExecutor.tx { userCommandPort.save(user) }
         }
         return user.toQuery()
     }

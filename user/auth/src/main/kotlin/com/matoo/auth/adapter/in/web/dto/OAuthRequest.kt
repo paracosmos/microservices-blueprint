@@ -1,6 +1,7 @@
 package com.matoo.auth.adapter.`in`.web.dto
 
 import io.swagger.v3.oas.annotations.media.Schema
+import jakarta.validation.constraints.Size
 
 /** Body of POST /api/v1/auth/oauth/{google,apple}. */
 data class OAuthRequest(
@@ -16,5 +17,6 @@ data class OAuthRequest(
         description = "Apple sends the name only on the first sign-in, to the front end, which passes it on",
         requiredMode = Schema.RequiredMode.NOT_REQUIRED,
     )
+    @field:Size(max = 50)
     val name: String? = null,
 )

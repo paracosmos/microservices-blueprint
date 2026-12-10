@@ -15,6 +15,7 @@ import org.springframework.http.MediaType
 import org.springframework.stereotype.Component
 import org.springframework.web.reactive.function.BodyInserters
 import org.springframework.web.reactive.function.client.WebClient
+import org.springframework.web.reactive.function.client.WebClientResponseException
 import org.springframework.web.reactive.function.client.awaitBody
 import org.springframework.web.server.ResponseStatusException
 import tools.jackson.databind.ObjectMapper
@@ -34,6 +35,8 @@ class GoogleOAuthStrategyAdapter(
     @param:Value("\${google.oauth.redirect}")
     private val redirect: String,
 ) : OAuthStrategyPort {
+    private val logger = LoggerFactory.getLogger(this::class.java)
+
     override val provider: OAuthProvider = OAuthProvider.GOOGLE
 
     override suspend fun fetchUserInfo(
@@ -43,41 +46,51 @@ class GoogleOAuthStrategyAdapter(
         // Off (APP__AUTH__OAUTH__GOOGLE__ENABLED=false): 404, as in the Rust services.
         if (!enabled) throw ResponseStatusException(HttpStatus.NOT_FOUND)
         // Token request to Google (code + verifier + secret)
+        // A rejected code (expired, reused, wrong verifier) is the caller's problem: 401, as in Rust.
         val responseBody =
-            googleOAuthWebClient
-                .post()
-                .uri("/token")
-                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
-                .body(
-                    BodyInserters
-                        .fromFormData(GoogleOAuthParams.CODE, code)
-                        .with(GoogleOAuthParams.CLIENT_ID, clientId)
-                        .with(GoogleOAuthParams.CLIENT_SECRET, clientSecret)
-                        .with(GoogleOAuthParams.CODE_VERIFIER, codeVerifier) // FE verifier
-                        .with(GoogleOAuthParams.GRANT_TYPE, OAuthGrantTypes.AUTHORIZATION_CODE)
-                        .with(GoogleOAuthParams.REDIRECT_URI, redirect), // FE redirect_uri identical
-                ).retrieve()
-                .awaitBody<GoogleTokenResponse>() // .awaitBody<String>()
+            try {
+                googleOAuthWebClient
+                    .post()
+                    .uri("/token")
+                    .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                    .body(
+                        BodyInserters
+                            .fromFormData(GoogleOAuthParams.CODE, code)
+                            .with(GoogleOAuthParams.CLIENT_ID, clientId)
+                            .with(GoogleOAuthParams.CLIENT_SECRET, clientSecret)
+                            .with(GoogleOAuthParams.CODE_VERIFIER, codeVerifier) // FE verifier
+                            .with(GoogleOAuthParams.GRANT_TYPE, OAuthGrantTypes.AUTHORIZATION_CODE)
+                            .with(GoogleOAuthParams.REDIRECT_URI, redirect), // FE redirect_uri identical
+                    ).retrieve()
+                    .awaitBody<GoogleTokenResponse>()
+            } catch (e: WebClientResponseException) {
+                if (!e.statusCode.is4xxClientError) throw e
+                logger.info("Google rejected the authorization code: {}", e.statusCode)
+                throw ResponseStatusException(HttpStatus.UNAUTHORIZED)
+            }
         return decodeIdToken(responseBody.idToken)
     }
 
     private fun decodeIdToken(idToken: String): OAuthUserInfo {
-        return runCatching {
-            // JWT [header].[payload].[signature]
-            val payloadBase64 =
-                idToken.split(".").getOrNull(1)
-                    ?: throw IllegalArgumentException("Malformed ID token: missing payload segment")
-            // Base64Url(JWT)
-            val decodedPayload = String(Base64.getUrlDecoder().decode(payloadBase64))
-            objectMapper.readValue(decodedPayload, GoogleIdTokenPayload::class.java)
-        }.map { payload ->
-            OAuthUserInfo(
-                id = payload.sub,
-                email = payload.email,
-                name = payload.name,
-                picture = payload.picture,
-                provider = OAuthProvider.GOOGLE,
-            )
-        }.getOrThrow() // on failure, defer to the upstream error handler
+        // The ID token comes straight from Google's token endpoint over TLS, so its signature
+        // need not be checked again (OpenID Connect Core 3.1.3.7).
+        val payload =
+            runCatching {
+                val payloadBase64 =
+                    idToken.split(".").getOrNull(1)
+                        ?: throw IllegalArgumentException("Malformed ID token: missing payload segment")
+                objectMapper.readValue(String(Base64.getUrlDecoder().decode(payloadBase64)), GoogleIdTokenPayload::class.java)
+            }.getOrThrow()
+        // An unverified email must not reach an account that holds that email (account takeover).
+        if (payload.emailVerified != true) {
+            throw ResponseStatusException(HttpStatus.UNAUTHORIZED, "Google did not share a verified email")
+        }
+        return OAuthUserInfo(
+            id = payload.sub,
+            email = payload.email,
+            name = payload.name,
+            picture = payload.picture,
+            provider = OAuthProvider.GOOGLE,
+        )
     }
 }

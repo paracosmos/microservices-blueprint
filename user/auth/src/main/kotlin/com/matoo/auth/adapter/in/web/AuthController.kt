@@ -56,7 +56,7 @@ class AuthController(
     @PostMapping("/signout")
     suspend fun signOut(
         @Valid @RequestBody request: RefreshRequest,
-    ): ResponseEntity<Void> {
+    ): ResponseEntity<Unit> {
         authUseCase.signOut(request.refreshToken)
         return ResponseEntity.noContent().build()
     }
@@ -68,7 +68,7 @@ class AuthController(
     @PostMapping("/oauth/{provider}")
     suspend fun oauth(
         @PathVariable provider: String,
-        @RequestBody request: OAuthRequest,
+        @Valid @RequestBody request: OAuthRequest,
     ): ResponseEntity<TokenResponse> {
         val oauthProvider =
             OAuthProvider.entries.firstOrNull { it.name.equals(provider, ignoreCase = true) }
