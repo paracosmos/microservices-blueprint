@@ -112,6 +112,7 @@ class UserSignupLocalAtomicityTest {
             userId: IdType,
             oldHash: String,
             newHash: String,
+            changedAt: Instant?,
         ) = false
     }
 

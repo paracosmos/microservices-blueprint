@@ -4,7 +4,7 @@ import com.matoo.core.constant.TraceConstants
 import com.matoo.user.adapter.`in`.web.dto.ConsentAnswersRequest
 import com.matoo.user.adapter.`in`.web.dto.ConsentRecordResponse
 import com.matoo.user.adapter.`in`.web.dto.ConsentsResponse
-import com.matoo.user.adapter.`in`.web.dto.TermsPageResponse
+import com.matoo.user.adapter.`in`.web.dto.PageResponse
 import com.matoo.user.adapter.`in`.web.dto.TermsResponse
 import com.matoo.user.application.port.`in`.TermsUseCase
 import io.swagger.v3.oas.annotations.Operation
@@ -63,9 +63,9 @@ class TermsController(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "0") size: Int,
-    ): TermsPageResponse<ConsentRecordResponse> {
+    ): PageResponse<ConsentRecordResponse> {
         val result = terms.history(userId, page, size)
-        return TermsPageResponse(
+        return PageResponse(
             items = result.items.map(ConsentRecordResponse::from),
             page = result.page,
             size = result.size,

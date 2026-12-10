@@ -41,6 +41,7 @@ class UserApplicationServiceSigninLocalTest {
         private val byEmail = users.associateBy { it.email }
         val saved = mutableListOf<User>()
         val passwordUpdates = mutableListOf<Triple<IdType, String, String>>()
+        val changedAt = mutableListOf<Instant?>()
         var updateWins = true
 
         override fun findByEmail(email: String): User? = byEmail[email]
@@ -67,8 +68,10 @@ class UserApplicationServiceSigninLocalTest {
             userId: IdType,
             oldHash: String,
             newHash: String,
+            changedAt: Instant?,
         ): Boolean {
             passwordUpdates += Triple(userId, oldHash, newHash)
+            this.changedAt += changedAt
             return updateWins
         }
     }
@@ -133,9 +136,10 @@ class UserApplicationServiceSigninLocalTest {
     @Test
     fun `a legacy hash is replaced after a successful sign-in`() {
         assertEquals("u-3", signIn("legacy@example.com", "long-enough-passphrase")?.userId)
-        assertEquals("enc:long-enough-passphrase", commands.saved.single().encodedPassword())
+        assertEquals(Triple("u-3", "old:long-enough-passphrase", "enc:long-enough-passphrase"), commands.passwordUpdates.single())
+        assertEquals(null, commands.changedAt.single(), "a rehash is not a password change")
         signIn("kim@example.com", "long-enough-passphrase")
-        assertEquals(1, commands.saved.size, "a current hash is not rewritten")
+        assertEquals(1, commands.passwordUpdates.size, "a current hash is not rewritten")
     }
 
     @Test

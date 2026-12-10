@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.security.crypto.password.PasswordEncoder
+import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -72,6 +73,7 @@ class AdminBootstrapApplicationServiceTest {
             userId: IdType,
             oldHash: String,
             newHash: String,
+            changedAt: Instant?,
         ) = false
 
         override fun grantAdmin(userId: IdType): Int {

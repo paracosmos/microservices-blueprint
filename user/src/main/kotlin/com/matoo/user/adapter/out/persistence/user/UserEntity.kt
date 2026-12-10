@@ -24,7 +24,8 @@ open class UserEntity(
     var email: String,
     @Column(name = "name", length = 512)
     var name: String? = null,
-    @Column(name = "password", length = 512)
+    // Written on insert only; later changes go through UserJpaRepository.updatePassword, so a stale save cannot undo one.
+    @Column(name = "password", length = 512, updatable = false)
     var password: String? = null,
     @Column(name = "created_at", nullable = false, updatable = false)
     var createdAt: Instant,

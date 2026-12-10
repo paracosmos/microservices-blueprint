@@ -70,7 +70,7 @@ Limits: Envoy allows 20 calls a minute to `/api/v1/auth/*` and to recovery, and 
 
 Redis keeps the sessions, so keep its eviction policy at `noeviction` (the Redis Cloud default) and use a single-node database, not Redis Cluster: the scripts build key names at run time. Each rotation leaves a small spent-token record for the refresh lifetime, so an active session holds about one key per refresh (roughly 1,300 over 14 days at one refresh every 15 minutes).
 
-Access tokens already issued stay valid until they expire (15 minutes), also after a password change.
+Access tokens already issued stay valid until they expire (15 minutes), also after a password change. A password change ends the refresh sessions it can find: a session started before this version was deployed is indexed at its first refresh, and a sign-in that checked the old password at the same moment as the change can still start one. Both are short windows; sign out on other devices if in doubt.
 
 Admin accounts: see 3-2. Terms and consent: see 3-3.
 

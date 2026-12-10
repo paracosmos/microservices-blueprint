@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase
+import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
@@ -39,6 +40,9 @@ class TermsPersistenceAdapterTest {
 
     @Autowired
     lateinit var users: UserJpaRepository
+
+    @Autowired
+    lateinit var em: TestEntityManager
 
     private val t0 = Instant.parse("2026-01-01T00:00:00Z")
 
@@ -87,5 +91,12 @@ class TermsPersistenceAdapterTest {
         val row = users.findById("u-1").get()
         assertEquals("enc:new", row.password)
         assertNotNull(row.passwordChangedAt)
+
+        // A full-row save of a stale copy leaves the password alone.
+        users.saveAndFlush(UserEntity(userId = "u-1", email = "a@example.com", name = "kim", password = "enc:old", createdAt = t0))
+        em.clear()
+        assertEquals("enc:new", users.findById("u-1").get().password)
+        assertEquals(1, users.rehashPassword("u-1", "enc:new", "enc:newer"))
+        assertEquals(t0, users.findById("u-1").get().passwordChangedAt)
     }
 }

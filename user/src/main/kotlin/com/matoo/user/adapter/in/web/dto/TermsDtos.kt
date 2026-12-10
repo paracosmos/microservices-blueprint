@@ -2,9 +2,11 @@ package com.matoo.user.adapter.`in`.web.dto
 
 import com.matoo.user.application.model.ConsentStatus
 import com.matoo.user.application.model.Consents
+import com.matoo.user.application.service.TermsApplicationService
 import com.matoo.user.domain.model.terms.ConsentRecord
 import com.matoo.user.domain.model.terms.Terms
-import jakarta.validation.constraints.NotNull
+import jakarta.validation.Valid
+import jakarta.validation.constraints.Size
 import java.time.Instant
 
 data class TermsResponse(
@@ -44,13 +46,14 @@ data class ConsentsResponse(
 }
 
 data class ConsentAnswer(
-    @field:NotNull
+    @field:Size(max = 36)
     val termsId: String,
-    @field:NotNull
     val agreed: Boolean,
 )
 
 data class ConsentAnswersRequest(
+    @field:Valid
+    @field:Size(max = TermsApplicationService.MAX_CONSENT_ITEMS)
     val answers: List<ConsentAnswer>,
 )
 
@@ -65,7 +68,7 @@ data class ConsentRecordResponse(
 }
 
 /** `{items, page, size, totalElements}`, the list shape of both services. */
-data class TermsPageResponse<T>(
+data class PageResponse<T>(
     val items: List<T>,
     val page: Int,
     val size: Int,

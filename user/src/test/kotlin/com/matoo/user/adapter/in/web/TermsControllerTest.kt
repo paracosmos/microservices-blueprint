@@ -1,0 +1,150 @@
+package com.matoo.user.adapter.`in`.web
+
+import com.matoo.core.support.exception.GlobalExceptionHandler
+import com.matoo.user.application.port.out.UserQueryPort
+import com.matoo.user.application.service.TermsApplicationService
+import com.matoo.user.domain.model.terms.Terms
+import com.matoo.user.domain.model.terms.TermsKind
+import com.matoo.user.domain.model.user.User
+import com.matoo.user.support.NoopTxExecutor
+import com.matoo.user.support.RecordingTermsPort
+import org.junit.jupiter.api.Test
+import org.springframework.http.MediaType
+import org.springframework.test.web.reactive.server.WebTestClient
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+
+/** The consent API shape shared with the Rust service. */
+class TermsControllerTest {
+    private class Users : UserQueryPort {
+        override fun findById(id: String): User? = if (id == "u-1") User.create("u-1", "kim@example.com", null) else null
+
+        override fun findByEmail(email: String): User? = null
+
+        override fun existsByEmail(email: String) = false
+
+        override fun existsActiveAdmin() = false
+
+        override fun hasAnyUser() = true
+
+        override fun restoreByUserId(userId: String) = 0
+
+        override fun findDeletedUserIdByEmail(email: String): String? = null
+    }
+
+    private val now = Instant.parse("2026-12-10T12:00:00Z")
+    private val tos = Terms("tos-1", TermsKind.TOS, "2026-12", "Terms", "Body", null, true, Instant.parse("2026-01-01T00:00:00Z"))
+    private val mkt = Terms("mkt-1", TermsKind.MARKETING, "2026-12", "Mail", "Body", null, false, Instant.parse("2026-01-01T00:00:00Z"))
+    private val service =
+        TermsApplicationService(RecordingTermsPort(listOf(tos, mkt)), Users(), NoopTxExecutor(), Clock.fixed(now, ZoneOffset.UTC))
+    private val client =
+        WebTestClient
+            .bindToController(TermsController(service))
+            .controllerAdvice(GlobalExceptionHandler())
+            .build()
+
+    private fun answer(body: String) =
+        client
+            .post()
+            .uri("/api/v1/users/me/consents")
+            .header("X-User-Id", "u-1")
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(body)
+            .exchange()
+
+    @Test
+    fun `public terms list and versions by kind`() {
+        client
+            .get()
+            .uri("/api/v1/terms")
+            .exchange()
+            .expectStatus()
+            .isOk
+            .expectBody()
+            .jsonPath("$[0].id")
+            .isEqualTo("tos-1")
+            .jsonPath("$[0].effectiveAt")
+            .isEqualTo("2026-01-01T00:00:00Z")
+            .jsonPath("$[0].contentUrl")
+            .doesNotExist()
+        client
+            .get()
+            .uri("/api/v1/terms/TOS/versions")
+            .exchange()
+            .expectStatus()
+            .isOk
+        client
+            .get()
+            .uri("/api/v1/terms/nope/versions")
+            .exchange()
+            .expectStatus()
+            .isBadRequest
+    }
+
+    @Test
+    fun `consents answer, state and history`() {
+        client
+            .get()
+            .uri("/api/v1/users/me/consents")
+            .header("X-User-Id", "u-1")
+            .exchange()
+            .expectBody()
+            .jsonPath("$.pendingRequired[0]")
+            .isEqualTo("tos-1")
+            .jsonPath("$.items[0].agreed")
+            .isEqualTo(false)
+
+        answer("""{"answers":[{"termsId":"tos-1","agreed":true},{"termsId":"mkt-1","agreed":true}]}""").expectStatus().isNoContent
+        answer("""{"answers":[{"termsId":"tos-1","agreed":false}]}""").expectStatus().isEqualTo(409)
+        answer("""{"answers":[{"termsId":"old","agreed":true}]}""").expectStatus().isBadRequest
+        val tooMany = (1..17).joinToString(",") { """{"termsId":"t$it","agreed":true}""" }
+        answer("""{"answers":[$tooMany]}""").expectStatus().isBadRequest
+
+        client
+            .get()
+            .uri("/api/v1/users/me/consents")
+            .header("X-User-Id", "u-1")
+            .exchange()
+            .expectBody()
+            .jsonPath("$.pendingRequired.length()")
+            .isEqualTo(0)
+            .jsonPath("$.items[0].answeredAt")
+            .isEqualTo("2026-12-10T12:00:00Z")
+        client
+            .get()
+            .uri("/api/v1/users/me/consents/history")
+            .header("X-User-Id", "u-1")
+            .exchange()
+            .expectStatus()
+            .isOk
+            .expectBody()
+            .jsonPath("$.totalElements")
+            .isEqualTo(2)
+            .jsonPath("$.size")
+            .isEqualTo(20)
+            .jsonPath("$.page")
+            .isEqualTo(0)
+            .jsonPath("$.items[0].action")
+            .isEqualTo("agreed")
+            .jsonPath("$.items[0].occurredAt")
+            .isEqualTo("2026-12-10T12:00:00Z")
+    }
+
+    @Test
+    fun `member paths need the edge header`() {
+        client
+            .get()
+            .uri("/api/v1/users/me/consents")
+            .exchange()
+            .expectStatus()
+            .isUnauthorized
+        client
+            .get()
+            .uri("/api/v1/users/me/consents/history?size=101")
+            .header("X-User-Id", "u-1")
+            .exchange()
+            .expectStatus()
+            .isBadRequest
+    }
+}

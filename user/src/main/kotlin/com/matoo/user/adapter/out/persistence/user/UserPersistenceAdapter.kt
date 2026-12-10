@@ -7,7 +7,6 @@ import com.matoo.user.domain.model.user.AdminAccount
 import com.matoo.user.domain.model.user.User
 import org.springframework.stereotype.Repository
 import java.time.Instant
-import java.time.temporal.ChronoUnit
 
 @Repository
 class UserPersistenceAdapter(
@@ -40,7 +39,13 @@ class UserPersistenceAdapter(
         userId: IdType,
         oldHash: String,
         newHash: String,
-    ): Boolean = userJpaRepository.updatePassword(userId, oldHash, newHash, Instant.now().truncatedTo(ChronoUnit.SECONDS)) == 1
+        changedAt: Instant?,
+    ): Boolean =
+        if (changedAt == null) {
+            userJpaRepository.rehashPassword(userId, oldHash, newHash) == 1
+        } else {
+            userJpaRepository.updatePassword(userId, oldHash, newHash, changedAt) == 1
+        }
 
     override fun existsActiveAdmin(): Boolean = userJpaRepository.existsByRole(AdminAccount.ROLE)
 

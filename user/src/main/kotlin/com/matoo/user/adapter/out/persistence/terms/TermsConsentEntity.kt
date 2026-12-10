@@ -8,10 +8,9 @@ import jakarta.persistence.UniqueConstraint
 import org.hibernate.annotations.Immutable
 import java.time.Instant
 
-/** One consent history entry; inserted once and never updated. */
+/** One consent history entry, inserted once; the unique (user_id, seq) turns a concurrent answer into a conflict. */
 @Entity
 @Immutable
-// The unique entry number is what turns a concurrent answer into a conflict.
 @Table(name = "terms_consents", uniqueConstraints = [UniqueConstraint(columnNames = ["user_id", "seq"])])
 class TermsConsentEntity(
     @Id

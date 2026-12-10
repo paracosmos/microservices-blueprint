@@ -27,10 +27,8 @@ data class RefreshRequest(
     override fun toString(): String = "RefreshRequest(masked)"
 }
 
-/** Body of POST /api/v1/auth/password. Only the new password gets the length rule. */
+/** Body of POST /api/v1/auth/password. Only the new password gets the length rule; a wrong current one is 403. */
 data class PasswordChangeRequest(
-    @field:NotBlank
-    @field:Size(max = 128)
     val currentPassword: String,
     @field:Valid
     val newPassword: PasswordType,

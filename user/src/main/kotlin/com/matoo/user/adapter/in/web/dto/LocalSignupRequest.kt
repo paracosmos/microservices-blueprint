@@ -2,6 +2,7 @@ package com.matoo.user.adapter.`in`.web.dto
 
 import com.matoo.core.constant.EmailType
 import com.matoo.core.constant.PasswordType
+import com.matoo.user.application.service.TermsApplicationService
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
@@ -24,5 +25,9 @@ data class LocalSignupRequest(
     @Schema(description = "Display name, 1 to 50 characters", example = "kim", requiredMode = Schema.RequiredMode.REQUIRED)
     val nickname: String,
     @Schema(description = "Ids of the terms versions agreed to; every required version in effect must be listed")
-    val agreedTermsIds: List<String> = emptyList(),
+    @field:Size(max = TermsApplicationService.MAX_CONSENT_ITEMS)
+    val agreedTermsIds: List<
+        @Size(max = 36)
+        String,
+    > = emptyList(),
 )

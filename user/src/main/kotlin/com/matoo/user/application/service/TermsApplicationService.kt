@@ -54,6 +54,8 @@ class TermsApplicationService(
         unique(answers.map { it.first })
         try {
             txExecutor.tx {
+                // The entry number is read first: an answer committed after it makes the append conflict.
+                val lastSeq = termsPort.lastSeq(userId)
                 val status = statusOf(userId)
                 val entries =
                     answers.mapNotNull { (id, agree) ->
@@ -80,7 +82,7 @@ class TermsApplicationService(
                         }
                     }
                 if (entries.isNotEmpty()) {
-                    termsPort.append(userId, termsPort.lastSeq(userId), entries, now())
+                    termsPort.append(userId, lastSeq, entries, now())
                 }
             }
         } catch (e: DataIntegrityViolationException) {

@@ -69,6 +69,7 @@ class UserApplicationServiceSignupLocalTest {
             userId: IdType,
             oldHash: String,
             newHash: String,
+            changedAt: Instant?,
         ) = false
     }
 
