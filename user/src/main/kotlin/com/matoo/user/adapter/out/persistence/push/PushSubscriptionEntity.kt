@@ -20,9 +20,9 @@ import java.time.Instant
 )
 class PushSubscriptionEntity(
     @Id
-    @Column(name = "push_subscription_id", length = 26)
+    @Column(name = "push_subscription_id", length = 36)
     var pushSubscriptionId: String,
-    @Column(name = "user_id", nullable = false, length = 26)
+    @Column(name = "user_id", nullable = false, length = 36)
     var userId: String,
     @Column(name = "endpoint", nullable = false, length = 500)
     var endpoint: String,

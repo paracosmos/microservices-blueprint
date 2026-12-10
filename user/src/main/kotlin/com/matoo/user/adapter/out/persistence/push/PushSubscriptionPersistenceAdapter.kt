@@ -26,7 +26,7 @@ class PushSubscriptionPersistenceAdapter(
         if (existing == null) {
             val entity =
                 PushSubscriptionEntity(
-                    pushSubscriptionId = CoreUtil.generateId(), // ULID (26) generator
+                    pushSubscriptionId = CoreUtil.generateId(),
                     userId = userId,
                     endpoint = command.endpoint,
                     p256dh = command.p256dh,

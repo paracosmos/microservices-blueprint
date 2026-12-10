@@ -31,8 +31,6 @@ dependencies {
     api("tools.jackson.module:jackson-module-kotlin")
     api("tools.jackson.core:jackson-databind")
 
-    // ulid
-    implementation("com.github.f4b6a3:ulid-creator:${property("ulid")}")
     // jwt
     api("io.jsonwebtoken:jjwt-api:${property("jjwt")}")
     runtimeOnly("io.jsonwebtoken:jjwt-impl:${property("jjwt")}")
