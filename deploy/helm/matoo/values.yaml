@@ -116,7 +116,7 @@ gateway:
   # public too, on their own rate-limited routes (templates/gateway.yaml).
   publicPaths:
     prefix:
-      - /api/v1/board/public
+      - /api/v1/posts
     exact: []
   # Proxies in front of Envoy that append X-Forwarded-For (0: use the
   # connection's address). Rate limits count per detected client address.

@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RestController
 @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 @Validated
 @RestController
-@RequestMapping("/api/v1/board/files")
+@RequestMapping("/api/v1/files")
 class BoardFileController(
     private val fileUseCase: FileUseCase,
 ) {

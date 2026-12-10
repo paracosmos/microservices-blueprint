@@ -56,7 +56,7 @@ Envoy is the only public entry point. For each request it
 1. drops a client-sent `x-user-id` before any filter runs,
 2. answers CORS preflight for the allowed origins,
 3. verifies the Bearer token (RS256, `iss`, `aud`, `exp`) and copies `sub` into `x-user-id`;
-   public paths (`/api/v1/auth/**`, `/api/v1/board/public/**`, `POST /api/v1/users`, account recovery)
+   public paths (`/api/v1/auth/**`, `/api/v1/posts/**`, `POST /api/v1/users`, account recovery)
    accept a missing token, every other API path needs a valid one,
 4. returns 404 for any `internal` path and routes the rest to user or board by DNS name.
 

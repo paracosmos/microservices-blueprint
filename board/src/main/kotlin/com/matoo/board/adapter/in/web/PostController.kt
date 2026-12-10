@@ -1,0 +1,121 @@
+package com.matoo.board.adapter.`in`.web
+
+import com.matoo.board.adapter.`in`.web.dto.CommentCreateRequest
+import com.matoo.board.adapter.`in`.web.dto.CommentResponse
+import com.matoo.board.adapter.`in`.web.dto.PageResponse
+import com.matoo.board.adapter.`in`.web.dto.PostCreateRequest
+import com.matoo.board.adapter.`in`.web.dto.PostResponse
+import com.matoo.board.application.port.`in`.BoardQueryUseCase
+import com.matoo.board.application.port.`in`.CommentUseCase
+import com.matoo.board.application.port.`in`.PostUseCase
+import com.matoo.board.infrastructure.config.OpenApiConfig
+import com.matoo.core.constant.TraceConstants
+import com.matoo.core.support.exception.DomainException
+import com.matoo.core.support.exception.ErrorCode
+import com.matoo.core.support.query.DateRange
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.security.SecurityRequirement
+import io.swagger.v3.oas.annotations.tags.Tag
+import jakarta.validation.Valid
+import org.springframework.format.annotation.DateTimeFormat
+import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
+import org.springframework.validation.annotation.Validated
+import org.springframework.web.bind.annotation.DeleteMapping
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.PutMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestHeader
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
+import org.springframework.web.bind.annotation.RestController
+import java.time.LocalDate
+
+/** Posts and comments: reads are public, writes need a member, and a post is deleted or edited only by its author. */
+@Tag(name = "Posts", description = "Post and comment API (same contract as the Rust service; PUT is an extra here)")
+@Validated
+@RestController
+@RequestMapping("/api/v1/posts")
+class PostController(
+    private val boardQueryUseCase: BoardQueryUseCase,
+    private val postUseCase: PostUseCase,
+    private val commentUseCase: CommentUseCase,
+) {
+    @Operation(
+        summary = "List posts",
+        description = "Newest first. size 0 means 20, size <= 100, page <= 1000; from/to are inclusive dates.",
+    )
+    @GetMapping
+    suspend fun list(
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "0") size: Int,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) from: LocalDate?,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) to: LocalDate?,
+    ): PageResponse<PostResponse> {
+        val range = if (from == null && to == null) null else DateRange(from, to, "created")
+        return PageResponse.from(boardQueryUseCase.listPosts(page, size, range), PostResponse::from)
+    }
+
+    @Operation(summary = "Get a post")
+    @GetMapping("/{postId}")
+    suspend fun get(
+        @PathVariable postId: String,
+    ): PostResponse = PostResponse.from(boardQueryUseCase.getPost(postId))
+
+    @Operation(summary = "Create a post")
+    @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
+    @PostMapping
+    suspend fun create(
+        @RequestHeader(TraceConstants.HEADER_USER_ID, required = false) userId: String?,
+        @Valid @RequestBody req: PostCreateRequest,
+    ): ResponseEntity<PostResponse> {
+        val post = postUseCase.create(member(userId), req.title, req.content)
+        return ResponseEntity.status(HttpStatus.CREATED).body(PostResponse.from(post))
+    }
+
+    @Operation(summary = "Update a post", description = "Author only.")
+    @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
+    @PutMapping("/{postId}")
+    suspend fun update(
+        @RequestHeader(TraceConstants.HEADER_USER_ID, required = false) userId: String?,
+        @PathVariable postId: String,
+        @Valid @RequestBody req: PostCreateRequest,
+    ): PostResponse = PostResponse.from(postUseCase.update(postId, member(userId), req.title, req.content))
+
+    @Operation(summary = "Delete a post", description = "Author only; its comments go with it.")
+    @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
+    @DeleteMapping("/{postId}")
+    suspend fun delete(
+        @RequestHeader(TraceConstants.HEADER_USER_ID, required = false) userId: String?,
+        @PathVariable postId: String,
+    ): ResponseEntity<Unit> {
+        postUseCase.delete(postId, member(userId))
+        return ResponseEntity.noContent().build()
+    }
+
+    @Operation(summary = "List comments", description = "Oldest first, same paging rules as posts.")
+    @GetMapping("/{postId}/comments")
+    suspend fun comments(
+        @PathVariable postId: String,
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "0") size: Int,
+    ): PageResponse<CommentResponse> = PageResponse.from(boardQueryUseCase.listComments(postId, page, size), CommentResponse::from)
+
+    @Operation(summary = "Add a comment")
+    @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
+    @PostMapping("/{postId}/comments")
+    suspend fun addComment(
+        @RequestHeader(TraceConstants.HEADER_USER_ID, required = false) userId: String?,
+        @PathVariable postId: String,
+        @Valid @RequestBody req: CommentCreateRequest,
+    ): ResponseEntity<CommentResponse> {
+        val comment = commentUseCase.addComment(postId, member(userId), req.body)
+        return ResponseEntity.status(HttpStatus.CREATED).body(CommentResponse.from(comment))
+    }
+
+    // The edge sets x-user-id only for a verified token, so its absence means an anonymous caller.
+    private fun member(userId: String?): String =
+        userId?.takeIf { it.isNotBlank() } ?: throw DomainException(ErrorCode.UNAUTHORIZED, "Sign in required")
+}

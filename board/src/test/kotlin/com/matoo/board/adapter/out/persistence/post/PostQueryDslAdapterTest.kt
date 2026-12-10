@@ -16,6 +16,7 @@ import org.springframework.test.context.ActiveProfiles
 import java.time.Instant
 import java.time.LocalDate
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 @DataJpaTest(properties = ["spring.jpa.properties.hibernate.generate_statistics=true"])
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -45,29 +46,47 @@ class PostQueryDslAdapterTest {
     fun `range keeps from day start and the whole to day, excludes neighbours`() {
         val range = DateRange(LocalDate.of(2026, 9, 17), LocalDate.of(2026, 9, 18))
 
-        val ids = adapter.findSummaries(limit = 10, offset = 0, createdAt = range).map { it.postId }
+        val ids = adapter.findPosts(limit = 10, offset = 0, createdAt = range).map { it.postId }
 
         assertEquals(listOf("p-to-last", "p-from"), ids)
     }
 
     @Test
     fun `open-ended ranges apply only the given bound`() {
-        val fromOnly = adapter.findSummaries(10, 0, DateRange(LocalDate.of(2026, 9, 17), null)).map { it.postId }
-        val toOnly = adapter.findSummaries(10, 0, DateRange(null, LocalDate.of(2026, 9, 16))).map { it.postId }
+        val fromOnly = adapter.findPosts(10, 0, DateRange(LocalDate.of(2026, 9, 17), null)).map { it.postId }
+        val toOnly = adapter.findPosts(10, 0, DateRange(null, LocalDate.of(2026, 9, 16))).map { it.postId }
 
         assertEquals(listOf("p-after", "p-to-last", "p-from"), fromOnly)
         assertEquals(listOf("p-before"), toOnly)
     }
 
     @Test
-    fun `list with comment counts runs as a single statement regardless of row count`() {
+    fun `count follows the same range as the rows`() {
+        val range = DateRange(LocalDate.of(2026, 9, 17), LocalDate.of(2026, 9, 18))
+
+        assertEquals(2L, adapter.countPosts(range))
+        assertEquals(4L, adapter.countPosts(null))
+    }
+
+    @Test
+    fun `comments are oldest first, paged, and counted per post`() {
+        val page = adapter.findComments("p-to-last", limit = 2, offset = 1).map { it.commentId }
+
+        assertEquals(listOf("p-to-last-c1", "p-to-last-c2"), page)
+        assertEquals(3L, adapter.countComments("p-to-last"))
+        assertEquals(0L, adapter.countComments("p-after"))
+    }
+
+    @Test
+    fun `a post page is one statement and a missing post is null`() {
         val stats = emf.unwrap(SessionFactory::class.java).statistics
         stats.clear()
 
-        val summaries = adapter.findSummaries(10, 0, null)
+        adapter.findPosts(10, 0, null)
 
-        assertEquals(listOf(0L, 3L, 2L, 1L), summaries.map { it.commentCount })
         assertEquals(1, stats.prepareStatementCount)
+        assertNull(adapter.findPost("nope"))
+        assertEquals("p-from", adapter.findPost("p-from")?.postId)
     }
 
     private fun createPost(

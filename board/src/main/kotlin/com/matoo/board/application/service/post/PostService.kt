@@ -4,6 +4,7 @@ import com.matoo.board.application.port.`in`.PostUseCase
 import com.matoo.board.application.port.out.CommentCommandPort
 import com.matoo.board.application.port.out.PostCommandPort
 import com.matoo.board.application.port.out.PostQueryPort
+import com.matoo.board.domain.model.BoardText
 import com.matoo.board.domain.model.Post
 import com.matoo.core.support.exception.orNotFound
 import com.matoo.core.support.transaction.TxExecutor
@@ -30,8 +31,8 @@ class PostService(
             Post(
                 postId = CoreUtil.generateId(),
                 userId = userId,
-                title = title,
-                content = content,
+                title = BoardText.title(title),
+                content = BoardText.content(content),
                 createdAt = Instant.now(),
             )
 

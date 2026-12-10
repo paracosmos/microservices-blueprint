@@ -1,21 +1,27 @@
 package com.matoo.board.application.port.out
 
-import com.matoo.board.application.model.PostSummary
-import com.matoo.board.application.model.PostWithComments
+import com.matoo.board.domain.model.Comment
+import com.matoo.board.domain.model.Post
 import com.matoo.core.constant.IdType
 import com.matoo.core.support.query.DateRange
 
-/**
- * Read-only query port.
- * - List: needs comment counts, implemented as a QueryDSL aggregate query.
- * - Detail: reads the post + comments as projections.
- */
+/** Read-only queries for the public post and comment pages; deleted rows are never returned. */
 interface PostReadPort {
-    fun findSummaries(
+    fun findPost(postId: IdType): Post?
+
+    fun findPosts(
         limit: Int,
         offset: Long,
         createdAt: DateRange? = null,
-    ): List<PostSummary>
+    ): List<Post>
 
-    fun findDetail(postId: IdType): PostWithComments?
+    fun countPosts(createdAt: DateRange? = null): Long
+
+    fun findComments(
+        postId: IdType,
+        limit: Int,
+        offset: Long,
+    ): List<Comment>
+
+    fun countComments(postId: IdType): Long
 }
