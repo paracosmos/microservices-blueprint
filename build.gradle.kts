@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.ktlint) apply false
     alias(libs.plugins.detekt) apply false
     alias(libs.plugins.sonarqube)
+    alias(libs.plugins.protobuf) apply false
 }
 
 sonar {

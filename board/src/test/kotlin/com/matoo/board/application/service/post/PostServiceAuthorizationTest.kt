@@ -5,6 +5,7 @@ import com.matoo.board.application.port.out.PostCommandPort
 import com.matoo.board.application.port.out.PostQueryPort
 import com.matoo.board.domain.model.Comment
 import com.matoo.board.domain.model.Post
+import com.matoo.board.testsupport.FakeMemberPort
 import com.matoo.board.testsupport.NoopTxExecutor
 import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.DomainException
@@ -63,7 +64,34 @@ class PostServiceAuthorizationTest {
         createdAt = Instant.now(),
     )
 
-    private fun service(ports: FakePorts) = PostService(ports, ports, FakeCommentCommandPort(), NoopTxExecutor())
+    private fun service(ports: FakePorts) = PostService(ports, ports, FakeCommentCommandPort(), FakeMemberPort(), NoopTxExecutor())
+
+    @Test
+    fun `a withdrawn member cannot write or edit`() {
+        val ports = FakePorts(ownedPost(ownerId = FakeMemberPort.WITHDRAWN))
+
+        for (write in listOf<suspend () -> Unit>(
+            { service(ports).create(FakeMemberPort.WITHDRAWN, "title", "content") },
+            { service(ports).update("post-1", FakeMemberPort.WITHDRAWN, "x", "y") },
+        )) {
+            val ex = assertFailsWith<DomainException> { runBlocking { write() } }
+            assertEquals(ErrorCode.FORBIDDEN, ex.errorCode)
+        }
+        assertTrue(ports.saved.isEmpty(), "nothing is saved for a withdrawn member")
+    }
+
+    @Test
+    fun `a write fails with SERVICE_UNAVAILABLE while user cannot answer`() {
+        val ports = FakePorts(ownedPost())
+
+        val ex =
+            assertFailsWith<DomainException> {
+                runBlocking { service(ports).create(FakeMemberPort.DOWN, "title", "content") }
+            }
+
+        assertEquals(ErrorCode.SERVICE_UNAVAILABLE, ex.errorCode)
+        assertTrue(ports.saved.isEmpty())
+    }
 
     @Test
     fun `update by a non-owner throws FORBIDDEN`() {

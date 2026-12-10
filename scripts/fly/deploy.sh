@@ -194,7 +194,8 @@ fi
 
 if [ "$only" = all ] || [ "$only" = board ]; then
   ensure_app "$prefix-board"
-  env_board > "$secrets_file"
+  # user's Flycast address follows the app prefix (application-fly.yml has the default prefix).
+  { env_board; echo "APP__MEMBERS__USER_GRPC_URL=http://$prefix-user.flycast:50051"; } > "$secrets_file"
   stage_secrets "$prefix-board" < "$secrets_file"
   deploy_image "$prefix-board" deploy/fly/board.toml --no-public-ips --flycast --vm-memory "$vm_memory"
 fi

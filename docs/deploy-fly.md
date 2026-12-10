@@ -5,8 +5,8 @@
 | App | Exposure | Contents | Machine policy |
 |---|---|---|---|
 | `matoo-edge` | Public (`https://matoo-edge.fly.dev`) | Envoy: routing, JWT verification, `x-user-id` injection, CORS (`deploy/envoy`) | Stops when idle, starts on request |
-| `matoo-user` | Private (Flycast `matoo-user.flycast`) | REST :80 (members, sign-in, tokens, JWKS), Redis Streams consumer | One always on (keeps the consumer running) |
-| `matoo-board` | Private (Flycast `matoo-board.flycast`) | REST :80 | Stops when idle |
+| `matoo-user` | Private (Flycast `matoo-user.flycast`) | REST :80 (members, sign-in, tokens, JWKS), gRPC :50051 (member checks for board), Redis Streams consumer | One always on (keeps the consumer running) |
+| `matoo-board` | Private (Flycast `matoo-board.flycast`) | REST :80, member check with user over gRPC | Stops when idle |
 
 - Region: `nrt` (Tokyo). fly has no Seoul region.
 - Machines: one `shared-cpu-1x` per app (`--ha=false`), 256MB each.

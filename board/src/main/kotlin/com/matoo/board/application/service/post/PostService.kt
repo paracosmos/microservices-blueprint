@@ -2,8 +2,10 @@ package com.matoo.board.application.service.post
 
 import com.matoo.board.application.port.`in`.PostUseCase
 import com.matoo.board.application.port.out.CommentCommandPort
+import com.matoo.board.application.port.out.MemberPort
 import com.matoo.board.application.port.out.PostCommandPort
 import com.matoo.board.application.port.out.PostQueryPort
+import com.matoo.board.application.port.out.requireActive
 import com.matoo.board.domain.model.Post
 import com.matoo.core.support.exception.orNotFound
 import com.matoo.core.support.transaction.TxExecutor
@@ -19,6 +21,7 @@ class PostService(
     @Qualifier("postRepositoryAdapter")
     private val postQueryPort: PostQueryPort,
     private val commentCommandPort: CommentCommandPort,
+    private val memberPort: MemberPort,
     private val txExecutor: TxExecutor,
 ) : PostUseCase {
     override suspend fun create(
@@ -34,7 +37,7 @@ class PostService(
                 content = content,
                 createdAt = Instant.now(),
             )
-
+        memberPort.requireActive(userId)
         return txExecutor.tx { postCommandPort.save(post) }
     }
 
@@ -43,11 +46,13 @@ class PostService(
         userId: String,
         title: String,
         content: String,
-    ): Post =
-        txExecutor.tx {
+    ): Post {
+        memberPort.requireActive(userId)
+        return txExecutor.tx {
             val post = postQueryPort.findById(postId).orNotFound()
             postCommandPort.save(post.editBy(userId, title, content))
         }
+    }
 
     override suspend fun delete(
         postId: String,

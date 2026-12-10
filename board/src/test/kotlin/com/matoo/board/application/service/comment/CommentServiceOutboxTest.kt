@@ -4,11 +4,13 @@ import com.matoo.board.application.port.out.CommentCommandPort
 import com.matoo.board.application.port.out.PostQueryPort
 import com.matoo.board.domain.model.Comment
 import com.matoo.board.domain.model.Post
+import com.matoo.board.testsupport.FakeMemberPort
 import com.matoo.board.testsupport.FakeOutboxPort
 import com.matoo.core.constant.IdType
 import com.matoo.core.event.EventSerde
 import com.matoo.core.event.dto.CommentCreatedEvent
 import com.matoo.core.support.exception.DomainException
+import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.transaction.TxExecutor
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.assertThrows
@@ -54,7 +56,7 @@ class CommentServiceOutboxTest {
             val tx = FlagTx()
             val outbox = FakeOutboxPort { tx.inside }
             val post = Post(postId = "p-1", userId = "author-1", title = "Post title", content = "Body")
-            val service = CommentService(Comments(), posts(post), outbox, tx)
+            val service = CommentService(Comments(), posts(post), outbox, FakeMemberPort(), tx)
 
             val saved = service.addComment(postId = "p-1", userId = "commenter-1", content = "New comment")
 
@@ -68,11 +70,25 @@ class CommentServiceOutboxTest {
         }
 
     @Test
+    fun `a withdrawn member writes neither the comment nor an event`() =
+        runBlocking {
+            val comments = Comments()
+            val outbox = FakeOutboxPort()
+            val post = Post(postId = "p-1", userId = "author-1", title = "Post title", content = "Body")
+            val service = CommentService(comments, posts(post), outbox, FakeMemberPort(), FlagTx())
+
+            val ex = assertThrows<DomainException> { service.addComment("p-1", FakeMemberPort.WITHDRAWN, "c") }
+
+            assertEquals(ErrorCode.FORBIDDEN, ex.errorCode)
+            assertTrue(comments.saved.isEmpty() && outbox.events.isEmpty())
+        }
+
+    @Test
     fun `a missing post writes neither the comment nor an event`() =
         runBlocking {
             val comments = Comments()
             val outbox = FakeOutboxPort()
-            val service = CommentService(comments, posts(null), outbox, FlagTx())
+            val service = CommentService(comments, posts(null), outbox, FakeMemberPort(), FlagTx())
 
             assertThrows<DomainException> { service.addComment("p-x", "u", "c") }
 
