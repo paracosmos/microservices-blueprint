@@ -4,6 +4,7 @@ import com.matoo.board.application.port.out.EventStreamPort
 import com.matoo.board.infrastructure.config.OutboxProperties
 import kotlinx.coroutines.reactor.awaitSingle
 import org.slf4j.LoggerFactory
+import org.springframework.data.redis.connection.RedisStreamCommands.TrimOptions
 import org.springframework.data.redis.connection.RedisStreamCommands.XAddOptions
 import org.springframework.data.redis.connection.stream.StreamRecords
 import org.springframework.data.redis.core.ReactiveRedisTemplate
@@ -14,7 +15,7 @@ class RedisEventPublisher(
     private val redisTemplate: ReactiveRedisTemplate<String, String>,
     properties: OutboxProperties,
 ) : EventStreamPort {
-    private val addOptions = XAddOptions.maxlen(properties.redis.streamMaxLen).approximateTrimming(true)
+    private val addOptions = XAddOptions.trim(TrimOptions.maxLen(properties.redis.streamMaxLen).approximate())
 
     companion object {
         private val logger = LoggerFactory.getLogger(RedisEventPublisher::class.java)
