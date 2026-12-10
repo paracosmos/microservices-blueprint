@@ -49,7 +49,7 @@ jobs:
           IMAGE_MODE=$MODE REGISTRY=ci IMAGE_PREFIX=matoo PLATFORM=linux/amd64 NATIVE_IMAGE_XMX=12g \
             NATIVE_IMAGE_EXTRA=-Os scripts/ci/build-images.sh "$tag" "${{ matrix.service }}"
           docker save "ci/matoo-${{ matrix.service }}:$tag" | gzip -1 > "image-${{ matrix.service }}.tar.gz"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: image-${{ matrix.service }}
           path: image-${{ matrix.service }}.tar.gz
