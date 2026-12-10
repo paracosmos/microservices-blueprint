@@ -4,6 +4,10 @@ spring:
   config:
     activate:
       on-profile: fly
+  datasource:
+    hikari:
+      # The Supabase session pooler allows few clients per project.
+      maximum-pool-size: ${APP__DATABASE__MAX_CONNECTIONS:3}
 
 server:
   # fly's private network (6PN) is IPv6; "::" accepts IPv6 and IPv4, which

@@ -17,7 +17,8 @@ import java.nio.charset.StandardCharsets
  * - `APP__DATABASE__URL` (`postgres://user:password@host:port/db?query`): the datasource. A
  *   `currentSchema` query parameter also sets the Flyway and Hibernate schema.
  * - `APP__EVENTS__REDIS__URL` (`redis://` or `rediss://`): Spring Data Redis.
- * - `APP__TELEMETRY__OTLP__ENDPOINT` unset: trace sampling 0, as Rust exports no traces then.
+ * - `APP__TELEMETRY__OTLP__ENDPOINT` unset in the environment: trace sampling 0, as Rust exports no
+ *   traces then.
  *
  * Runs before the config files are read, so the profile picks application-<profile>.yml.
  * [ProfileRequired] stops a start without any profile.
