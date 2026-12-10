@@ -109,12 +109,13 @@ fly logs -a matoo-user
 
 ## Verification status
 
-2026-12-10: deployed the amd64 images built on GitHub Actions (commit e8f5459) as built, with `.env.fly` in the Rust repository's key layout.
+2026-12-10: deployed the amd64 images built on GitHub Actions (commit bdd2788) as built, with the Rust names (`APP_PROFILE`, `APP__DATABASE__URL`, `APP__EVENTS__REDIS__URL`, RS256 `APP__AUTH__JWT__PRIVATE_KEY_PEM`) and `FLY_TELEMETRY=sidecar`.
 
-- Grafana Cloud: the user and board log records (Loki, by `service_name`) and request traces (Tempo) arrived. Sentry: ERROR events from both services arrived. No exporter errors in `fly logs`.
-- `EDGE=https://matoo-edge.fly.dev scripts/e2e/smoke.sh`: all 14 checks passed (sign-up, sign-in, posts, comments, JWT checks, internal path blocking).
+- `EDGE=https://matoo-edge.fly.dev scripts/e2e/smoke.sh`: all 14 checks passed (sign-up, sign-in, posts, comments, RSA JWKS, refresh token refused, internal path blocking).
+- Alloy sidecar: its own metrics (`otelcol_exporter_sent_*` on 127.0.0.1:12345) showed the spans and log records it received from the service all sent to Grafana Cloud, none failed. Before Alloy is ready the service logs `Failed to export` to stdout; these stay out of Sentry.
+- user and board at 512MB with Alloy in the same Machine: no out-of-memory restarts.
+- Earlier (commit e8f5459, direct mode): Grafana Cloud showed the logs (Loki) and traces (Tempo), and Sentry the ERROR events.
 - Database: the same Supabase projects as the Rust repository, with separate schemas (`matoo_user`, `matoo_board`).
-- Startup: board 8 seconds with user and board at 512MB. Locally (arm64, Docker 256MB limit), user starts in 0.56 seconds and board in 0.3 seconds, using 103 to 124MiB (user) and 107MiB (board).
 - Trial account limits: at most three machines, and machines stop automatically after 5 minutes. Add a payment method to keep them running.
 
 ## Observability
