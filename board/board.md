@@ -17,6 +17,7 @@ com.matoo.board
 │   │
 │   └─ out
 │       ├─ client
+│       │   ├─ MemberGrpcClient.kt
 │       │   ├─ S3StorageClient.kt
 │       │   ├─ SupabaseStorageClient.kt
 │       │   └─ dto
@@ -70,6 +71,7 @@ com.matoo.board
 │   │       ├─ CommentCommandPort.kt
 │   │       ├─ CommentQueryPort.kt
 │   │       ├─ EventStreamPort.kt
+│   │       ├─ MemberPort.kt
 │   │       ├─ OutboxPort.kt
 │   │       ├─ PostCommandPort.kt
 │   │       ├─ PostQueryPort.kt
@@ -104,6 +106,7 @@ com.matoo.board
 └─ infrastructure
 ├─ config
 │   ├─ BoardModuleConfig.kt
+│   ├─ MemberClientConfig.kt
 │   ├─ OpenApiConfig.kt
 │   ├─ OutboxProperties.kt
 │   └─ QueryDslConfig.kt

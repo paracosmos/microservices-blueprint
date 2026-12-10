@@ -81,15 +81,16 @@ class PostServiceAuthorizationTest {
     }
 
     @Test
-    fun `a write fails with SERVICE_UNAVAILABLE while user cannot answer`() {
-        val ports = FakePorts(ownedPost())
+    fun `a write or edit fails with SERVICE_UNAVAILABLE while user cannot answer`() {
+        val ports = FakePorts(ownedPost(ownerId = FakeMemberPort.DOWN))
 
-        val ex =
-            assertFailsWith<DomainException> {
-                runBlocking { service(ports).create(FakeMemberPort.DOWN, "title", "content") }
-            }
-
-        assertEquals(ErrorCode.SERVICE_UNAVAILABLE, ex.errorCode)
+        for (write in listOf<suspend () -> Unit>(
+            { service(ports).create(FakeMemberPort.DOWN, "title", "content") },
+            { service(ports).update("post-1", FakeMemberPort.DOWN, "x", "y") },
+        )) {
+            val ex = assertFailsWith<DomainException> { runBlocking { write() } }
+            assertEquals(ErrorCode.SERVICE_UNAVAILABLE, ex.errorCode)
+        }
         assertTrue(ports.saved.isEmpty())
     }
 

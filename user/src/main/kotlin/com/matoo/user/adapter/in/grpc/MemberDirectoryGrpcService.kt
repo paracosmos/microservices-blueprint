@@ -8,6 +8,7 @@ import com.matoo.core.support.exception.ErrorCode
 import com.matoo.user.application.port.`in`.UserUseCase
 import io.grpc.Status
 import io.grpc.StatusException
+import kotlinx.coroutines.CancellationException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 
@@ -25,6 +26,8 @@ class MemberDirectoryGrpcService(
             } catch (e: DomainException) {
                 if (e.errorCode == ErrorCode.NOT_FOUND) throw StatusException(Status.NOT_FOUND.withDescription("member not found"))
                 throw internal(e)
+            } catch (e: CancellationException) {
+                throw e
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: RuntimeException,
             ) {

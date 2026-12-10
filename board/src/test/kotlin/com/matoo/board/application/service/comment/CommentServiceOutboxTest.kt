@@ -84,6 +84,20 @@ class CommentServiceOutboxTest {
         }
 
     @Test
+    fun `no comment is written while user cannot answer`() =
+        runBlocking {
+            val comments = Comments()
+            val outbox = FakeOutboxPort()
+            val post = Post(postId = "p-1", userId = "author-1", title = "Post title", content = "Body")
+            val service = CommentService(comments, posts(post), outbox, FakeMemberPort(), FlagTx())
+
+            val ex = assertThrows<DomainException> { service.addComment("p-1", FakeMemberPort.DOWN, "c") }
+
+            assertEquals(ErrorCode.SERVICE_UNAVAILABLE, ex.errorCode)
+            assertTrue(comments.saved.isEmpty() && outbox.events.isEmpty())
+        }
+
+    @Test
     fun `a missing post writes neither the comment nor an event`() =
         runBlocking {
             val comments = Comments()

@@ -1,4 +1,4 @@
-package com.matoo.board.adapter.out.member
+package com.matoo.board.adapter.out.client
 
 import blueprint.user.v1.MemberDirectoryGrpcKt.MemberDirectoryCoroutineStub
 import blueprint.user.v1.MemberDirectoryOuterClass.GetMemberRequest
@@ -14,7 +14,7 @@ import java.util.concurrent.TimeUnit
 
 /** Member checks against user's MemberDirectory over gRPC (blueprint.user.v1). */
 @Component
-class MemberGrpcAdapter(
+class MemberGrpcClient(
     private val stub: MemberDirectoryCoroutineStub,
 ) : MemberPort {
     private val logger = LoggerFactory.getLogger(javaClass)

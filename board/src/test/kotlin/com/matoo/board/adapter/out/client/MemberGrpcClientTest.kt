@@ -1,4 +1,4 @@
-package com.matoo.board.adapter.out.member
+package com.matoo.board.adapter.out.client
 
 import blueprint.user.v1.MemberDirectoryGrpcKt.MemberDirectoryCoroutineImplBase
 import blueprint.user.v1.MemberDirectoryGrpcKt.MemberDirectoryCoroutineStub
@@ -21,7 +21,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class MemberGrpcAdapterTest {
+class MemberGrpcClientTest {
     /** kim is active, "gone" is withdrawn, anything else makes user fail. */
     private class Directory : MemberDirectoryCoroutineImplBase() {
         override suspend fun getMember(request: GetMemberRequest): Member =
@@ -52,13 +52,13 @@ class MemberGrpcAdapterTest {
             .addService(Directory())
             .build()
     private lateinit var channel: ManagedChannel
-    private lateinit var adapter: MemberGrpcAdapter
+    private lateinit var adapter: MemberGrpcClient
 
     @BeforeEach
     fun start() {
         server.start()
         channel = InProcessChannelBuilder.forName(name).directExecutor().build()
-        adapter = MemberGrpcAdapter(MemberDirectoryCoroutineStub(channel))
+        adapter = MemberGrpcClient(MemberDirectoryCoroutineStub(channel))
     }
 
     @AfterEach

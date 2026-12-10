@@ -1,6 +1,5 @@
 spring:
-  # gRPC for board's member checks (internal only; the edge does not route it). The wildcard
-  # address takes IPv6 and IPv4, which fly's private network needs.
+  # gRPC for board's member checks (internal only; the edge does not route it).
   grpc:
     server:
       port: 50051

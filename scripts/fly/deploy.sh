@@ -1,7 +1,8 @@
 #!/usr/bin/env sh
 # Deploys the three fly apps from the repository root:
-#   <prefix>-user  private (Flycast), always on: users, sign-in, the JWKS
-#   <prefix>-board private (Flycast), stops when idle
+#   <prefix>-user  private (Flycast), always on, REST :80 + gRPC :50051:
+#                  users, sign-in, the JWKS
+#   <prefix>-board private (Flycast), stops when idle, asks user over gRPC
 #   <prefix>-edge  public, Envoy: routing, JWT check, CORS
 #
 # Needs: Docker, .env.fly (see .env.fly.sample; the same keys as the Rust

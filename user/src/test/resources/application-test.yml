@@ -3,6 +3,11 @@ spring:
     activate:
       on-profile: test
 
+  # Any free port, so tests do not clash with a running user service.
+  grpc:
+    server:
+      port: 0
+
   # In-memory H2 (PostgreSQL mode so prod-like column types / @SQLRestriction behave).
   datasource:
     url: jdbc:h2:mem:user_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
