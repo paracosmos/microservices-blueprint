@@ -118,7 +118,7 @@ kubectl apply -n argocd -f deploy/argocd/application.yaml
 
 Expected: `matoo` is `Synced` and `Healthy`. Secrets are not in Git, so create them first with `scripts/k8s/deploy.sh`.
 
-Verification status: the Jenkins and Argo CD setup was carried over from the Rust repository, where it was verified. It has not been run from this repository yet.
+Verification status (2026-12-10): a Jenkins run on `main` passed Verify, Images and Deploy, and Argo CD synced the chart to the commit tag; the E2E smoke test passed afterwards. The Images stage builds two native images one after the other; each peaks at about 10.5 GB with `NATIVE_IMAGE_XMX=10g`. Next to minikube (about 5 GB) Docker needs 18 GB or more. With less memory the build swaps for an hour instead of failing.
 
 ## 7. Troubleshooting
 
