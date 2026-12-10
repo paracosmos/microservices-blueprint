@@ -7,6 +7,9 @@ import com.matoo.core.port.CommandPort
 interface FileCommandPort : CommandPort<File> {
     fun deleteById(id: IdType)
 
+    /** Removes the file only while it is still pending; false when it is not. */
+    fun deletePendingById(id: IdType): Boolean
+
     /** Activates the owner's pending file; false when there is none. */
     fun markUploaded(
         fileId: String,

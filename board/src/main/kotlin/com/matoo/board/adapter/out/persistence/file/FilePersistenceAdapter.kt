@@ -26,6 +26,8 @@ class FilePersistenceAdapter(
         fileJpaRepository.softDeleteById(id)
     }
 
+    override fun deletePendingById(id: IdType): Boolean = fileJpaRepository.softDeletePendingById(id) > 0
+
     override fun markUploaded(
         fileId: String,
         userId: String,

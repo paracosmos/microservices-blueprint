@@ -15,6 +15,9 @@ import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.transaction.TxExecutor
 import com.matoo.core.util.CoreUtil
+import kotlinx.coroutines.CancellationException
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.Duration
 import java.time.Instant
@@ -108,11 +111,23 @@ class FileService(
 
     override suspend fun sweepStalePending(now: Instant): Int {
         val stale = txExecutor.readTx { fileQueryPort.findStalePending(now.minus(PENDING_TTL), SWEEP_BATCH) }
-        stale.forEach { file ->
+        return stale.count { sweep(it) }
+    }
+
+    // The record goes first and only while still pending, so a late callback that activated it wins.
+    // One failing object does not hold up the rest of the batch.
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun sweep(file: File): Boolean {
+        if (!txExecutor.tx { fileCommandPort.deletePendingById(file.fileId) }) return false
+        return try {
             storagePort.delete(file.storageKey)
-            txExecutor.tx { fileCommandPort.deleteById(file.fileId) }
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.error("could not remove the unconfirmed object {}", file.storageKey, e)
+            false
         }
-        return stale.size
     }
 
     private fun info(file: File) =
@@ -168,6 +183,7 @@ class FileService(
             .ifBlank { "file" }
 
     private companion object {
+        val logger: Logger = LoggerFactory.getLogger(FileService::class.java)
         const val MAX_NAME_LENGTH = 255
         const val SWEEP_BATCH = 100
 

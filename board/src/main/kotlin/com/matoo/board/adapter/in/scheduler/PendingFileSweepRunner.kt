@@ -57,7 +57,7 @@ class PendingFileSweepRunner(
         }
 
     private companion object {
-        val logger = LoggerFactory.getLogger(PendingFileSweepRunner::class.java)!!
+        val logger = LoggerFactory.getLogger(PendingFileSweepRunner::class.java)
         val EVERY: Duration = Duration.ofMinutes(30)
     }
 }

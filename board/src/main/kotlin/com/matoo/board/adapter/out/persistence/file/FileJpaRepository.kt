@@ -28,6 +28,21 @@ interface FileJpaRepository : JpaRepository<FileEntity, IdType> {
     @Query(
         """
         update FileEntity f
+           set f.deletedAt = :now
+         where f.fileId = :id
+           and f.status = com.matoo.board.domain.model.FileStatus.PENDING
+           and f.deletedAt is null
+        """,
+    )
+    fun softDeletePendingById(
+        @Param("id") id: IdType,
+        @Param("now") now: Instant = Instant.now(),
+    ): Int
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+        """
+        update FileEntity f
            set f.status = com.matoo.board.domain.model.FileStatus.ACTIVE,
                f.updatedAt = :now
          where f.fileId = :id

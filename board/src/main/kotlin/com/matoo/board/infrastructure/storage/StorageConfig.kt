@@ -69,7 +69,7 @@ class StorageConfig : DisposableBean {
     // Built while storage is off as well (empty settings), but never called then.
     private fun s3Client(props: StorageProperties): S3StorageClient {
         val s3 = props.s3
-        val region = Region.of(s3.region)
+        val region = Region.of(s3.region.ifBlank { DEFAULT_REGION })
         val endpoint = s3.endpoint.takeIf { it.isNotBlank() }?.let(URI::create)
         val credentials = credentials(s3)
         val client =
@@ -103,6 +103,7 @@ class StorageConfig : DisposableBean {
         }
 
     private companion object {
+        const val DEFAULT_REGION = "ap-northeast-2"
         const val SECRET_KEY_PREFIX = "sb_secret_"
     }
 }

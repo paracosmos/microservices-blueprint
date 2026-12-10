@@ -55,7 +55,7 @@ class FileServicePresignCallbackTest {
     }
 
     private class FakeQueryPort(
-        private var stored: File?,
+        private val stored: File?,
     ) : FileQueryPort {
         override fun findById(id: IdType): File? = stored?.takeIf { it.fileId == id }
 
@@ -75,6 +75,11 @@ class FileServicePresignCallbackTest {
 
         override fun deleteById(id: IdType) {
             deletedIds += id
+        }
+
+        override fun deletePendingById(id: IdType): Boolean {
+            deletedIds += id
+            return true
         }
 
         override fun markUploaded(
