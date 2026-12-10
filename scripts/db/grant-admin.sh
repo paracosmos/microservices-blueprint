@@ -8,8 +8,9 @@
 #
 # The member signs in again (or refreshes) to get a token with "role":"admin".
 # A network database URL is read from APP__DATABASE__URL only, so its password stays off the
-# command line. Uses psql or mysql when installed, otherwise their Docker image (Linux host network);
-# SQLite needs sqlite3 or python3. Percent-encoded characters in the URL are not decoded.
+# command line. Uses psql or mysql (Oracle client) when installed, otherwise their Docker image (Linux
+# host network); SQLite needs sqlite3 or python3. Percent-encoded characters in the URL are not decoded,
+# and IPv6 host literals are not supported.
 set -eu
 
 revoke=
@@ -34,14 +35,18 @@ if [ -n "${2:-}" ]; then
   esac
 fi
 
-# A withdrawn member is never granted (account recovery would bring the role back); revoke clears any row.
-if [ -n "$revoke" ]; then
-  update="UPDATE users SET role = NULL WHERE email = '$email'"
-else
-  update="UPDATE users SET role = 'admin' WHERE email = '$email' AND deleted_at IS NULL"
-fi
-# Matched rows, not changed rows, so granting twice still reports the member.
-matched="SELECT COUNT(*) FROM users WHERE email = '$email' AND deleted_at IS NULL"
+# Builds the statements for table $1. Only an active member is granted; revoke clears any row with
+# that email. Matched rows, not changed rows, so running twice still reports the member.
+statements() {
+  if [ -n "$revoke" ]; then
+    update="UPDATE $1 SET role = NULL WHERE email = '$email'"
+    matched="SELECT COUNT(*) FROM $1 WHERE email = '$email'"
+  else
+    update="UPDATE $1 SET role = 'admin' WHERE email = '$email' AND deleted_at IS NULL"
+    matched="SELECT COUNT(*) FROM $1 WHERE email = '$email' AND deleted_at IS NULL"
+  fi
+}
+statements users
 
 # Splits scheme://[user[:password]@]host[:port]/db[?query] into variables.
 # The password goes to the client through its environment, never on a command line.
@@ -61,6 +66,7 @@ split_url() {
   port=$2
   [ "$authority" = "$host" ] || port=${authority#*:}
   case "$host" in localhost | 127.0.0.1) local_host=1 ;; *) local_host= ;; esac
+  [ "$host" != "[" ] || { echo "IPv6 host literals are not supported; use a host name" >&2; exit 2; }
 }
 
 # Prints the value of a query parameter, or nothing.
@@ -71,35 +77,52 @@ param() {
 case "$url" in
   postgres://* | postgresql://*)
     split_url "$url" 5432
-    # Same schema as the service (currentSchema), and TLS unless the database is on this machine.
+    # The schema the services use: currentSchema (JDBC) or options search_path (libpq, sqlx).
     schema=$(param currentSchema)
-    case "$schema" in *[!a-zA-Z0-9_]*) echo "unsupported currentSchema: $schema" >&2; exit 2 ;; esac
+    [ -n "$schema" ] || schema=$(param 'options\[search_path\]')
+    [ -n "$schema" ] || schema=$(param options | sed -n 's/.*search_path\(=\|%3[dD]\)\([A-Za-z0-9_]*\).*/\2/p')
+    case "$schema" in *[!a-zA-Z0-9_]*) echo "unsupported schema: $schema" >&2; exit 2 ;; esac
+    # TLS is required unless the database is on this machine.
     sslmode=$(param sslmode)
-    [ -n "$sslmode" ] || { [ -n "$local_host" ] && sslmode=prefer || sslmode=require; }
-    PGOPTIONS=
-    [ -z "$schema" ] || PGOPTIONS="-c search_path=$schema"
+    [ -n "$sslmode" ] || sslmode=$(param ssl-mode)
+    if [ -z "$local_host" ]; then
+      case "$sslmode" in
+        "") sslmode=require ;;
+        disable | allow | prefer) echo "sslmode=$sslmode is refused for a remote database" >&2; exit 2 ;;
+      esac
+    fi
+    [ -n "$sslmode" ] || sslmode=prefer
+    # Named in the SQL itself: a connection pooler may drop startup options such as search_path.
+    [ -z "$schema" ] || statements "\"$schema\".users"
     export PGHOST="$host" PGPORT="$port" PGUSER="$user" PGPASSWORD="$pass" PGDATABASE="$db" \
-      PGSSLMODE="$sslmode" PGOPTIONS
+      PGSSLMODE="$sslmode"
     sql="$update; $matched;"
     if command -v psql >/dev/null 2>&1; then
       changed=$(printf '%s\n' "$sql" | psql -X -v ON_ERROR_STOP=1 -qAt)
     else
       changed=$(printf '%s\n' "$sql" | docker run --rm -i --network host \
-        -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE -e PGSSLMODE -e PGOPTIONS \
+        -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE -e PGSSLMODE \
         postgres:17-alpine psql -X -v ON_ERROR_STOP=1 -qAt)
     fi
     ;;
   mysql://*)
     split_url "$url" 3306
     export MYSQL_PWD="$pass"
-    ssl=--ssl-mode=REQUIRED
-    [ -z "$local_host" ] || ssl=--ssl-mode=PREFERRED
+    ssl=$(param ssl-mode | tr '[:lower:]' '[:upper:]')
+    if [ -z "$local_host" ]; then
+      case "$ssl" in
+        "") ssl=REQUIRED ;;
+        DISABLED | PREFERRED) echo "ssl-mode=$ssl is refused for a remote database" >&2; exit 2 ;;
+      esac
+    fi
+    [ -n "$ssl" ] || ssl=PREFERRED
     sql="$update; $matched;"
-    if command -v mysql >/dev/null 2>&1; then
-      changed=$(mysql "$ssl" -h "$host" -P "$port" -u "$user" -N -B "$db" -e "$sql")
+    # TCP even for localhost (the client would use the socket); --ssl-mode needs the Oracle client.
+    if command -v mysql >/dev/null 2>&1 && ! mysql --version | grep -qi mariadb; then
+      changed=$(mysql --protocol=TCP --ssl-mode="$ssl" -h "$host" -P "$port" -u "$user" -N -B "$db" -e "$sql")
     else
       changed=$(docker run --rm -e MYSQL_PWD --network host mysql:8.4 \
-        mysql "$ssl" -h "$host" -P "$port" -u "$user" -N -B "$db" -e "$sql")
+        mysql --protocol=TCP --ssl-mode="$ssl" -h "$host" -P "$port" -u "$user" -N -B "$db" -e "$sql")
     fi
     ;;
   *.sqlite | *.db | sqlite:*)

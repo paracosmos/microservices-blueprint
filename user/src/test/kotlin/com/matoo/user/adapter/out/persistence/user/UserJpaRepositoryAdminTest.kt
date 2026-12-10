@@ -53,5 +53,7 @@ class UserJpaRepositoryAdminTest {
         userRepository.grantAdmin("u-c")
         userRepository.softDeleteById("u-c")
         assertFalse(userRepository.existsByRole(AdminAccount.ROLE))
+        userRepository.restoreByUserId("u-c")
+        assertFalse(userRepository.existsByRole(AdminAccount.ROLE), "a restored account must not come back as admin")
     }
 }

@@ -19,7 +19,7 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
     @Query(
         """
         update UserEntity u
-           set u.deletedAt = :now
+           set u.deletedAt = :now, u.role = null
          where u.userId = :id
            and u.deletedAt is null
         """,

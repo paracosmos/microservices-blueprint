@@ -93,7 +93,14 @@ There is no default admin account and no API that grants the role. Pick one of t
    scripts/db/grant-admin.sh --revoke alice@example.com
    ```
 
-   Expected: `granted admin to alice@example.com`. An unknown or withdrawn member prints `no member with email ...` and exits 1. Use the URL user runs with, `currentSchema` and `sslmode` included: the script works in that schema and requires TLS for a database that is not on this machine. Pass it through the environment, never as an argument.
+   Expected: `granted admin to alice@example.com`. An unknown member prints `no member with email ...` and exits 1; a withdrawn member is never granted. Revoking takes effect when the member's access token expires (`APP__AUTH__JWT__ACCESS_TTL_SECS`, 15 minutes by default); refreshing reads the role again.
+
+   The script reads only `APP__DATABASE__URL`, so the password stays off the command line and out of the shell history. It works in the schema the URL names (`currentSchema`, which the deploy scripts add as `<prefix>_user`) and requires TLS for a database that is not on this machine. For fly.io (or `.env.k8s`), build the URL the way the deploy scripts do, in a subshell:
+
+   ```sh
+   ( envfile=.env.fly prefix=<prefix>; . scripts/lib/spring-env.sh
+     APP__DATABASE__URL="$(with_schema "$(val USER_DATABASE_URL)" "${prefix}_user")" scripts/db/grant-admin.sh alice@example.com )
+   ```
 
 2. Create the first admin at startup, for a fresh deployment. Set both `APP__ADMIN__BOOTSTRAP_EMAIL` and `APP__ADMIN__BOOTSTRAP_PASSWORD` in `.env.fly` or `.env.k8s` (never in the repository) and deploy. user creates that admin only while no admin exists and the email is not a member yet; it never changes an existing member. Only one of the two set, a bad email or a password outside 15 to 128 characters stops user at startup. Then remove the pair: empty both lines and redeploy on Kubernetes; on fly.io also run
 
@@ -110,6 +117,8 @@ There is no default admin account and no API that grants the role. Pick one of t
    ```
 
    This is a compromise for local development: run on your machine, since a container's stderr ends up in its logs (in compose the database host is `postgres`, so the seed is skipped with a warning). It is on for the local profile (`admin.local-seed` in `application.yml`; `APP__ADMIN__LOCAL_SEED=false` turns it off), and a start with it on and any other profile active fails. Lost the password? Promote another member with the script, or empty the local database.
+
+Admin API: `DELETE /api/v1/admin/posts/{id}` removes any post with its comments (204; 401 without a token, 403 unless the token's role is `admin`, 404 for a missing post). A client-sent `x-user-role` is dropped at the edge, so only the token's claim counts.
 
 ### 3-3. Terms and consent
 

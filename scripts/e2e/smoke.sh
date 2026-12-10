@@ -56,6 +56,9 @@ check "token subject present" yes "$([ -n "$sub" ] && [ "$sub" != null ] && echo
 check "post written as the token's member, forged x-user-id dropped" "$sub" "$(printf '%s' "$post" | jq -r '.authorId')"
 
 post_id=$(printf '%s' "$post" | jq -r '.id')
+check "admin route needs a token" 401 "$(status -X DELETE "$edge/api/v1/admin/posts/$post_id")"
+check "forged x-user-role dropped: a member is not an admin" 403 \
+  "$(status -X DELETE "$edge/api/v1/admin/posts/$post_id" -H "authorization: Bearer $access" -H 'x-user-role: admin')"
 check "comment on the post" 201 \
   "$(status -X POST "$edge/api/v1/posts/$post_id/comments" -H "authorization: Bearer $access" -H 'content-type: application/json' -d '{"body":"nice"}')"
 check "public comment list shows the comment" 1 \
