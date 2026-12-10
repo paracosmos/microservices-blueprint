@@ -9,6 +9,9 @@ interface UserQueryPort : QueryPort<User> {
 
     fun existsByEmail(email: String): Boolean
 
+    /** Whether an active member has the admin role. */
+    fun existsActiveAdmin(): Boolean
+
     fun restoreByUserId(userId: IdType): Int
 
     // userId of a withdrawn (soft-deleted) account. null for active or missing accounts.

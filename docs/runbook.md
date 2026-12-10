@@ -69,11 +69,7 @@ Limits: Envoy allows 20 calls a minute to `/api/v1/auth/*` and to recovery, and 
 
 Redis keeps the sessions, so keep its eviction policy at `noeviction` (the Redis Cloud default) and use a single-node database, not Redis Cluster: the scripts build key names at run time. Each rotation leaves a small spent-token record for the refresh lifetime, so an active session holds about one key per refresh (roughly 1,300 over 14 days at one refresh every 15 minutes).
 
-Admin role: there is no API that grants it. Set it in the user database, then sign in again; the access token gets `"role":"admin"`.
-
-```sh
-psql "postgres://user:user@localhost:5432/user" -c "UPDATE users SET role = 'admin' WHERE email = 'alice@example.com'"
-```
+Admin accounts: see 3-2.
 
 Passwords are hashed with Argon2id in the same format as the Rust services. Hashes made with bcrypt by earlier versions still verify.
 
@@ -82,6 +78,35 @@ Clean up:
 ```sh
 docker compose -f deploy/compose/dev.yml down -v
 ```
+
+### 3-2. Admin accounts
+
+There is no default admin account and no API that grants the role. Pick one of three ways; the member signs in again (or refreshes) and the access token gets `"role":"admin"`.
+
+1. Promote a member who has signed up (the usual way, any environment). The script reads the user database URL from `APP__DATABASE__URL` and uses `psql` or `mysql`, or the database's Docker image when the client is not installed.
+
+   ```sh
+   scripts/db/grant-admin.sh alice@example.com                     # APP__DATABASE__URL
+   scripts/db/grant-admin.sh --revoke alice@example.com
+   ```
+
+   Expected: `granted admin to alice@example.com`. An unknown email prints `no member with email ...` and exits 1.
+
+2. Create the first admin at startup, for a fresh deployment. Set both `APP__ADMIN__BOOTSTRAP_EMAIL` and `APP__ADMIN__BOOTSTRAP_PASSWORD` in `.env.fly` or `.env.k8s` (never in the repository) and deploy. user creates that admin only while no admin exists and the email is not a member yet; it never changes an existing member. Only one of the two set, a bad email or a password outside 15 to 128 characters stops user at startup. Then remove the pair: empty both lines and redeploy on Kubernetes; on fly.io also run
+
+   ```sh
+   fly secrets unset APP__ADMIN__BOOTSTRAP_EMAIL APP__ADMIN__BOOTSTRAP_PASSWORD -a <prefix>-user
+   ```
+
+   because an empty value in `.env.fly` does not remove a secret that is already set. Until the pair is removed, user logs a warning at every start.
+
+3. Local profile only: a seed admin. When no admin exists and the database is on this machine (`localhost`), user creates `admin@example.com` with a random password and prints it once to stderr, not to any log sink:
+
+   ```text
+   seed admin admin@example.com password: ...
+   ```
+
+   This is a compromise for local development. It is on in `user/src/main/resources/application-local.yml` (`admin.local-seed`), and any other profile with it on refuses to start. Lost the password? Promote another member with the script, or delete the row in the local database.
 
 ## 4. Images
 

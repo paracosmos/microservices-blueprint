@@ -43,6 +43,8 @@ class UserApplicationServiceSigninLocalTest {
 
         override fun findById(id: IdType): User? = byEmail.values.firstOrNull { it.userId == id }
 
+        override fun existsActiveAdmin(): Boolean = false
+
         override fun existsByEmail(email: String): Boolean = email in byEmail
 
         override fun restoreByUserId(userId: IdType): Int = 0
@@ -52,6 +54,8 @@ class UserApplicationServiceSigninLocalTest {
         override fun save(data: User): User = data.also { saved += it }
 
         override fun deleteById(id: IdType) {}
+
+        override fun grantAdmin(userId: IdType) {}
     }
 
     private fun user(

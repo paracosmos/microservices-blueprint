@@ -31,6 +31,12 @@ class UserPersistenceAdapter(
 
     override fun findDeletedUserIdByEmail(email: String): IdType? = userJpaRepository.findDeletedUserIdByEmail(email)
 
+    override fun grantAdmin(userId: IdType) {
+        userJpaRepository.grantAdmin(userId)
+    }
+
+    override fun existsActiveAdmin(): Boolean = userJpaRepository.existsActiveAdmin()
+
     override fun deleteById(id: IdType) {
         userJpaRepository.softDeleteById(id)
     }
