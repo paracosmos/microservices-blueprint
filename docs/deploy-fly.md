@@ -60,7 +60,21 @@ amd64 머신(Linux)이 있으면 `scripts/fly/deploy.sh`가 로컬에서 빌드�
 1. `brew install flyctl` 후 `fly auth login`
 2. Supabase 프로젝트 2개(user, board), 리전 도쿄. Session pooler(5432) 연결 정보.
 3. Redis Cloud 무료 DB(도쿄 권장).
-4. `.env.fly.sample`을 `.env.fly`로 복사해 채운다. 다른 앱과 DB를 같이 쓰면 `USER_DB_SCHEMA`, `POST_DB_SCHEMA`로 스키마를 나눈다(Flyway가 만든다). JWT 키는 `scripts/gen-jwt-keys.sh` 출력을 붙여 넣는다. `.env.fly`와 `.keys/`는 커밋되지 않는다.
+4. `.env.fly.sample`을 `.env.fly`로 복사해 채운다. `.env.fly`와 `.keys/`는 커밋되지 않는다.
+
+`.env.fly`의 키는 Rust 저장소와 같다. 같은 파일에서 `FLY_APP_PREFIX`만 바꾸면 된다. `scripts/fly/deploy.sh`가 그 키를 Spring이 읽는 이름으로 바꿔 fly secrets에 넣는다.
+
+| `.env.fly` (Rust와 공통) | Spring이 받는 값 |
+|---|---|
+| `USER_DATABASE_URL`, `BOARD_DATABASE_URL` (`postgres://`) | `USER_DB_*`, `POST_DB_*` (JDBC URL, 사용자, 비밀번호, 스키마 `<접두사>_user`, `<접두사>_board`) |
+| `REDIS_URL` | `REDIS_HOST`, `SPRING_DATA_REDIS_PORT`, `REDIS_USERNAME`, `REDIS_PASSWORD` |
+| `OTLP_ENDPOINT`, `OTLP_AUTHORIZATION` | `MANAGEMENT_OTLP_TRACING_*`, `TRACING_SAMPLE_RATE` |
+| `APP__AUTH__OAUTH__GOOGLE__*` | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_OAUTH_REDIRECT` |
+| (없음, `.keys/`에서 생성) | `JWT_*` (`scripts/gen-jwt-keys.sh`, Rust와 같은 방식) |
+
+- 이 저장소에만 있는 키: 메일(Gmail, SES), 웹 푸시(VAPID), S3, Supabase 스토리지. Rust 서비스에 없는 기능이다.
+- Rust에만 있는 키: `FLY_TELEMETRY=sidecar`(Alloy 사이드카), `OPENSEARCH_URL`, `SENTRY_DSN`, Apple 로그인. 이 저장소는 읽지 않는다.
+- 스키마를 나눠 Rust 서비스와 같은 DB를 쓸 수 있다. Redis 스트림 이름도 다르다(Rust `board.events`, 이 저장소 `comment.created`).
 
 ## 배포
 
@@ -73,7 +87,7 @@ TAG=<tag> SKIP_BUILD=1 scripts/fly/deploy.sh   # 미리 빌드한 이미지 그�
 스크립트가 하는 일:
 
 1. 앱이 없으면 `fly apps create`. 이미지는 `registry.fly.io/<앱>:<태그>`로 push하고 `fly deploy --image`로 배포한다
-2. `.env.fly`의 키를 서비스별로 나눠 `fly secrets import --stage`(다음 배포 때 반영). 빈 값은 넣지 않는다
+2. `.env.fly`의 키를 위 표대로 바꿔 서비스별로 `fly secrets import --stage`(다음 배포 때 반영). 빈 값은 넣지 않는다
 3. user, board는 `--no-public-ips --flycast`로 사설 주소만 받는다. DB 마이그레이션은 서비스가 시작할 때 Flyway가 한다
 4. edge는 `scripts/envoy/render.sh`로 Envoy 설정을 만든다. upstream은 `<접두사>-user.flycast`, `<접두사>-board.flycast`이고 CORS는 `CORS_ALLOWED_ORIGINS`다. 그 설정을 이미지에 넣어 배포한다. 공개키는 user가 JWKS로 내놓으므로 edge에는 비밀값이 없다
 
