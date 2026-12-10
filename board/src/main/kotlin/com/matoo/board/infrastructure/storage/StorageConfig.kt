@@ -2,10 +2,12 @@ package com.matoo.board.infrastructure.storage
 
 import com.matoo.board.adapter.out.client.S3StorageClient
 import com.matoo.board.adapter.out.client.SupabaseStorageClient
+import com.matoo.board.adapter.out.client.dto.SignedUploadResponse
 import com.matoo.board.adapter.out.storage.S3StorageAdapter
 import com.matoo.board.adapter.out.storage.SupabaseStorageAdapter
 import com.matoo.board.application.port.out.file.FileStoragePort
 import com.matoo.board.domain.model.StorageProvider
+import org.springframework.aot.hint.annotation.RegisterReflectionForBinding
 import org.springframework.beans.factory.DisposableBean
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -28,6 +30,7 @@ import java.net.URI
  * Chosen at run time in the bean method, not by a bean condition: a native image fixes conditions at build time.
  */
 @Configuration
+@RegisterReflectionForBinding(SignedUploadResponse::class)
 @EnableConfigurationProperties(StorageProperties::class)
 class StorageConfig : DisposableBean {
     private val closeables = mutableListOf<AutoCloseable>()
@@ -66,7 +69,7 @@ class StorageConfig : DisposableBean {
     // Built while storage is off as well (empty settings), but never called then.
     private fun s3Client(props: StorageProperties): S3StorageClient {
         val s3 = props.s3
-        val region = Region.of(s3.region.ifBlank { DEFAULT_REGION })
+        val region = Region.of(s3.region)
         val endpoint = s3.endpoint.takeIf { it.isNotBlank() }?.let(URI::create)
         val credentials = credentials(s3)
         val client =
@@ -94,13 +97,12 @@ class StorageConfig : DisposableBean {
 
     private fun credentials(s3: StorageProperties.S3): AwsCredentialsProvider =
         if (s3.accessKeyId.isBlank() || s3.secretAccessKey.isBlank()) {
-            DefaultCredentialsProvider.builder().build()
+            DefaultCredentialsProvider.builder().build().also { closeables += it }
         } else {
             StaticCredentialsProvider.create(AwsBasicCredentials.create(s3.accessKeyId, s3.secretAccessKey))
         }
 
     private companion object {
-        const val DEFAULT_REGION = "ap-northeast-2"
-        const val SECRET_KEY_PREFIX = "sb_"
+        const val SECRET_KEY_PREFIX = "sb_secret_"
     }
 }

@@ -3,6 +3,7 @@ package com.matoo.board.application.port.`in`
 import com.matoo.board.application.model.FileInfo
 import com.matoo.board.application.model.PresignCommand
 import com.matoo.board.application.model.PresignResult
+import java.time.Instant
 
 interface FileUseCase {
     /** False when the file does not exist or is not the caller's. */
@@ -21,4 +22,7 @@ interface FileUseCase {
         userId: String,
         fileId: String,
     ): FileInfo?
+
+    /** Removes pending files, with their objects, that were never confirmed in time; answers how many. */
+    suspend fun sweepStalePending(now: Instant): Int
 }

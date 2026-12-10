@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 
-@Tag(name = "Board File", description = "Board file upload and delete API (authentication required)")
+@Tag(name = "Board File", description = "Board file presign, confirm and delete API (authentication required)")
 @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 @Validated
 @RestController

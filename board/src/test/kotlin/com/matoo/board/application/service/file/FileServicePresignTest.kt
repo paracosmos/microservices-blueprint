@@ -15,6 +15,7 @@ import com.matoo.core.support.exception.ErrorCode
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -66,6 +67,11 @@ class FileServicePresignTest {
         ): Boolean = true
 
         override fun findById(id: IdType): File? = saved.firstOrNull { it.fileId == id }
+
+        override fun findStalePending(
+            before: Instant,
+            limit: Int,
+        ): List<File> = emptyList()
     }
 
     private val storage = RecordingStorage()

@@ -44,6 +44,16 @@ class StoragePropertiesTest {
     }
 
     @Test
+    fun `a publishable key or a plain http url is refused`() {
+        assertEquals(1, supabase.copy(supabase = supabase.supabase.copy(secretKey = "sb_publishable_x")).missing().size)
+        assertEquals(
+            listOf("APP__STORAGE__SUPABASE__URL"),
+            supabase.copy(supabase = supabase.supabase.copy(url = "http://ref.supabase.co")).missing(),
+        )
+        assertEquals(emptyList(), supabase.copy(supabase = supabase.supabase.copy(url = "http://localhost:54321")).missing())
+    }
+
+    @Test
     fun `secrets stay out of toString`() {
         val text = supabase.toString()
 

@@ -55,7 +55,11 @@ class S3StorageClient(
                             .contentRange()
                             ?.substringAfterLast('/')
                             ?.toLongOrNull()
-                    StoredObjectHead(size = size ?: stream.response().contentLength(), prefix = stream.readNBytes(length))
+                    StoredObjectHead(
+                        size = size ?: stream.response().contentLength(),
+                        prefix = stream.readNBytes(length),
+                        contentType = stream.response().contentType(),
+                    )
                 }
             } catch (e: S3Exception) {
                 if (e.statusCode() != HTTP_NOT_FOUND) throw e

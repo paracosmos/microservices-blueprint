@@ -3,6 +3,7 @@ package com.matoo.board.infrastructure.storage
 import com.matoo.board.domain.model.StorageProvider
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.web.util.UriUtils
+import java.net.URI
 import java.nio.charset.StandardCharsets
 
 /** File storage settings (APP__STORAGE__*). Off by default; the file endpoints then answer 503. */
@@ -24,7 +25,7 @@ data class StorageProperties(
 
     /** An empty endpoint means AWS; empty keys mean the AWS default credential chain. */
     data class S3(
-        val region: String = "",
+        val region: String = "ap-northeast-2",
         val endpoint: String = "",
         val accessKeyId: String = "",
         val secretAccessKey: String = "",
@@ -40,7 +41,7 @@ data class StorageProperties(
                 add("APP__STORAGE__BUCKET" to bucket)
                 when (provider) {
                     StorageProvider.SUPABASE -> {
-                        add("APP__STORAGE__SUPABASE__URL" to supabase.url)
+                        add("APP__STORAGE__SUPABASE__URL" to supabase.url.takeIf { isSecure(it) }.orEmpty())
                         add("APP__STORAGE__SUPABASE__SECRET_KEY" to supabase.secretKey)
                     }
 
@@ -49,11 +50,21 @@ data class StorageProperties(
                     }
                 }
             }
+        val publishable =
+            provider == StorageProvider.SUPABASE && supabase.secretKey.startsWith("sb_publishable_")
         val halfKeys =
             provider == StorageProvider.S3 && s3.accessKeyId.isBlank() != s3.secretAccessKey.isBlank()
         val keyPair =
             if (halfKeys) listOf("APP__STORAGE__S3__ACCESS_KEY_ID and APP__STORAGE__S3__SECRET_ACCESS_KEY together") else emptyList()
-        return required.filter { it.second.isBlank() }.map { it.first } + keyPair
+        val notSecret =
+            if (publishable) {
+                listOf(
+                    "a secret key, not a publishable one, in APP__STORAGE__SUPABASE__SECRET_KEY",
+                )
+            } else {
+                emptyList()
+            }
+        return required.filter { it.second.isBlank() }.map { it.first } + keyPair + notSecret
     }
 
     /** Base of the public object URLs: the configured one, else the provider's own public address. */
@@ -76,6 +87,14 @@ data class StorageProperties(
             }.trimEnd('/')
 
     private companion object {
+        val LOOPBACK = setOf("localhost", "127.0.0.1", "[::1]")
+
+        // The key travels in a header, so only https, or http to this machine.
+        fun isSecure(url: String): Boolean {
+            val uri = runCatching { URI(url) }.getOrNull() ?: return false
+            return uri.scheme == "https" || (uri.scheme == "http" && uri.host in LOOPBACK)
+        }
+
         fun mask(secret: String) = if (secret.isEmpty()) "" else "****"
 
         fun encode(segment: String): String = UriUtils.encodePathSegment(segment, StandardCharsets.UTF_8)

@@ -16,6 +16,8 @@ import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.transaction.TxExecutor
 import com.matoo.core.util.CoreUtil
 import org.springframework.stereotype.Service
+import java.time.Duration
+import java.time.Instant
 
 @Service
 class FileService(
@@ -96,8 +98,21 @@ class FileService(
         val head = storagePort.readHead(file.storageKey, FileType.SIGNATURE_LENGTH) ?: return null
         rejectUnlessMatches(file, head)
 
-        txExecutor.tx { fileCommandPort.markUploaded(fileId, userId) }
-        return info(file)
+        if (txExecutor.tx { fileCommandPort.markUploaded(fileId, userId) }) return info(file)
+        // Another callback activated it first, or a delete won the race.
+        return txExecutor
+            .readTx { fileQueryPort.findById(fileId) }
+            ?.takeIf { it.isOwnedBy(userId) && it.status == FileStatus.ACTIVE }
+            ?.let { info(it) }
+    }
+
+    override suspend fun sweepStalePending(now: Instant): Int {
+        val stale = txExecutor.readTx { fileQueryPort.findStalePending(now.minus(PENDING_TTL), SWEEP_BATCH) }
+        stale.forEach { file ->
+            storagePort.delete(file.storageKey)
+            txExecutor.tx { fileCommandPort.deleteById(file.fileId) }
+        }
+        return stale.size
     }
 
     private fun info(file: File) =
@@ -109,24 +124,30 @@ class FileService(
             url = storagePort.publicUrl(file.storageKey),
         )
 
-    // A stored object whose real size or content differs from what was signed is removed, then refused (413 or 415).
+    // A stored object that differs from what was signed is removed, then refused (400, 413 or 415).
+    // The record stays pending, so the sweep removes a re-upload to the still valid URL as well.
     private suspend fun rejectUnlessMatches(
         file: File,
         head: StoredObjectHead,
     ) {
         val failure = runCatching { verifyStoredObject(file, head) }.exceptionOrNull() ?: return
         storagePort.delete(file.storageKey)
-        txExecutor.tx { fileCommandPort.deleteById(file.fileId) }
         throw failure
     }
 
-    // An unknown size (negative) counts as too large.
+    // An unknown size (negative) counts as too large; the stored Content-Type is what the store serves.
     private fun verifyStoredObject(
         file: File,
         head: StoredObjectHead,
     ) {
         File.requireWithinSizeLimit(if (head.size < 0) Long.MAX_VALUE else head.size)
-        if (FileType.detect(head.prefix).mimeType != file.mimeType) {
+        if (head.size != file.fileSize) throw DomainException(ErrorCode.BAD_REQUEST, "size differs from the presign")
+        val served =
+            head.contentType
+                ?.substringBefore(';')
+                ?.trim()
+                ?.lowercase()
+        if (served != file.mimeType || FileType.detect(head.prefix).mimeType != file.mimeType) {
             throw DomainException(ErrorCode.UNSUPPORTED_MEDIA_TYPE, "Unsupported Media Type")
         }
     }
@@ -148,5 +169,9 @@ class FileService(
 
     private companion object {
         const val MAX_NAME_LENGTH = 255
+        const val SWEEP_BATCH = 100
+
+        // Longer than the longest signed upload URL (2 hours), so no upload can land after the sweep.
+        val PENDING_TTL: Duration = Duration.ofHours(3)
     }
 }

@@ -4,7 +4,6 @@ import com.matoo.board.adapter.out.client.dto.SignedUploadResponse
 import com.matoo.board.application.model.StoredObjectHead
 import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.reactor.awaitSingleOrNull
-import org.springframework.aot.hint.annotation.RegisterReflectionForBinding
 import org.springframework.core.io.buffer.DataBuffer
 import org.springframework.core.io.buffer.DataBufferUtils
 import org.springframework.http.HttpHeaders
@@ -16,7 +15,6 @@ import reactor.core.publisher.Mono
 import java.nio.charset.StandardCharsets
 
 /** Supabase Storage REST API for one bucket; [webClient] carries the base URL and the service key. */
-@RegisterReflectionForBinding(SignedUploadResponse::class)
 class SupabaseStorageClient(
     private val webClient: WebClient,
     supabaseUrl: String,
@@ -56,16 +54,17 @@ class SupabaseStorageClient(
                     val size =
                         headers.getFirst(HttpHeaders.CONTENT_RANGE)?.substringAfterLast('/')?.toLongOrNull()
                             ?: headers.contentLength
+                    val contentType = headers.getFirst(HttpHeaders.CONTENT_TYPE)
                     DataBufferUtils
                         .takeUntilByteCount(resp.bodyToFlux(DataBuffer::class.java), length.toLong())
                         .let { DataBufferUtils.join(it) }
                         .map { buffer ->
                             try {
-                                StoredObjectHead(size, ByteArray(buffer.readableByteCount()).also { buffer.read(it) })
+                                StoredObjectHead(size, ByteArray(buffer.readableByteCount()).also { buffer.read(it) }, contentType)
                             } finally {
                                 DataBufferUtils.release(buffer)
                             }
-                        }.defaultIfEmpty(StoredObjectHead(size, ByteArray(0)))
+                        }.defaultIfEmpty(StoredObjectHead(size, ByteArray(0), contentType))
                 }
             }.awaitSingleOrNull()
 

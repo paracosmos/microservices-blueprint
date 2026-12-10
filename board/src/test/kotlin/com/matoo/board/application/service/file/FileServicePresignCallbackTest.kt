@@ -14,6 +14,7 @@ import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
+import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
@@ -54,12 +55,19 @@ class FileServicePresignCallbackTest {
     }
 
     private class FakeQueryPort(
-        private val stored: File?,
+        private var stored: File?,
     ) : FileQueryPort {
         override fun findById(id: IdType): File? = stored?.takeIf { it.fileId == id }
+
+        override fun findStalePending(
+            before: Instant,
+            limit: Int,
+        ): List<File> = listOfNotNull(stored?.takeIf { it.status == FileStatus.PENDING })
     }
 
-    private class FakeCommandPort : FileCommandPort {
+    private class FakeCommandPort(
+        private val activates: Boolean = true,
+    ) : FileCommandPort {
         var markUploadedCalls = 0
         val deletedIds = mutableListOf<String>()
 
@@ -74,7 +82,7 @@ class FileServicePresignCallbackTest {
             userId: String,
         ): Boolean {
             markUploadedCalls++
-            return true
+            return activates
         }
     }
 
@@ -105,7 +113,7 @@ class FileServicePresignCallbackTest {
     @Test
     fun `presignCallback activates a stored object whose bytes match the signed type`() {
         val command = FakeCommandPort()
-        val storage = FakeStoragePort(StoredObjectHead(size = 123, prefix = pngPrefix))
+        val storage = FakeStoragePort(StoredObjectHead(size = 123, prefix = pngPrefix, contentType = "image/png"))
         val svc = service(FakeQueryPort(pendingFile("p-1")), command, storage)
 
         val result = runBlocking { svc.presignCallback(userId = "owner", fileId = "p-1") }
@@ -118,27 +126,76 @@ class FileServicePresignCallbackTest {
     @Test
     fun `presignCallback removes and refuses an object that is not the signed type`() {
         val command = FakeCommandPort()
-        val storage = FakeStoragePort(StoredObjectHead(size = 20, prefix = "<html><script>".toByteArray()))
+        val storage = FakeStoragePort(StoredObjectHead(size = 123, prefix = "<html><script>".toByteArray(), contentType = "image/png"))
         val svc = service(FakeQueryPort(pendingFile("p-2")), command, storage)
 
         val error = assertFailsWith<DomainException> { runBlocking { svc.presignCallback(userId = "owner", fileId = "p-2") } }
 
         assertEquals(ErrorCode.UNSUPPORTED_MEDIA_TYPE, error.errorCode)
         assertEquals(listOf("files/p-2/secret.png"), storage.deleted)
-        assertEquals(listOf("p-2"), command.deletedIds)
+        assertTrue(command.deletedIds.isEmpty(), "the record stays pending for the sweep")
         assertEquals(0, command.markUploadedCalls)
     }
 
     @Test
     fun `presignCallback removes and refuses an object over the size limit`() {
         val command = FakeCommandPort()
-        val storage = FakeStoragePort(StoredObjectHead(size = File.MAX_BYTES + 1, prefix = pngPrefix))
+        val storage = FakeStoragePort(StoredObjectHead(size = File.MAX_BYTES + 1, prefix = pngPrefix, contentType = "image/png"))
         val svc = service(FakeQueryPort(pendingFile("p-3")), command, storage)
 
         val error = assertFailsWith<DomainException> { runBlocking { svc.presignCallback(userId = "owner", fileId = "p-3") } }
 
         assertEquals(ErrorCode.PAYLOAD_TOO_LARGE, error.errorCode)
-        assertEquals(listOf("p-3"), command.deletedIds)
+        assertEquals(listOf("files/p-3/secret.png"), storage.deleted)
+    }
+
+    @Test
+    fun `presignCallback refuses an object of another size than signed`() {
+        val storage = FakeStoragePort(StoredObjectHead(size = 124, prefix = pngPrefix, contentType = "image/png"))
+        val svc = service(FakeQueryPort(pendingFile("p-5")), FakeCommandPort(), storage)
+
+        val error = assertFailsWith<DomainException> { runBlocking { svc.presignCallback(userId = "owner", fileId = "p-5") } }
+
+        assertEquals(ErrorCode.BAD_REQUEST, error.errorCode)
+        assertEquals(listOf("files/p-5/secret.png"), storage.deleted)
+    }
+
+    @Test
+    fun `presignCallback refuses png bytes that the store serves as html`() {
+        val storage = FakeStoragePort(StoredObjectHead(size = 123, prefix = pngPrefix, contentType = "text/html; charset=utf-8"))
+        val svc = service(FakeQueryPort(pendingFile("p-6")), FakeCommandPort(), storage)
+
+        val error = assertFailsWith<DomainException> { runBlocking { svc.presignCallback(userId = "owner", fileId = "p-6") } }
+
+        assertEquals(ErrorCode.UNSUPPORTED_MEDIA_TYPE, error.errorCode)
+        assertEquals(listOf("files/p-6/secret.png"), storage.deleted)
+    }
+
+    @Test
+    fun `presignCallback accepts a stored type with parameters and another case`() {
+        val storage = FakeStoragePort(StoredObjectHead(size = 123, prefix = pngPrefix, contentType = "Image/PNG; x=1"))
+        val svc = service(FakeQueryPort(pendingFile("p-7")), FakeCommandPort(), storage)
+
+        assertEquals("p-7", runBlocking { svc.presignCallback(userId = "owner", fileId = "p-7") }?.fileId)
+    }
+
+    @Test
+    fun `presignCallback answers null when a delete won the race`() {
+        val storage = FakeStoragePort(StoredObjectHead(size = 123, prefix = pngPrefix, contentType = "image/png"))
+        val svc = service(FakeQueryPort(pendingFile("p-8")), FakeCommandPort(activates = false), storage)
+
+        assertNull(runBlocking { svc.presignCallback(userId = "owner", fileId = "p-8") })
+    }
+
+    @Test
+    fun `sweep removes stale pending objects and records`() {
+        val command = FakeCommandPort()
+        val storage = FakeStoragePort()
+        val svc = service(FakeQueryPort(pendingFile("p-9")), command, storage)
+
+        assertEquals(1, runBlocking { svc.sweepStalePending(Instant.now()) })
+        assertEquals(listOf("files/p-9/secret.png"), storage.deleted)
+        assertEquals(listOf("p-9"), command.deletedIds)
     }
 
     @Test
