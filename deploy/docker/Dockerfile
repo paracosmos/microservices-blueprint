@@ -71,5 +71,7 @@ COPY --from=jvm-builder /app.jar /app/app.jar
 USER 65532:65532
 # The heap takes 70% of the container limit; the rest is metaspace, code
 # cache, threads and direct buffers. SerialGC: one or two CPUs per pod.
-ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=70 -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError"
-ENTRYPOINT ["/usr/bin/java", "-jar", "/app/app.jar"]
+# Flags in the entrypoint, not JAVA_TOOL_OPTIONS: fly multi-container
+# Machines cut an image ENV value at its first "=".
+ENTRYPOINT ["/usr/bin/java", "-XX:MaxRAMPercentage=70", "-XX:+UseSerialGC", \
+  "-XX:+ExitOnOutOfMemoryError", "-jar", "/app/app.jar"]
