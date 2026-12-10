@@ -59,11 +59,9 @@ springdoc:
   swagger-ui:
     enabled: false
 
-# No default admin (runbook 3-5b). The bootstrap pair is env-only: APP__ADMIN__BOOTSTRAP_{EMAIL,PASSWORD}.
+# No default admin (runbook: Admin accounts). The bootstrap pair is read from the environment as written.
 admin:
-  bootstrap-email: ${APP__ADMIN__BOOTSTRAP_EMAIL:}
-  bootstrap-password: ${APP__ADMIN__BOOTSTRAP_PASSWORD:}
-  # Local profile only (on in application-local.yml); any other profile refuses to start with it on.
+  # On for the local profile (document below); any other profile refuses to start with it on.
   local-seed: ${APP__ADMIN__LOCAL_SEED:false}
 
 # Web push. Off by default (APP__PUSH__ENABLED): sends are skipped.
@@ -194,3 +192,12 @@ management:
           endpoint: ${APP__TELEMETRY__OTLP__ENDPOINT:http://localhost:4318}/v1/logs
           headers:
             Authorization: ${APP__TELEMETRY__OTLP__HEADERS__AUTHORIZATION:}
+
+---
+# Local-only compromise: seed admin@example.com into an empty database, password printed once to stderr.
+spring:
+  config:
+    activate:
+      on-profile: local
+admin:
+  local-seed: ${APP__ADMIN__LOCAL_SEED:true}

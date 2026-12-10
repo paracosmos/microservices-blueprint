@@ -8,60 +8,69 @@ import kotlin.test.assertIs
 
 class AdminPlanTest {
     private val localDb = "jdbc:postgresql://localhost:5432/user"
+    private val local = listOf("local")
 
-    private fun props(
+    private fun plan(
         email: String = "",
         password: String = "",
         seed: Boolean = false,
-    ) = AdminProperties(email, password, seed)
+        profiles: List<String> = listOf("fly"),
+        url: String? = null,
+    ) = AdminPlan.of(email, password, seed, profiles, url)
 
     @Test
     fun `nothing unless configured`() {
-        listOf("local", "k8s", "fly").forEach { assertEquals(AdminPlan.Nothing, AdminPlan.of(props(), it, localDb)) }
+        listOf("local", "k8s", "fly").forEach { assertEquals(AdminPlan.None, plan(profiles = listOf(it), url = localDb)) }
     }
 
     @Test
     fun `bootstrap needs both values`() {
-        assertThrows<IllegalArgumentException> { AdminPlan.of(props(email = "root@example.com"), "fly", null) }
-        assertThrows<IllegalArgumentException> { AdminPlan.of(props(password = "long-enough-passphrase"), "fly", null) }
+        assertThrows<IllegalArgumentException> { plan(email = "root@example.com") }
+        assertThrows<IllegalArgumentException> { plan(password = "long-enough-passphrase") }
     }
 
     @Test
     fun `bootstrap checks the email and the password policy`() {
-        assertThrows<IllegalArgumentException> { AdminPlan.of(props("root@example.com", "short"), "fly", null) }
-        assertThrows<IllegalArgumentException> { AdminPlan.of(props("root@example.com", "a".repeat(129)), "fly", null) }
-        assertThrows<IllegalArgumentException> { AdminPlan.of(props("not-an-email", "long-enough-passphrase"), "fly", null) }
-        val plan = AdminPlan.of(props(" Root@Example.com ", "a".repeat(15)), "fly", null)
-        assertIs<AdminPlan.Bootstrap>(plan)
-        assertEquals("root@example.com", plan.email)
+        assertThrows<IllegalArgumentException> { plan("root@example.com", "short") }
+        assertThrows<IllegalArgumentException> { plan("root@example.com", "a".repeat(129)) }
+        assertThrows<IllegalArgumentException> { plan("not-an-email", "long-enough-passphrase") }
+        val bootstrap = plan(" Root@Example.com ", "a".repeat(15))
+        assertIs<AdminPlan.Bootstrap>(bootstrap)
+        assertEquals("root@example.com", bootstrap.email)
     }
 
     @Test
-    fun `the seed is refused outside the local profile`() {
-        assertEquals(AdminPlan.LocalSeed, AdminPlan.of(props(seed = true), "local", localDb))
-        assertThrows<IllegalArgumentException> { AdminPlan.of(props(seed = true), "k8s", localDb) }
-        assertThrows<IllegalArgumentException> { AdminPlan.of(props(seed = true), "fly", localDb) }
+    fun `the seed needs local as the only profile`() {
+        assertEquals(AdminPlan.LocalSeed, plan(seed = true, profiles = local, url = localDb))
+        listOf(listOf("k8s"), listOf("fly"), listOf("local", "debug"), emptyList()).forEach {
+            assertThrows<IllegalArgumentException>(it.toString()) { plan(seed = true, profiles = it, url = localDb) }
+        }
     }
 
     @Test
     fun `the bootstrap pair wins over the seed`() {
-        assertIs<AdminPlan.Bootstrap>(AdminPlan.of(props("root@example.com", "long-enough-passphrase", true), "local", localDb))
+        assertIs<AdminPlan.Bootstrap>(plan("root@example.com", "long-enough-passphrase", true, local, localDb))
     }
 
     @Test
     fun `the seed runs only against a database on this machine`() {
         listOf(localDb, "jdbc:postgresql://127.0.0.1/user", "jdbc:postgresql://[::1]:5432/user").forEach {
-            assertEquals(AdminPlan.LocalSeed, AdminPlan.of(props(seed = true), "local", it), it)
+            assertEquals(AdminPlan.LocalSeed, plan(seed = true, profiles = local, url = it), it)
         }
-        listOf("jdbc:postgresql://db.example.com:5432/user", "jdbc:postgresql://10.0.0.5/user", null, "").forEach {
-            assertEquals(AdminPlan.SeedSkipped, AdminPlan.of(props(seed = true), "local", it), it.toString())
+        listOf(
+            "jdbc:postgresql://db.example.com:5432/user",
+            "jdbc:postgresql://10.0.0.5/user",
+            "jdbc:postgresql://localhost@db.example.com/user",
+            "jdbc:postgresql://localhost:5432,db.example.com:5432/user",
+            null,
+            "",
+        ).forEach {
+            assertEquals(AdminPlan.SeedSkipped, plan(seed = true, profiles = local, url = it), it.toString())
         }
     }
 
     @Test
     fun `the password is hidden from toString`() {
-        val p = props("root@example.com", "long-enough-passphrase")
-        assertFalse("long-enough-passphrase" in p.toString())
-        assertFalse("long-enough-passphrase" in AdminPlan.of(p, "fly", null).toString())
+        assertFalse("long-enough-passphrase" in plan("root@example.com", "long-enough-passphrase").toString())
     }
 }
