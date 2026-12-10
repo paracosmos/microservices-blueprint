@@ -41,4 +41,16 @@ class LogSinksTest {
         assertEquals("{\"index\":{\"_index\":\"logs-board-2026.01.02\"}}\n{\"message\":\"a\"}\n", body)
         assertEquals("\"a\\\"b\\nc\"", OpenSearchAppender.quote("a\"b\nc"))
     }
+
+    @Test
+    fun `exporter failures do not go to Sentry`() {
+        val filter = ExporterLogFilter()
+        val event =
+            ch.qos.logback.classic.spi
+                .LoggingEvent()
+        event.loggerName = "io.opentelemetry.exporter.internal.http.HttpExporter"
+        assertEquals(ch.qos.logback.core.spi.FilterReply.DENY, filter.decide(event))
+        event.loggerName = "com.matoo.user.Service"
+        assertEquals(ch.qos.logback.core.spi.FilterReply.NEUTRAL, filter.decide(event))
+    }
 }

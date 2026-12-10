@@ -2,6 +2,9 @@ package com.matoo.core.support.telemetry
 
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.LoggerContext
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.filter.Filter
+import ch.qos.logback.core.spi.FilterReply
 import io.opentelemetry.api.OpenTelemetry
 import io.opentelemetry.instrumentation.logback.appender.v1_0.OpenTelemetryAppender
 import io.sentry.SentryOptions
@@ -63,6 +66,8 @@ class TelemetryAppenders(
             appender.name = "SENTRY"
             appender.setOptions(options)
             appender.setMinimumEventLevel(Level.ERROR)
+            // OTLP export failures (Alloy still starting, a network blip) stay in stdout only.
+            appender.addFilter(ExporterLogFilter())
             appender.start()
             root.addAppender(appender)
         }
@@ -90,4 +95,10 @@ class TelemetryAppenders(
             return names
         }
     }
+}
+
+/** Drops the OpenTelemetry exporter's own log events. */
+class ExporterLogFilter : Filter<ILoggingEvent>() {
+    override fun decide(event: ILoggingEvent): FilterReply =
+        if (event.loggerName.startsWith("io.opentelemetry.exporter")) FilterReply.DENY else FilterReply.NEUTRAL
 }

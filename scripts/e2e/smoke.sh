@@ -19,7 +19,7 @@ check() { # name expected actual
 status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 
 check "edge health" 200 "$(status "$edge/health/ready")"
-check "JWKS has one EC key" EC "$(curl -s "$edge/.well-known/jwks.json" | jq -r '.keys[0].kty')"
+check "JWKS has one RSA key" RSA "$(curl -s "$edge/.well-known/jwks.json" | jq -r '.keys[0].kty')"
 check "internal path hidden" 404 "$(status -X POST "$edge/api/v1/user/internal/email/send")"
 check "unknown path" 404 "$(status "$edge/nope")"
 check "members-only path without token" 401 \
@@ -50,7 +50,8 @@ check "comment on the post" 200 \
 check "public post shows the comment" 1 \
   "$(curl -s "$edge/api/v1/board/public/$post_id" | jq '.comments | length')"
 
-check "refresh token is not an access token" 401 \
+# Same key, audience <aud>-refresh: Envoy answers 403 for a wrong audience.
+check "refresh token is not an access token" 403 \
   "$(status -X POST "$edge/api/v1/board/posts" -H "authorization: Bearer $refresh" -H 'content-type: application/json' -d '{"title":"t","content":"c"}')"
 check "garbage token" 401 "$(status "$edge/api/v1/user/terms/latest" -H 'authorization: Bearer abc.def.ghi')"
 
