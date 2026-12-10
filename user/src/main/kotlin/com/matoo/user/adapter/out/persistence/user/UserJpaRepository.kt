@@ -1,6 +1,7 @@
 package com.matoo.user.adapter.out.persistence.user
 
 import com.matoo.core.constant.IdType
+import com.matoo.user.domain.model.provider.ProviderKey
 import org.springframework.data.jpa.repository.EntityGraph
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
@@ -14,6 +15,16 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
 
     @EntityGraph(attributePaths = ["providers"])
     fun findByUserId(userId: String): UserEntity?
+
+    @EntityGraph(attributePaths = ["providers"])
+    @Query(
+        "select u from UserEntity u where exists " +
+            "(select 1 from ProviderEntity p where p.user = u and p.providerKey = :key and p.providerUid = :uid)",
+    )
+    fun findByIdentity(
+        @Param("key") key: ProviderKey,
+        @Param("uid") uid: String,
+    ): UserEntity?
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
@@ -45,7 +56,7 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
 
     // role is read-only on the entity, so it is written with a native update.
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = "update users set role = 'admin' where user_id = :userId and deleted_at is null", nativeQuery = true)
+    @Query(value = "update users set role = 'admin' where id = :userId and deleted_at is null", nativeQuery = true)
     fun grantAdmin(
         @Param("userId") userId: IdType,
     ): Int
@@ -54,8 +65,8 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
         value =
-            "update users set password = :newHash, password_changed_at = :at, updated_at = :at " +
-                "where user_id = :userId and password = :oldHash and deleted_at is null",
+            "update users set password_hash = :newHash, password_changed_at = :at, updated_at = :at " +
+                "where id = :userId and password_hash = :oldHash and deleted_at is null",
         nativeQuery = true,
     )
     fun updatePassword(
@@ -68,7 +79,7 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
     /** Like [updatePassword] for a stronger hash of the same password: password_changed_at stays. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
-        value = "update users set password = :newHash where user_id = :userId and password = :oldHash and deleted_at is null",
+        value = "update users set password_hash = :newHash where id = :userId and password_hash = :oldHash and deleted_at is null",
         nativeQuery = true,
     )
     fun rehashPassword(
@@ -86,7 +97,7 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
     // Native: the @SQLRestriction on deleted_at would hide the withdrawn row.
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
-        value = "update users set deleted_at = null where user_id = :userId and deleted_at >= :since",
+        value = "update users set deleted_at = null where id = :userId and deleted_at >= :since",
         nativeQuery = true,
     )
     fun restoreWithdrawn(
@@ -96,7 +107,7 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
 
     // FOR UPDATE reads current rows and makes a racing restore wait for the purge.
     @Query(
-        value = "select user_id from users where deleted_at < :cutoff order by deleted_at limit :limit for update",
+        value = "select id from users where deleted_at < :cutoff order by deleted_at limit :limit for update",
         nativeQuery = true,
     )
     fun lockWithdrawnBefore(
@@ -105,13 +116,13 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
     ): List<String>
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = "delete from provider where user_id in (:ids)", nativeQuery = true)
+    @Query(value = "delete from user_identities where user_id in (:ids)", nativeQuery = true)
     fun deleteProviders(
         @Param("ids") ids: Collection<String>,
     ): Int
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = "delete from push_subscription where user_id in (:ids)", nativeQuery = true)
+    @Query(value = "delete from push_subscriptions where user_id in (:ids)", nativeQuery = true)
     fun deletePushSubscriptions(
         @Param("ids") ids: Collection<String>,
     ): Int
@@ -123,7 +134,7 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
     ): Int
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = "delete from users where user_id in (:ids) and deleted_at < :cutoff", nativeQuery = true)
+    @Query(value = "delete from users where id in (:ids) and deleted_at < :cutoff", nativeQuery = true)
     fun deleteWithdrawn(
         @Param("ids") ids: Collection<String>,
         @Param("cutoff") cutoff: Instant,
@@ -133,7 +144,7 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
     // so it uses a native query. email is unique, so there is at most one row.
     @Query(
         value = """
-        select user_id
+        select id
           from users
          where email = :email
            and deleted_at >= :since

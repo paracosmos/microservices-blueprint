@@ -10,17 +10,11 @@ import java.time.Instant
 
 @Entity
 @Table(
-    name = "push_subscription",
-//    indexes = [
-//        Index(name = "idx_push_sub_user_active", columnList = "user_id, active")
-//    ],
-//    uniqueConstraints = [
-//        UniqueConstraint(name = "uk_push_sub_endpoint", columnNames = ["endpoint"])
-//    ]
+    name = "push_subscriptions",
 )
 class PushSubscriptionEntity(
     @Id
-    @Column(name = "push_subscription_id", length = 36)
+    @Column(name = "id", length = 36)
     var pushSubscriptionId: String,
     @Column(name = "user_id", nullable = false, length = 36)
     var userId: String,

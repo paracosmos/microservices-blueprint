@@ -4,9 +4,10 @@ import com.matoo.user.domain.model.provider.ProviderKey
 import jakarta.persistence.AttributeConverter
 import jakarta.persistence.Converter
 
+/** Stores a provider as its lowercase name (google, apple, local), as the Rust services do. */
 @Converter(autoApply = true)
-class ProviderKeyConverter : AttributeConverter<ProviderKey, Char> {
-    override fun convertToDatabaseColumn(attribute: ProviderKey): Char = attribute.code
+class ProviderKeyConverter : AttributeConverter<ProviderKey, String> {
+    override fun convertToDatabaseColumn(attribute: ProviderKey): String = attribute.name.lowercase()
 
-    override fun convertToEntityAttribute(code: Char): ProviderKey = ProviderKey.fromCode(code)
+    override fun convertToEntityAttribute(value: String): ProviderKey = ProviderKey.valueOf(value.uppercase())
 }

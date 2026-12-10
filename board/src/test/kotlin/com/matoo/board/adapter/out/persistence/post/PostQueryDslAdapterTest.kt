@@ -100,7 +100,7 @@ class PostQueryDslAdapterTest {
         }
         em.flush()
         em
-            .createNativeQuery("update post set created_at = :at where post_id = :id")
+            .createNativeQuery("update posts set created_at = :at where id = :id")
             .setParameter("at", Instant.parse(createdAt))
             .setParameter("id", postId)
             .executeUpdate()
