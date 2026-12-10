@@ -57,7 +57,7 @@ amd64 머신(Linux)이 있으면 `scripts/fly/deploy.sh`가 로컬에서 빌드�
 
 ## 사전 준비
 
-1. `brew install flyctl` 후 `fly auth login`
+1. `brew install flyctl` 후 `fly auth login`. Rust 서비스와 다른 fly 계정에 배포하면 그 계정의 `fly tokens create org` 값을 `.env.fly`의 `FLY_API_TOKEN`에 넣는다. 스크립트가 로그인 계정 대신 그 토큰을 쓴다(2026-12-10부터 Rust와 Kotlin은 fly 계정을 나눠 쓴다. 트라이얼 머신 3대 한도 때문)
 2. Supabase 프로젝트 2개(user, board), 리전 도쿄. Session pooler(5432) 연결 정보.
 3. Redis Cloud 무료 DB(도쿄 권장).
 4. `.env.fly.sample`을 `.env.fly`로 복사해 채운다. `.env.fly`와 `.keys/`는 커밋되지 않는다.

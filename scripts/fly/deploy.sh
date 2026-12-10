@@ -4,11 +4,13 @@
 #   <prefix>-board private (Flycast), stops when idle
 #   <prefix>-edge  public, Envoy: routing, JWT check, CORS
 #
-# Needs: flyctl logged in (`fly auth login`), Docker, and .env.fly (see
-# .env.fly.sample; the same keys as the Rust repository). The script turns
-# those keys into the variables Spring reads (env_user, env_board). Images are built here for linux/amd64, pushed to fly's
-# registry and deployed as built (`fly deploy --image`), so the image that
-# was tested is the one that runs. Flyway migrates each database on start.
+# Needs: Docker, .env.fly (see .env.fly.sample; the same keys as the Rust
+# repository) and a fly account: FLY_API_TOKEN in .env.fly, or else
+# `fly auth login`. The script turns the keys into the variables Spring
+# reads (env_user, env_board). Images are built for linux/amd64, pushed to
+# fly's registry and deployed as built (`fly deploy --image`), so the image
+# that was tested is the one that runs. Flyway migrates each database on
+# start.
 #
 #   scripts/fly/deploy.sh                          # build, set secrets, deploy all
 #   scripts/fly/deploy.sh user                     # one app only (user | board | edge)
@@ -26,6 +28,10 @@ prefix=$(grep -E '^FLY_APP_PREFIX=' .env.fly | cut -d= -f2-)
 prefix=${prefix:-matoo}
 org=$(grep -E '^FLY_ORG=' .env.fly | cut -d= -f2-)
 org=${org:-personal}
+# Deploy with this repository's own fly account when .env.fly has a token
+# (`fly tokens create org`); otherwise the account `fly auth login` chose.
+token=$(grep -E '^FLY_API_TOKEN=' .env.fly | cut -d= -f2- || true)
+if [ -n "$token" ]; then export FLY_API_TOKEN="$token"; fi
 only=${1:-all}
 tag=${TAG:-$(git rev-parse --short HEAD)}
 registry=registry.fly.io
