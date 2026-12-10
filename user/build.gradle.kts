@@ -47,6 +47,9 @@ dependencies {
     // WebPushClientAdapter reads web-push's Apache HttpResponse; web-push puts
     // httpcore only on the runtime classpath (Eureka's client used to bring it in).
     implementation("org.apache.httpcomponents:httpcore:${property("httpcore")}")
+    // WebPushClientAdapter sends web-push's prepared request through its own client without redirects;
+    // web-push puts httpasyncclient only on the runtime classpath.
+    implementation("org.apache.httpcomponents:httpasyncclient:${property("httpasyncclient")}")
 
     // BCryptPasswordEncoder (Spring Cloud Commons used to bring it in).
     implementation("org.springframework.security:spring-security-crypto")

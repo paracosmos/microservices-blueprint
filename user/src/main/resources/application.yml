@@ -72,13 +72,14 @@ admin:
 retention:
   withdrawn-member-days: ${APP__RETENTION__WITHDRAWN_MEMBER_DAYS:30}
 
-# Web push. Off by default (APP__PUSH__ENABLED): sends are skipped.
+# Web push. Off by default (APP__PUSH__ENABLED): the service only logs that it would send.
 webpush:
   enabled: ${APP__PUSH__ENABLED:false}
   vapid:
     public-key: ${VAPID_PUBLIC_KEY:}
     private-key: ${VAPID_PRIVATE_KEY:}
-    subject: "mailto:admin@matoo.com"
+    # Contact the push services may use (RFC 8292): a mailto: or https:// URI.
+    subject: ${APP__PUSH__SUBJECT:mailto:admin@example.com}
 
 # Sign-in and token issuance (auth module, runs in this service).
 # The edge proxy verifies access tokens with /.well-known/jwks.json and checks

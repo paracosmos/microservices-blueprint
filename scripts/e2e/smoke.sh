@@ -22,7 +22,7 @@ status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 
 [ "${EDGE_HEALTH:-1}" = 0 ] || check "edge health" 200 "$(status "$edge/health/ready")"
 check "JWKS has one RSA key" RSA "$(curl -s "$edge/.well-known/jwks.json" | jq -r '.keys[0].kty')"
-check "internal path hidden" 404 "$(status -X POST "$edge/api/v1/user/internal/email/send")"
+check "internal path hidden" 404 "$(status -X POST "$edge/api/v1/users/internal/purge-withdrawn")"
 check "unknown path" 404 "$(status "$edge/nope")"
 check "writing a post without token" 401 \
   "$(status -X POST "$edge/api/v1/posts" -H 'content-type: application/json' -d '{"title":"t","content":"c"}')"
