@@ -46,8 +46,10 @@ apply_secret() {
   rm -f "$file"
 }
 
-# .env.k8s has the Rust repository's keys; spring-env.sh turns them into the
-# names Spring reads, like the fly deploy.
+# .env.k8s has the Rust repository's keys; spring-env.sh turns them into each
+# service's environment with the Rust services' names, like the fly deploy.
+# OTLP goes direct: there is no sidecar here.
+telemetry=direct
 envfile=.env.k8s
 prefix=matoo
 . "$root/scripts/lib/spring-env.sh"

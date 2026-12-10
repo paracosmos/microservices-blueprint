@@ -31,6 +31,20 @@ data class GoogleTokenResponse(
     val scope: String,
 )
 
+data class AppleTokenResponse(
+    @param:JsonProperty("id_token") val idToken: String,
+)
+
+/** Apple has sent `email_verified` both as a boolean and as a string, so it is read as text. */
+data class AppleIdTokenPayload(
+    val iss: String,
+    val aud: String,
+    val sub: String,
+    val exp: Long,
+    val email: String? = null,
+    @param:JsonProperty("email_verified") val emailVerified: String? = null,
+)
+
 data class GoogleIdTokenPayload(
     val sub: String,
     val email: String,

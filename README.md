@@ -44,7 +44,7 @@ package tree in its own `*.md` (`user/auth/auth.md`, `user/user.md`, `board/boar
 - Reactive web: Spring WebFlux and Kotlin coroutines
 - Persistence: JPA/Hibernate over PostgreSQL, schema by Flyway at startup; board reads use QueryDSL
 - Events: Redis Streams (`core.event.*`)
-- Edge: Envoy verifies ES256 access tokens against user's JWKS (`/.well-known/jwks.json`)
+- Edge: Envoy verifies RS256 access tokens against user's JWKS (`/.well-known/jwks.json`)
 - Images: GraalVM native image (Spring AOT, Native Build Tools)
 - Build: Gradle multi-project, version catalog in `gradle/libs.versions.toml`, dependency verification (sha256)
 
@@ -54,7 +54,7 @@ Envoy is the only public entry point. For each request it
 
 1. drops a client-sent `x-user-id` before any filter runs,
 2. answers CORS preflight for the allowed origins,
-3. verifies the Bearer token (ES256, `iss`, `aud`, `exp`) and copies `sub` into `x-user-id`;
+3. verifies the Bearer token (RS256, `iss`, `aud`, `exp`) and copies `sub` into `x-user-id`;
    public paths (`/api/v1/auth/**`, `/api/v1/board/public/**`, sign-up, account recovery)
    accept a missing token, every other API path needs a valid one,
 4. returns 404 for any `internal` path and routes the rest to user or board by DNS name.
@@ -77,9 +77,10 @@ Always use the root `./gradlew` so module dependencies (e.g. `:core`) resolve.
 
 ## Configuration
 
-Spring profiles: `local`, `k8s`, `fly` (`application-<profile>.yml`). Secrets
-and connection values come from environment variables only (see `.env.sample`);
-locally `.env` is loaded by `dotenv-kotlin` or by compose `env_file`.
+Profiles: `local`, `k8s`, `fly`, chosen by `APP_PROFILE` (`application-<profile>.yml`).
+Settings come from environment variables only, with the same names as the Rust
+repository (see `.env.sample`); export `.env` before `bootRun`, or let compose
+`env_file` pass it.
 
 ## License
 

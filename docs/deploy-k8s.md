@@ -26,7 +26,7 @@ The defaults follow the configurations the official Kubernetes docs recommend ([
 - **HPA**: off by default. When on, the Deployment's `replicas` is not rendered.
 - **Shutdown**: `server.shutdown: graceful`, 30 seconds per phase. In-flight requests finish before the pod goes down.
 
-Secrets do not go into values. Each service reads its Secret (`user-secrets`, `board-secrets`) through `envFrom`. `deploy.sh` turns the keys in `.env.k8s` (the same keys as the Rust repository and `.env.fly`) into the names Spring reads, per service (`scripts/lib/spring-env.sh`). On AWS, if External Secrets Operator creates Secrets with the same names, the chart works unchanged.
+Secrets do not go into values. Each service reads its Secret (`user-secrets`, `board-secrets`) through `envFrom`. `deploy.sh` turns the keys in `.env.k8s` (the same keys as the Rust repository and `.env.fly`) into each service's environment with the Rust services' names, per service (`scripts/lib/spring-env.sh`). On AWS, if External Secrets Operator creates Secrets with the same names, the chart works unchanged.
 
 ## Prerequisites
 
@@ -37,7 +37,7 @@ minikube addons enable registry
 # Envoy Gateway (with the Gateway API CRDs) and the GatewayClass, once per cluster
 helm install eg oci://docker.io/envoyproxy/gateway-helm --version v1.10.0 -n envoy-gateway-system --create-namespace
 kubectl apply -f deploy/k8s/gatewayclass.yaml
-cp .env.k8s.sample .env.k8s  # database and Redis URLs; JWT keys are made in .keys/
+cp .env.k8s.sample .env.k8s  # database and Redis URLs; the JWT key is made in .keys/
 ```
 
 Use the database and Redis started on the host with `docker compose -f deploy/compose/dev.yml up -d`, through `host.minikube.internal`.

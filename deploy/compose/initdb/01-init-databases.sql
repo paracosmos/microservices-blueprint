@@ -3,7 +3,7 @@
 -- Creates one logical database + owning role per service. Table DDL is NOT created here;
 -- Flyway performs it when user/board start (classpath:db/migration/<svc>/postgres).
 --
--- Credentials below must match the compose USER_DB_*/POST_DB_* environment values.
+-- Credentials below must match the APP__DATABASE__URL values in deploy/compose/dev.yml.
 -- Passwords are placeholders for local development only.
 
 -- user service ------------------------------------------------------------------

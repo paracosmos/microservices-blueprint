@@ -1,23 +1,28 @@
 package com.matoo.auth.adapter.`in`.web
 
 import org.junit.jupiter.api.Test
+import java.math.BigInteger
+import java.security.KeyPairGenerator
+import java.security.interfaces.RSAPublicKey
+import java.util.Base64
 import kotlin.test.assertEquals
 
 class JwksControllerTest {
-    // P-256 public key from the RFC 7515 / jwt.io ES256 example; its JWK x and y are published.
-    private val publicKey =
-        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEVs/o5+uQbTjL3chynL4wXgUg2R9q9UU8I5mEovUf86QZ7kOBIjJwqnzD1omageEHWwHdBO6B+dFabmdT9POxg=="
-
     @Test
-    fun `publishes the access key as an EC P-256 JWK`() {
-        @Suppress("UNCHECKED_CAST")
-        val key = (JwksController(publicKey, "k1").jwks()["keys"] as List<Map<String, String>>).single()
+    fun `publishes the public half of the signing key as an RSA JWK`() {
+        val kp = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        val pem =
+            "-----BEGIN PRIVATE KEY-----\n" + Base64.getMimeEncoder().encodeToString(kp.private.encoded) + "\n-----END PRIVATE KEY-----\n"
 
-        assertEquals("EC", key["kty"])
-        assertEquals("P-256", key["crv"])
-        assertEquals("ES256", key["alg"])
+        @Suppress("UNCHECKED_CAST")
+        val key = (JwksController(pem, "k1").jwks()["keys"] as List<Map<String, String>>).single()
+
+        val public = kp.public as RSAPublicKey
+        assertEquals("RSA", key["kty"])
+        assertEquals("RS256", key["alg"])
         assertEquals("k1", key["kid"])
-        assertEquals("EVs_o5-uQbTjL3chynL4wXgUg2R9q9UU8I5mEovUf84", key["x"])
-        assertEquals("kGe5DgSIycKp8w9aJmoHhB1sB3QTugfnRWm5nU_TzsY", key["y"])
+        assertEquals(public.modulus, BigInteger(1, Base64.getUrlDecoder().decode(key["n"])))
+        assertEquals(public.publicExponent, BigInteger(1, Base64.getUrlDecoder().decode(key["e"])))
+        assertEquals(setOf("kty", "alg", "use", "kid", "n", "e"), key.keys)
     }
 }

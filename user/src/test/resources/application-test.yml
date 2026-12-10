@@ -68,14 +68,10 @@ management:
     mail:
       enabled: false
 
-# Dummy values: private keys are parsed only when a token is issued. The public
-# key is a throwaway P-256 key (test only) because the JWKS endpoint parses it at startup.
+# A throwaway RSA key (test only): the token issuer and the JWKS endpoint parse
+# it at startup. Never use it anywhere else.
 jwt:
-  access:
-    private-key: test
-    public-key: MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEVs/o5+uQbTjL3chynL4wXgUg2R9q9UU8I5mEovUf86QZ7kOBIjJwqnzD1omageEHWwHdBO6B+dFabmdT9POxg==
-  refresh:
-    private-key: test
+  private-key: "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC+XBCAC7fwDwB6\nDPGTCjqDPilE0CiyyJQQzqJvEH06hDj8ANKqGGyAmYMie3JU6KWi933sr2ZtTpRQ\n7T04siHJqblxJpehKfy1kp91t0zHq4q+b7y+Ylg+ufaPl5A02oaLtO4sQ0gLVOH7\ns/AXRprIReshp3ZwsmrsKMdtt1a73Sugle+WjkNsIw5A0datS1AL/cyiOpr2iSrl\nMN+u+Z27W6fkKwzOlVsz07cByxhA3R61P/dSyQaqDnOLEJWfZhVpUW70l5+U+Mb0\nP5dZ7o6z07XzeB+avfFst7O+9BjxaHB5693Z34zWE24cSd8fcuaHRyBziYz0DpyR\nqA6JM6crAgMBAAECggEAJlPsIJP7c5LZsjlj9Iq1MFK2RXwyDZlUMrQgQYOM61jP\nDnJt+ECVrCj8nddENHNpUlBJovvIAE83jrnNv1oicnPBelZeZl1JXBfLEo0XIQbZ\nlzFxS9YKVYrk6ZGHQBUVzRBfejsLyPhMzfyzZURaiuOFDdAliVhrLeSiDuXAyW9M\nXeXpdNsBo6M9ZQFHyfiPWWcct3F9jpPV1nmUCkO2b9J9bJ3yoCUtZXL1i+XZCbnV\nWA2YGaoFjKO3X8oCt1Oo9C++eFXmgo+EhocO2KY/sZbeRqoZlLHBLegYji4l3iBB\nLd1lkclG8JjdDsNscZQZLU3HR4hsmIeX8o+TdRDmtQKBgQDgvAQOpZBzopD2M/Iw\nwCI5lUp2oV+fA8Ru2EwFwHddc4Xm6GnuP712bgp1k03KFvGxxkyKkQ1AsJ9g/UvB\n0aRPBXls8i8RVz6NGyUSJsHmucu0zrd153+Ncg24Kw9ds8BNv3uXWp996SfrHg3e\n9x7a5jNRbdB91+gcVsj8D3j5FQKBgQDY18eLHiqWl32RSg9AXBESxz4gDKCljmvV\nS06h7OJKJSXw9XsUI1lD8wL7ZfwAe4VWpPVXrslXAn+cdmczP3dKcV8wGAho0/IF\nMa9VrxV8OMzxLSBXdxhyDRbUjFLFOhC31q8u1aTUgM3zsrpQSCJ7VG05ZjUkeIq3\nA54+r8WvPwKBgB8oMe/N6G7/tNVNcmBr4tLU7dPwn48uOIedmTya6HGeWIwg4L7V\nO3E15GFUoM5JzAx3j5kObyXu1sndlCk05XDHM4R1Ny1SSSvK/aK8mNliHOneVvUT\nuU1k6J4F6kV1bE3bJElhmQcd0hj4u7eTz0VN8QNzFBq+WkHDjm3Tv1PZAoGAJaSn\n5lWxTP01djBmH2UcLada+JNYnATyYU+2cdO+oOJ8CK2E1UUhrPMV1HCq46aNyjHO\nyY71Mt6jKpU/ax0cZ1bxEFdLtm78t7wdVQGU+ECgC0orMCPjoYD2MqW9hLGEz3U8\naiP6fk1x81lWkLNFESXh5DIDDbbDVewR344CAl8CgYEAqfDL+5cLRmB90DYCB5Ff\n5qD5MWqh5tf+VPOUHsTMfyQWmlp1CuI/2N3aydEvrd2lqOP7u+ghYaKo8qmzyJgF\n6UiAIG1ODGuSymD4ss/Datzzqgu9BHz6slqV4WSTxKySLY8/D31Y4eQmOzSYFOCB\neWFNervsYj7MGyIPyATeUgE=\n-----END PRIVATE KEY-----\n"
 
 google:
   oauth:

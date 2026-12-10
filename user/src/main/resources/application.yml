@@ -1,7 +1,4 @@
 spring:
-  profiles:
-    active: ${ACTIVE:default}
-
   application:
     name: user
 
@@ -10,26 +7,23 @@ spring:
 
   data:
     redis:
-      host: ${REDIS_HOST}
-      username: ${REDIS_USERNAME:}
-      password: ${REDIS_PASSWORD:}
-      port: 14519
+      # APP__EVENTS__REDIS__URL sets spring.data.redis.url (AppEnvironment), which wins over these.
+      host: localhost
+      port: 6379
       timeout: 60s
 
   datasource:
-    url: ${USER_DB_URL}
-    username: ${USER_DB_USERNAME}
-    password: ${USER_DB_PASSWORD}
+    # url, username and password come from APP__DATABASE__URL (AppEnvironment).
     driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: 2
 
   flyway:
-    default-schema: ${USER_DB_SCHEMA:public}
-    schemas: ${USER_DB_SCHEMA:public}
+    default-schema: public
+    schemas: public
     enabled: true
     baseline-on-migrate: true
-    locations: classpath:db/migration/user/${DB}
+    locations: classpath:db/migration/user/postgres
 
   jpa:
     open-in-view: false
@@ -37,7 +31,7 @@ spring:
     properties:
       hibernate:
         format_sql: true
-        default_schema: ${USER_DB_SCHEMA:public}
+        default_schema: public
 
   mail:
     host: smtp.gmail.com
@@ -80,18 +74,28 @@ jwt:
   issuer: matoo-auth
   audience: matoo
   key-id: k1
-  access:
-    private-key: ${JWT_ACCESS_PRIVATE_KEY}
-    public-key: ${JWT_ACCESS_PUBLIC_KEY}
-  refresh:
-    private-key: ${JWT_REFRESH_PRIVATE_KEY}
+  # PKCS#8 PEM (RS256), one line with literal \n: scripts/gen-jwt-keys.sh.
+  private-key: ${APP__AUTH__JWT__PRIVATE_KEY_PEM}
 
+# Sign-in with Google and Apple: the Rust services' names (APP__AUTH__OAUTH__*).
+# Off unless enabled; a disabled provider answers 404.
 google:
   oauth:
+    enabled: ${APP__AUTH__OAUTH__GOOGLE__ENABLED:false}
     uri: https://oauth2.googleapis.com
-    client-id: ${GOOGLE_CLIENT_ID:}
-    client-secret: ${GOOGLE_CLIENT_SECRET:}
-    redirect: ${GOOGLE_OAUTH_REDIRECT:http://localhost:3000}
+    client-id: ${APP__AUTH__OAUTH__GOOGLE__CLIENT_ID:}
+    client-secret: ${APP__AUTH__OAUTH__GOOGLE__CLIENT_SECRET:}
+    redirect: ${APP__AUTH__OAUTH__GOOGLE__REDIRECT_URI:}
+
+apple:
+  oauth:
+    enabled: ${APP__AUTH__OAUTH__APPLE__ENABLED:false}
+    team-id: ${APP__AUTH__OAUTH__APPLE__TEAM_ID:}
+    key-id: ${APP__AUTH__OAUTH__APPLE__KEY_ID:}
+    client-id: ${APP__AUTH__OAUTH__APPLE__CLIENT_ID:}
+    # The .p8 key (PKCS#8 EC PEM), one line with literal \n.
+    private-key: ${APP__AUTH__OAUTH__APPLE__PRIVATE_KEY_PEM:}
+    redirect: ${APP__AUTH__OAUTH__APPLE__REDIRECT_URI:}
 
 server:
   port: 8082

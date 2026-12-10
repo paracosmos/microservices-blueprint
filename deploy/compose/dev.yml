@@ -4,15 +4,16 @@
 # Services on the host (bootRun, profile local); Envoy reaches them through
 # host.docker.internal:
 #   docker compose -f deploy/compose/dev.yml up -d --wait
-#   ./gradlew :user:bootRun --args=--spring.profiles.active=local
-#   ./gradlew :board:bootRun --args=--spring.profiles.active=local
+#   set -a; . ./.env; set +a      # APP_PROFILE=local and the rest (.env.sample)
+#   ./gradlew :user:bootRun
+#   ./gradlew :board:bootRun
 #
 # Services in containers too (profile app). Build the images first
 # (docs/runbook.md, "Images"), and point Envoy at the containers:
 #   ENVOY_USER_HOST=user ENVOY_BOARD_HOST=board \
 #     docker compose -f deploy/compose/dev.yml --profile app up -d --wait
 #
-# Secrets (JWT keys, OAuth, AWS, SMTP, VAPID) come from the repo-root .env
+# Secrets (the JWT key, OAuth, AWS, SMTP, VAPID) come from the repo-root .env
 # (see .env.sample). The database and Redis values below are throwaway local
 # values, not secrets.
 name: matoo-dev
@@ -78,30 +79,18 @@ services:
     <<: *app
     image: matoo/user:local
     environment:
-      SPRING_PROFILES_ACTIVE: local
-      DB: postgres
-      USER_DB_URL: jdbc:postgresql://postgres:5432/userdb
-      USER_DB_USERNAME: userservice
-      USER_DB_PASSWORD: userservice
-      REDIS_HOST: redis
-      SPRING_DATA_REDIS_PORT: "6379"
-      REDIS_USERNAME: ""
-      REDIS_PASSWORD: ""
+      APP_PROFILE: local
+      APP__DATABASE__URL: postgres://userservice:userservice@postgres:5432/userdb
+      APP__EVENTS__REDIS__URL: redis://redis:6379
     ports: ["8082:8082"]
 
   board:
     <<: *app
     image: matoo/board:local
     environment:
-      SPRING_PROFILES_ACTIVE: local
-      DB: postgres
-      POST_DB_URL: jdbc:postgresql://postgres:5432/boarddb
-      POST_DB_USERNAME: boardservice
-      POST_DB_PASSWORD: boardservice
-      REDIS_HOST: redis
-      SPRING_DATA_REDIS_PORT: "6379"
-      REDIS_USERNAME: ""
-      REDIS_PASSWORD: ""
+      APP_PROFILE: local
+      APP__DATABASE__URL: postgres://boardservice:boardservice@postgres:5432/boarddb
+      APP__EVENTS__REDIS__URL: redis://redis:6379
     ports: ["8083:8083"]
 
 volumes:

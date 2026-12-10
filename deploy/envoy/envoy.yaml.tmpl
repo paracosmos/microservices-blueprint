@@ -8,7 +8,7 @@
 #   1. drops a client-sent x-user-id before any filter runs (early header
 #      mutation), so nobody can pose as a member,
 #   2. answers CORS preflight for the allowed origins,
-#   3. verifies a Bearer token (ES256, iss, aud, exp) against user's JWKS and
+#   3. verifies a Bearer token (RS256, iss, aud, exp) against user's JWKS and
 #      copies `sub` into x-user-id. API paths need a valid token (401
 #      otherwise), except the public paths listed in the jwt_authn rules,
 #   4. hides internal paths and routes the rest to user or board.

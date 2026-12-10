@@ -1,25 +1,20 @@
 #!/usr/bin/env sh
-# Prints JWT signing keys as KEY=VALUE lines (base64 DER on one line, the
-# format JwtUtil reads): an ES256 (P-256) pair for access tokens and one for
-# refresh tokens. Keys are created once in <dir> (default .keys, gitignored)
-# and reused on later runs, so tokens survive a redeploy.
+# Generates an RS256 key pair for local development and prints the
+# environment variables the services read. Keys are written to ./.keys
+# (gitignored) and must never be committed.
 #
-#   scripts/gen-jwt-keys.sh [dir] >> .env.k8s
+#   ./scripts/gen-jwt-keys.sh            # writes .keys/ and prints exports
+#   eval "$(./scripts/gen-jwt-keys.sh)"  # exports into the current shell
 set -eu
 
-dir=${1:-.keys}
+dir="${1:-.keys}"
 mkdir -p "$dir"
-umask 077
+if [ ! -f "$dir/jwt-private.pem" ]; then
+  openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$dir/jwt-private.pem" 2>/dev/null
+  openssl pkey -in "$dir/jwt-private.pem" -pubout -out "$dir/jwt-public.pem"
+fi
 
-for name in access refresh; do
-  [ -f "$dir/$name.pem" ] || openssl genpkey -algorithm EC \
-    -pkeyopt ec_paramgen_curve:P-256 -out "$dir/$name.pem"
-done
+# Single-line values with literal \n, the form fly secrets and .env files accept.
+oneline() { awk 'BEGIN{ORS="\\n"} {print}' "$1"; }
 
-der() { openssl base64 -A; }
-upper() { echo "$1" | tr '[:lower:]' '[:upper:]'; }
-for name in access refresh; do
-  key=$(upper "$name")
-  echo "JWT_${key}_PRIVATE_KEY=$(openssl pkcs8 -topk8 -nocrypt -in "$dir/$name.pem" -outform DER | der)"
-  echo "JWT_${key}_PUBLIC_KEY=$(openssl pkey -in "$dir/$name.pem" -pubout -outform DER | der)"
-done
+printf "export APP__AUTH__JWT__PRIVATE_KEY_PEM='%s'\n" "$(oneline "$dir/jwt-private.pem")"
