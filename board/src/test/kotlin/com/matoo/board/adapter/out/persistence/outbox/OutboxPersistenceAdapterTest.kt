@@ -1,6 +1,7 @@
 package com.matoo.board.adapter.out.persistence.outbox
 
 import com.matoo.board.application.model.OutboxEvent
+import com.matoo.core.event.dto.UserEventTopic
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest
@@ -23,7 +24,7 @@ class OutboxPersistenceAdapterTest {
     private fun event(
         id: String,
         createdAt: Instant,
-    ) = OutboxEvent(id = id, eventType = "comment.created", body = "{}", createdAt = createdAt)
+    ) = OutboxEvent(id = id, eventType = UserEventTopic.COMMENT_CREATED.value, body = "{}", createdAt = createdAt)
 
     @Test
     fun `pending returns unpublished rows oldest first and skips published ones`() {

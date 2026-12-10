@@ -15,8 +15,13 @@ class UserRedisRedisEventListener(
     redisTemplate: ReactiveRedisTemplate<String, String>,
     private val userEventDispatcher: UserEventDispatcher,
 ) : AbstractRedisEventListener<UserEventDto>(streamReceiver, redisTemplate) {
+    companion object {
+        /** The consumer group, shared by every user instance. */
+        const val GROUP = "user-service"
+    }
+
     override val streamKeys: List<String> = listOf(EventStreams.BOARD_EVENTS)
-    override val group: String = "user-service"
+    override val group: String = GROUP
 
     override suspend fun handleMessage(
         streamKey: String,

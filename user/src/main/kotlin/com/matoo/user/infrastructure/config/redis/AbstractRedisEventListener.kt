@@ -19,6 +19,8 @@ import kotlinx.coroutines.reactive.asFlow
 import kotlinx.coroutines.reactor.awaitSingleOrNull
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.DisposableBean
+import org.springframework.data.redis.connection.RedisStreamCommands.TrimOptions
+import org.springframework.data.redis.connection.RedisStreamCommands.XAddOptions
 import org.springframework.data.redis.connection.stream.Consumer
 import org.springframework.data.redis.connection.stream.MapRecord
 import org.springframework.data.redis.connection.stream.ReadOffset
@@ -43,6 +45,18 @@ abstract class AbstractRedisEventListener<T : EventDto>(
 
     companion object {
         private const val MAX_BACKOFF_SECONDS = 30L
+        private val deadLetterOptions =
+            XAddOptions.trim(TrimOptions.maxLen(EventStreams.DEAD_LETTER_MAX_LEN).approximate())
+
+        /** The dead-letter entry: the original event field, when present, and why it was rejected. */
+        internal fun deadLetterRecord(
+            streamKey: String,
+            fields: Map<String, String>,
+            e: RejectedEventException,
+        ): MapRecord<String, String, String> {
+            val entry = fields.filterKeys { it == EventStreams.FIELD } + (EventStreams.ERROR_FIELD to (e.message ?: "rejected"))
+            return StreamRecords.newRecord().ofMap(entry).withStreamKey(EventStreams.deadLetter(streamKey))
+        }
     }
 
     protected abstract suspend fun handleMessage(
@@ -121,19 +135,13 @@ abstract class AbstractRedisEventListener<T : EventDto>(
                             .acknowledge(streamKey, group, recordId)
                             .onErrorResume { Mono.empty() }
                             .awaitSingleOrNull()
-
-                        ops
-                            .delete(streamKey, recordId)
-                            .onErrorResume { Mono.empty() }
-                            .awaitSingleOrNull()
                     }
                     // On failure, do not ack, so it stays pending (allows a reprocess/retry policy)
                 } catch (e: RejectedEventException) {
                     // Never processable: keep it in the dead-letter stream and move on.
                     logger.error("Event {} on {} moved to the dead-letter stream", recordId, streamKey, e)
-                    val entry = fields + ("error" to (e.message ?: "rejected"))
                     ops
-                        .add(StreamRecords.newRecord().ofMap(entry).withStreamKey(EventStreams.deadLetter(streamKey)))
+                        .add(deadLetterRecord(streamKey, fields, e), deadLetterOptions)
                         .then(ops.acknowledge(streamKey, group, recordId))
                         .onErrorResume { Mono.empty() }
                         .awaitSingleOrNull()
