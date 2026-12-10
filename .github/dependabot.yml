@@ -1,6 +1,11 @@
-# Weekly update PRs for the front-end submodule.
+# Weekly update PRs for GitHub Actions and the front-end submodule.
+# Gradle is left out: dependency verification (sha256) needs its metadata regenerated with each bump.
 version: 2
 updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
   - package-ecosystem: gitsubmodule
     directory: /
     schedule:
