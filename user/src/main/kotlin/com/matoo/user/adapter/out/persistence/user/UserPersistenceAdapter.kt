@@ -29,9 +29,10 @@ class UserPersistenceAdapter(
 
     override fun existsByEmail(email: String): Boolean = userJpaRepository.existsByEmail(email)
 
-    override fun restoreByUserId(userId: IdType): Int = userJpaRepository.restoreByUserId(userId)
-
-    override fun findDeletedUserIdByEmail(email: String): IdType? = userJpaRepository.findDeletedUserIdByEmail(email)
+    override fun findDeletedUserIdByEmail(
+        email: String,
+        since: Instant,
+    ): IdType? = userJpaRepository.findDeletedUserIdByEmail(email, since)
 
     override fun grantAdmin(userId: IdType): Int = userJpaRepository.grantAdmin(userId)
 
@@ -53,5 +54,22 @@ class UserPersistenceAdapter(
 
     override fun deleteById(id: IdType) {
         userJpaRepository.softDeleteById(id)
+    }
+
+    override fun restoreWithdrawn(
+        userId: IdType,
+        since: Instant,
+    ): Boolean = userJpaRepository.restoreWithdrawn(userId, since) == 1
+
+    override fun purgeWithdrawnBefore(
+        cutoff: Instant,
+        limit: Int,
+    ): Int {
+        val ids = userJpaRepository.lockWithdrawnBefore(cutoff, limit)
+        if (ids.isEmpty()) return 0
+        userJpaRepository.deleteProviders(ids)
+        userJpaRepository.deletePushSubscriptions(ids)
+        userJpaRepository.deleteConsents(ids)
+        return userJpaRepository.deleteWithdrawn(ids, cutoff)
     }
 }

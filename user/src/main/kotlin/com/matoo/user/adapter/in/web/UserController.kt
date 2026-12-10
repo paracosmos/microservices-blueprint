@@ -1,11 +1,14 @@
 package com.matoo.user.adapter.`in`.web
 
 import com.matoo.core.constant.TraceConstants
+import com.matoo.core.support.exception.DomainException
+import com.matoo.core.support.exception.ErrorCode
 import com.matoo.user.adapter.`in`.web.dto.LocalSignupRequest
 import com.matoo.user.application.model.LocalSignupCommand
 import com.matoo.user.application.model.MemberView
 import com.matoo.user.application.port.`in`.TermsUseCase
 import com.matoo.user.application.port.`in`.UserUseCase
+import com.matoo.user.application.port.`in`.WithdrawalUseCase
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import io.swagger.v3.oas.annotations.tags.Tag
@@ -15,7 +18,6 @@ import org.springframework.http.ResponseEntity
 import org.springframework.validation.annotation.Validated
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
-import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
@@ -29,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController
 class UserController(
     private val userUseCase: UserUseCase,
     private val termsUseCase: TermsUseCase,
+    private val withdrawalUseCase: WithdrawalUseCase,
 ) {
     @Operation(
         summary = "Sign up",
@@ -60,26 +63,33 @@ class UserController(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
     ): MemberView = userUseCase.me(userId)
 
-    @Operation(summary = "Withdraw", description = "Soft-deletes the caller's (X-User-Id) account.")
+    @Operation(
+        summary = "Withdraw",
+        description =
+            "Withdraws the caller's (X-User-Id) account and ends its sessions. The account can be restored " +
+                "for the retention (30 days), then it is purged.",
+    )
     @SecurityRequirement(name = "bearerAuth")
     @DeleteMapping("/me")
     suspend fun withdraw(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
     ): ResponseEntity<Void> {
-        userUseCase.signoff(userId)
+        withdrawalUseCase.withdraw(userId)
         return ResponseEntity.noContent().build()
     }
 
     @Operation(
         summary = "Restore the account",
-        description = "Restores the caller's own (X-User-Id) withdrawn account. Another member's account cannot be restored.",
+        description =
+            "Restores the caller's own (X-User-Id) account withdrawn within the retention and ends its sessions. " +
+                "Needs an access token from before the withdrawal; afterwards use mail recovery. 404 when not restorable.",
     )
     @SecurityRequirement(name = "bearerAuth")
-    @PatchMapping("/me/restore")
+    @PostMapping("/me/restore")
     suspend fun restore(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
     ): ResponseEntity<Void> {
-        userUseCase.restore(userId)
-        return ResponseEntity.ok().build()
+        if (!withdrawalUseCase.restore(userId)) throw DomainException(ErrorCode.NOT_FOUND)
+        return ResponseEntity.noContent().build()
     }
 }

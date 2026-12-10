@@ -38,9 +38,10 @@ class CommentNotificationApplicationServiceTest {
 
         override fun existsByEmail(email: String): Boolean = users.values.any { it.email == email }
 
-        override fun restoreByUserId(userId: IdType): Int = 0
-
-        override fun findDeletedUserIdByEmail(email: String): String? = null
+        override fun findDeletedUserIdByEmail(
+            email: String,
+            since: java.time.Instant,
+        ): IdType? = null
     }
 
     private class RecordingEmailUseCase(

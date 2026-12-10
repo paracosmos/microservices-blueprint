@@ -48,9 +48,10 @@ class TermsApplicationServiceTest {
 
         override fun hasAnyUser() = true
 
-        override fun restoreByUserId(userId: String) = 0
-
-        override fun findDeletedUserIdByEmail(email: String): String? = null
+        override fun findDeletedUserIdByEmail(
+            email: String,
+            since: java.time.Instant,
+        ): String? = null
     }
 
     private fun code(block: suspend () -> Unit): ErrorCode = assertFailsWith<DomainException> { runBlocking { block() } }.errorCode

@@ -28,9 +28,10 @@ class TermsControllerTest {
 
         override fun hasAnyUser() = true
 
-        override fun restoreByUserId(userId: String) = 0
-
-        override fun findDeletedUserIdByEmail(email: String): String? = null
+        override fun findDeletedUserIdByEmail(
+            email: String,
+            since: java.time.Instant,
+        ): String? = null
     }
 
     private val now = Instant.parse("2026-12-10T12:00:00Z")

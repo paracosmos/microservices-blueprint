@@ -63,6 +63,12 @@ springdoc:
 admin:
   # On for the local profile (document below); any other profile refuses to start with it on.
   local-seed: ${APP__ADMIN__LOCAL_SEED:false}
+  # Bearer token of the internal operations API (/internal/v1/users/purge-withdrawn); empty turns it off.
+  job-token: ${APP__ADMIN__JOB_TOKEN:}
+
+# Withdrawn members can restore their account for this many days; then the purge deletes them.
+retention:
+  withdrawn-member-days: ${APP__RETENTION__WITHDRAWN_MEMBER_DAYS:30}
 
 # Web push. Off by default (APP__PUSH__ENABLED): sends are skipped.
 webpush:

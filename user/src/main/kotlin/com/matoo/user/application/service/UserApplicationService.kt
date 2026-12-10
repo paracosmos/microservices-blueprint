@@ -152,18 +152,6 @@ class UserApplicationService(
         return if (changed) PasswordChange.CHANGED else PasswordChange.WRONG_PASSWORD
     }
 
-    override suspend fun signoff(userId: IdType) {
-        txExecutor.tx { userCommandPort.deleteById(userId) }
-    }
-
-    // Restoring is allowed only for the caller's own (X-User-Id) account.
-    // The old approach, reviving any email given in the body without authorization, was an account takeover path.
-    override suspend fun restore(userId: IdType) {
-        txExecutor.tx {
-            userQueryPort.restoreByUserId(userId)
-        }
-    }
-
     private suspend fun readExistsByEmail(email: String): Boolean = txExecutor.readTx { userQueryPort.existsByEmail(email) }
 
     private fun User.toQuery() = SigninQuery(userId = userId, email = email, role = role)

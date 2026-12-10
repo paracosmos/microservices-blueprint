@@ -2,6 +2,7 @@ package com.matoo.user.infrastructure.config.redis
 
 import com.matoo.core.constant.TraceConstants
 import com.matoo.core.event.dto.EventDto
+import com.matoo.user.adapter.`in`.cli.Command
 import jakarta.annotation.PostConstruct
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,6 +53,8 @@ abstract class AbstractRedisEventListener<T : EventDto>(
     @Suppress("LongMethod", "SpreadOperator", "TooGenericExceptionCaught")
     @PostConstruct
     fun consumeStream() {
+        // A one-shot command must not take stream entries it would leave pending.
+        if (Command.current() != null) return
         consumerScope.launch {
             // A restarted instance must reuse its consumer name to inherit its pending entries.
             val consumerName =

@@ -83,20 +83,50 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
     @Query(value = "select count(*) from users", nativeQuery = true)
     fun countIncludingDeleted(): Long
 
-    // Restoring is limited to the caller's own (userId) account. It must bypass the @SQLRestriction on deleted_at
-    // to revive a soft-deleted row, so it uses a native query.
+    // Native: the @SQLRestriction on deleted_at would hide the withdrawn row.
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
-        value = """
-        update users
-           set deleted_at = null
-         where user_id = :userId
-           and deleted_at is not null
-        """,
+        value = "update users set deleted_at = null where user_id = :userId and deleted_at >= :since",
         nativeQuery = true,
     )
-    fun restoreByUserId(
+    fun restoreWithdrawn(
         @Param("userId") userId: IdType,
+        @Param("since") since: Instant,
+    ): Int
+
+    // FOR UPDATE reads current rows and makes a racing restore wait for the purge.
+    @Query(
+        value = "select user_id from users where deleted_at < :cutoff order by deleted_at limit :limit for update",
+        nativeQuery = true,
+    )
+    fun lockWithdrawnBefore(
+        @Param("cutoff") cutoff: Instant,
+        @Param("limit") limit: Int,
+    ): List<String>
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = "delete from provider where user_id in (:ids)", nativeQuery = true)
+    fun deleteProviders(
+        @Param("ids") ids: Collection<String>,
+    ): Int
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = "delete from push_subscription where user_id in (:ids)", nativeQuery = true)
+    fun deletePushSubscriptions(
+        @Param("ids") ids: Collection<String>,
+    ): Int
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = "delete from terms_consents where user_id in (:ids)", nativeQuery = true)
+    fun deleteConsents(
+        @Param("ids") ids: Collection<String>,
+    ): Int
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = "delete from users where user_id in (:ids) and deleted_at < :cutoff", nativeQuery = true)
+    fun deleteWithdrawn(
+        @Param("ids") ids: Collection<String>,
+        @Param("cutoff") cutoff: Instant,
     ): Int
 
     // Finds withdrawn (soft-deleted) accounts only. It must bypass the @SQLRestriction on deleted_at,
@@ -106,12 +136,13 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
         select user_id
           from users
          where email = :email
-           and deleted_at is not null
+           and deleted_at >= :since
          limit 1
         """,
         nativeQuery = true,
     )
     fun findDeletedUserIdByEmail(
         @Param("email") email: String,
+        @Param("since") since: Instant,
     ): String?
 }

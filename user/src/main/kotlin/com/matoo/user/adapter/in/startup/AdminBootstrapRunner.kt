@@ -1,5 +1,6 @@
 package com.matoo.user.adapter.`in`.startup
 
+import com.matoo.user.adapter.`in`.cli.Command
 import com.matoo.user.application.port.`in`.AdminBootstrapUseCase
 import com.matoo.user.application.port.`in`.AdminCreation
 import kotlinx.coroutines.runBlocking
@@ -18,7 +19,9 @@ class AdminBootstrapRunner(
 ) : ApplicationRunner {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    override fun run(args: ApplicationArguments) = runBlocking { execute(plan) }
+    override fun run(args: ApplicationArguments) {
+        if (Command.current() == null) runBlocking { execute(plan) }
+    }
 
     suspend fun execute(plan: AdminPlan) {
         when (plan) {
