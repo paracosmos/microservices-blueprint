@@ -5,6 +5,7 @@ import com.matoo.user.adapter.out.client.SesEmailClientAdapter
 import com.matoo.user.application.port.out.EmailSenderPort
 import com.matoo.user.infrastructure.config.notification.NotificationProperties
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
@@ -20,10 +21,12 @@ class EmailConfig(
     private val props: EmailProperties,
     notification: NotificationProperties,
     environment: Environment,
+    @Value("\${spring.mail.password:}") smtpPassword: String,
 ) {
     init {
         // Same startup checks as the Rust services: mail on needs the account, and links need a real web origin.
         require(!props.enabled || props.smtp.from.isNotBlank()) { "APP__MAIL__ENABLED is true but GMAIL_SMTP_EMAIL is empty" }
+        require(!props.enabled || smtpPassword.isNotBlank()) { "APP__MAIL__ENABLED is true but GMAIL_APP_PASSWORD is empty" }
         if (props.enabled && !environment.acceptsProfiles(Profiles.of("local")) && "localhost" in notification.postUrlBase) {
             log.warn("APP__NOTIFICATION__POST_URL_BASE is a localhost URL; notice mail links will not work")
         }
