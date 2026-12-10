@@ -302,6 +302,22 @@ class AccountRecoveryApplicationServiceTest {
         }
 
     @Test
+    fun `request and confirm match the stored lower-case email whatever the casing`() =
+        runBlocking {
+            val query = FakeUserQueryPort(mapOf("gone@example.test" to "user-gone"))
+            val store = FakeRecoveryCodeStore()
+            val email = RecordingEmailUseCase()
+            val svc = service(query, store, email)
+
+            svc.requestRecovery("  Gone@Example.TEST ")
+            val (to, code) = email.sent.single()
+            assertEquals("gone@example.test", to)
+            svc.confirmRecovery("GONE@example.test", code)
+
+            assertEquals(listOf("user-gone"), query.restored)
+        }
+
+    @Test
     fun `no code is mailed once the attempts are used up`() =
         runBlocking {
             val query = FakeUserQueryPort(mapOf("gone@example.test" to "user-gone"))

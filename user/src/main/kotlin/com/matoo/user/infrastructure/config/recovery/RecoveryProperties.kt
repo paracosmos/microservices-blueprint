@@ -16,7 +16,9 @@ data class RecoveryProperties(
     init {
         require(codeLength in MIN_CODE_LENGTH..MAX_CODE_LENGTH) { "recovery.code-length must be $MIN_CODE_LENGTH to $MAX_CODE_LENGTH" }
         require(ttlSeconds > 0 && maxAttempts > 0) { "recovery.ttl-seconds and recovery.max-attempts must be positive" }
-        require(cooldownSeconds in 0 until ttlSeconds) { "recovery.cooldown-seconds must be shorter than recovery.ttl-seconds" }
+        require(
+            cooldownSeconds in 1 until ttlSeconds,
+        ) { "recovery.cooldown-seconds must be 1 or more and shorter than recovery.ttl-seconds" }
     }
 
     private companion object {

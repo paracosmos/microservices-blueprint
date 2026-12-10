@@ -11,6 +11,7 @@ import com.matoo.user.infrastructure.config.notification.NotificationProperties
 import kotlinx.coroutines.CancellationException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import java.net.URLEncoder
 
 /**
  * Comment-created event consumer orchestration.
@@ -79,7 +80,8 @@ class CommentNotificationApplicationService(
         if (!claimOnce(command.commentId)) {
             return true
         }
-        val postUrl = "${notificationProperties.postUrlBase}/posts/${command.postId}"
+        val postId = URLEncoder.encode(command.postId, Charsets.UTF_8).replace("+", "%20")
+        val postUrl = "${notificationProperties.postUrlBase.trimEnd('/')}/posts/$postId"
 
         // External I/O is outside the tx. An email failure is logged at error and acked (no reclaim, so false leaks the PEL).
         try {

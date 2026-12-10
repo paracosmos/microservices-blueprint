@@ -36,7 +36,7 @@ class RecoveryCodeRedisAdapter(
                     listOf(
                         codeHash,
                         ttl.seconds.toString(),
-                        recoveryProperties.cooldownSeconds.coerceAtLeast(1).toString(),
+                        recoveryProperties.cooldownSeconds.toString(),
                         recoveryProperties.maxAttempts.toString(),
                     ),
                 ).next()

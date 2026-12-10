@@ -87,7 +87,7 @@ The images are kept as run artifacts for 7 days. To deploy them from your own ma
 | `APP__STORAGE__*` | As they are (board) |
 
 - The services read `APP_PROFILE`, `APP__DATABASE__URL` and `APP__EVENTS__REDIS__URL` themselves (`core/.../support/env/AppEnvironment.kt`), as the Rust services do. Without `APP_PROFILE` a service does not start.
-- A feature only one runtime has keeps its keys in both files, behind a flag that is off by default. Web push is implemented here only; the Rust services ignore its keys. Mail goes to user in both; the SES keys are read by neither yet.
+- A feature only one runtime has keeps its keys in both files, behind a flag that is off by default. Web push is implemented here only; the Rust services ignore its keys. Mail goes to user in both; the SES keys are not used to send by either yet.
 - Sign-in with Google and Apple is off unless `APP__AUTH__OAUTH__<PROVIDER>__ENABLED=true`; a disabled provider answers 404. An enabled provider with a missing key stops user at startup.
 - The flags, and the storage provider, are read at runtime, not as bean conditions: a native image fixes bean conditions at build time.
 - With separate schemas, this repository can share the Rust services' databases.
