@@ -5,7 +5,6 @@ object TraceConstants {
 
     /** Set by the edge from the token's `role` claim; absent for a member without a role. */
     const val HEADER_USER_ROLE = "X-User-Role"
-    const val ROLE_ADMIN = "admin"
 
     const val HEADER_REQUEST_ID = "X-Request-Id"
     const val HEADER_ENC_ID = "X-Enc-Id"
