@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController
 @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 @Profile("local")
 @RestController
-@RequestMapping("/api/v1/board/files")
+@RequestMapping("/api/v1/files")
 class BoardLocalFileController(
     private val fileUseCase: FileUseCase,
 ) {

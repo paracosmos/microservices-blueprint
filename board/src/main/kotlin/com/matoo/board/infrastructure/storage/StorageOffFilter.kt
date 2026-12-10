@@ -31,6 +31,6 @@ class StorageOffFilter(
     }
 
     private companion object {
-        const val FILES_PATH = "/api/v1/board/files"
+        const val FILES_PATH = "/api/v1/files"
     }
 }

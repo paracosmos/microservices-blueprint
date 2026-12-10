@@ -23,6 +23,6 @@ data class Post(
         content: String,
     ): Post {
         assertOwnedBy(userId)
-        return copy(title = title, content = content, updatedAt = Instant.now())
+        return copy(title = BoardText.title(title), content = BoardText.content(content), updatedAt = Instant.now())
     }
 }

@@ -7,15 +7,13 @@ com.matoo.board
 │   │   │   └─ OutboxRelayRunner.kt
 │   │   ├─ stream
 │   │   └─ web
-│   │       ├─ BoardController.kt
 │   │       ├─ BoardFileController.kt
 │   │       ├─ BoardLocalFileController.kt
-│   │       ├─ BoardPublicController.kt
+│   │       ├─ PostController.kt
 │   │       └─ dto
+│   │           ├─ BoardResponses.kt
 │   │           ├─ CommentCreateRequest.kt
-│   │           ├─ PostCommentResponse.kt
-│   │           ├─ PostCreateRequest.kt
-│   │           └─ PostSummaryResponse.kt
+│   │           └─ PostCreateRequest.kt
 │   │
 │   └─ out
 │       ├─ client
@@ -57,8 +55,7 @@ com.matoo.board
 │   ├─ model
 │   │   ├─ FileInfo.kt
 │   │   ├─ OutboxEvent.kt
-│   │   ├─ PostSummary.kt
-│   │   ├─ PostWithComments.kt
+│   │   ├─ Page.kt
 │   │   ├─ PresignCommand.kt
 │   │   ├─ PresignResult.kt
 │   │   ├─ StoredFile.kt
@@ -95,6 +92,7 @@ com.matoo.board
 │
 ├─ domain
 │   ├─ model
+│   │   ├─ BoardText.kt
 │   │   ├─ Comment.kt
 │   │   ├─ File.kt
 │   │   ├─ FileStatus.kt

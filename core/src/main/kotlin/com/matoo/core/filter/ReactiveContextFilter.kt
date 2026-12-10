@@ -2,7 +2,6 @@ package com.matoo.core.filter
 
 import com.matoo.core.constant.TraceConstants
 import org.slf4j.MDC
-import org.springframework.http.server.reactive.ServerHttpRequest
 import org.springframework.stereotype.Component
 import org.springframework.web.server.ServerWebExchange
 import org.springframework.web.server.WebFilter
@@ -15,22 +14,13 @@ class ReactiveContextFilter : WebFilter {
         exchange: ServerWebExchange,
         chain: WebFilterChain,
     ): Mono<Void> {
-        val request: ServerHttpRequest = exchange.request
-        val userId = request.headers.getFirst(TraceConstants.HEADER_USER_ID) ?: TraceConstants.HEADER_UNKNOWN
-
-        val mutatedRequest =
-            exchange.request
-                .mutate()
-                .headers { headers ->
-                    headers[TraceConstants.HEADER_USER_ID] = userId
-                }.build()
-
-        val mutatedExchange = exchange.mutate().request(mutatedRequest).build()
+        // Only the log context gets the placeholder; the request header stays absent so handlers can tell an anonymous caller.
+        val userId = exchange.request.headers.getFirst(TraceConstants.HEADER_USER_ID) ?: TraceConstants.HEADER_UNKNOWN
 
         MDC.put(TraceConstants.CTX_USER_ID, userId)
 
         return chain
-            .filter(mutatedExchange)
+            .filter(exchange)
             .contextWrite { ctx ->
                 ctx.put(TraceConstants.CTX_USER_ID, userId)
             }.doFinally { MDC.clear() }

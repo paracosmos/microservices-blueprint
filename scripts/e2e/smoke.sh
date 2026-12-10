@@ -24,9 +24,10 @@ status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 check "JWKS has one RSA key" RSA "$(curl -s "$edge/.well-known/jwks.json" | jq -r '.keys[0].kty')"
 check "internal path hidden" 404 "$(status -X POST "$edge/api/v1/user/internal/email/send")"
 check "unknown path" 404 "$(status "$edge/nope")"
-check "members-only path without token" 401 \
-  "$(status -X POST "$edge/api/v1/board/posts" -H 'content-type: application/json' -d '{"title":"t","content":"c"}')"
-check "public board list without token" 200 "$(status "$edge/api/v1/board/public")"
+check "writing a post without token" 401 \
+  "$(status -X POST "$edge/api/v1/posts" -H 'content-type: application/json' -d '{"title":"t","content":"c"}')"
+check "public post list without token" 200 "$(status "$edge/api/v1/posts")"
+check "page size over 100 rejected" 400 "$(status "$edge/api/v1/posts?size=101")"
 
 signup=$(jq -cn --arg e "$email" --arg p "$password" '{email: $e, password: $p, nickname: "smoke"}')
 login=$(jq -cn --arg e "$email" --arg p "$password" '{email: $e, password: $p}')
@@ -49,16 +50,19 @@ payload=$(printf '%s' "$access" | cut -d. -f2 | tr '_-' '/+')
 while [ $(( ${#payload} % 4 )) -ne 0 ]; do payload="$payload="; done
 sub=$(printf '%s' "$payload" | base64 -d 2>/dev/null | jq -r '.sub' 2>/dev/null || true)
 
-post=$(curl -s -X POST "$edge/api/v1/board/posts" -H "authorization: Bearer $access" \
+post=$(curl -s -X POST "$edge/api/v1/posts" -H "authorization: Bearer $access" \
   -H 'x-user-id: forged-user' -H 'content-type: application/json' -d '{"title":"smoke","content":"hello"}')
 check "token subject present" yes "$([ -n "$sub" ] && [ "$sub" != null ] && echo yes || echo no)"
-check "post written as the token's member, forged x-user-id dropped" "$sub" "$(printf '%s' "$post" | jq -r '.userId')"
+check "post written as the token's member, forged x-user-id dropped" "$sub" "$(printf '%s' "$post" | jq -r '.authorId')"
 
-post_id=$(printf '%s' "$post" | jq -r '.postId')
-check "comment on the post" 200 \
-  "$(status -X POST "$edge/api/v1/board/posts/$post_id/comments" -H "authorization: Bearer $access" -H 'content-type: application/json' -d '{"content":"nice"}')"
-check "public post shows the comment" 1 \
-  "$(curl -s "$edge/api/v1/board/public/$post_id" | jq '.comments | length')"
+post_id=$(printf '%s' "$post" | jq -r '.id')
+check "comment on the post" 201 \
+  "$(status -X POST "$edge/api/v1/posts/$post_id/comments" -H "authorization: Bearer $access" -H 'content-type: application/json' -d '{"body":"nice"}')"
+check "public comment list shows the comment" 1 \
+  "$(curl -s "$edge/api/v1/posts/$post_id/comments" | jq '.totalElements')"
+
+check "delete own post" 204 "$(status -X DELETE "$edge/api/v1/posts/$post_id" -H "authorization: Bearer $access")"
+check "deleted post is gone" 404 "$(status "$edge/api/v1/posts/$post_id")"
 
 check "own profile" "$email" "$(curl -s "$edge/api/v1/users/me" -H "authorization: Bearer $access" | jq -r '.email')"
 
@@ -69,7 +73,7 @@ next=$(jq -cn --arg r "$(printf '%s' "$rotated" | jq -r '.refreshToken')" '{refr
 check "sign out" 204 "$(status -X POST "$edge/api/v1/auth/signout" -H 'content-type: application/json' -d "$next")"
 check "refresh after sign-out" 401 "$(status -X POST "$edge/api/v1/auth/refresh" -H 'content-type: application/json' -d "$next")"
 check "opaque refresh token is not an access token" 401 \
-  "$(status -X POST "$edge/api/v1/board/posts" -H "authorization: Bearer $refresh" -H 'content-type: application/json' -d '{"title":"t","content":"c"}')"
+  "$(status -X POST "$edge/api/v1/posts" -H "authorization: Bearer $refresh" -H 'content-type: application/json' -d '{"title":"t","content":"c"}')"
 check "garbage token" 401 "$(status "$edge/api/v1/user/terms/latest" -H 'authorization: Bearer abc.def.ghi')"
 
 [ "$fails" -eq 0 ] && echo "all passed" || { echo "$fails failed"; exit 1; }
