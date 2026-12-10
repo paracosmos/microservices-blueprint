@@ -53,14 +53,14 @@ package tree in its own `*.md` (`user/auth/auth.md`, `user/user.md`, `board/boar
 
 Envoy is the only public entry point. For each request it
 
-1. drops a client-sent `x-user-id` before any filter runs,
+1. drops a client-sent `x-user-id` and `x-user-role` before any filter runs,
 2. answers CORS preflight for the allowed origins,
-3. verifies the Bearer token (RS256, `iss`, `aud`, `exp`) and copies `sub` into `x-user-id`;
+3. verifies the Bearer token (RS256, `iss`, `aud`, `exp`) and copies `sub` into `x-user-id` and `role` (admins only) into `x-user-role`;
    public paths (`/api/v1/auth/**`, `/api/v1/posts/**`, `POST /api/v1/users`, account recovery)
    accept a missing token, every other API path needs a valid one,
 4. returns 404 for any `internal` path and routes the rest to user or board by DNS name.
 
-Services trust `x-user-id` and do not re-validate the token; on Kubernetes a
+Services trust `x-user-id` and `x-user-role` and do not re-validate the token; on Kubernetes a
 NetworkPolicy lets only the edge reach them.
 
 ## Clone

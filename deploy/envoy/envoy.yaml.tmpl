@@ -5,11 +5,11 @@
 # Rendered by scripts/envoy/render.sh: every @NAME@ below is replaced.
 #
 # What it does for each request:
-#   1. drops a client-sent x-user-id before any filter runs (early header
-#      mutation), so nobody can pose as a member,
+#   1. drops a client-sent x-user-id and x-user-role before any filter runs
+#      (early header mutation), so nobody can pose as a member or an admin,
 #   2. answers CORS preflight for the allowed origins,
 #   3. verifies a Bearer token (RS256, iss, aud, exp) against user's JWKS and
-#      copies `sub` into x-user-id. API paths need a valid token (401
+#      copies `sub` into x-user-id and `role` into x-user-role. API paths need a valid token (401
 #      otherwise), except the public paths listed in the jwt_authn rules,
 #   4. limits sign-in, token and sign-up calls per client address
 #      (429 with Retry-After),
@@ -84,6 +84,7 @@ static_resources:
                       "@type": type.googleapis.com/envoy.extensions.http.early_header_mutation.header_mutation.v3.HeaderMutation
                       mutations:
                         - remove: x-user-id
+                        - remove: x-user-role
                 access_log:
                   - name: envoy.access_loggers.stdout
                     typed_config:
@@ -130,11 +131,13 @@ static_resources:
                             async_fetch: {}
                             retry_policy:
                               num_retries: 3
-                          # The services need only the subject, not the token.
+                          # The services need only the subject and role, not the token.
                           forward: false
                           claim_to_headers:
                             - header_name: x-user-id
                               claim_name: sub
+                            - header_name: x-user-role
+                              claim_name: role
                       # First match wins. Public paths (the former gateway
                       # whitelist) accept a missing token but not an invalid
                       # one, like `optional` on Kubernetes; every other API
@@ -269,6 +272,8 @@ static_resources:
                               num_retries: 20
                               retry_back_off: { base_interval: 2s, max_interval: 10s }
                         - match: { path_separated_prefix: /api/v1/files }
+                          route: *board_route
+                        - match: { path_separated_prefix: /api/v1/admin/posts }
                           route: *board_route
                         - match: { prefix: / }
                           direct_response: *not_found
