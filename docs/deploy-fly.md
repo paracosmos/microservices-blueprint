@@ -62,18 +62,23 @@ With an amd64 (Linux) machine, `scripts/fly/deploy.sh` builds and deploys locall
 3. A free Redis Cloud database (Tokyo recommended).
 4. Copy `.env.fly.sample` to `.env.fly` and fill it in. `.env.fly` and `.keys/` are not committed.
 
-The `.env.fly` keys are the same as in the Rust repository; with the same file, only `FLY_APP_PREFIX` changes. `scripts/fly/deploy.sh` turns those keys into the names Spring reads and puts them in fly secrets.
+`.env.fly` has the same keys, in the same order, as the Rust repository's; only `FLY_APP_PREFIX` differs. `scripts/fly/deploy.sh` turns them into the names Spring reads and puts them in fly secrets.
 
-| `.env.fly` (shared with Rust) | What Spring receives |
+| `.env.fly` (same as Rust) | What the service receives |
 |---|---|
 | `USER_DATABASE_URL`, `BOARD_DATABASE_URL` (`postgres://`) | `USER_DB_*`, `POST_DB_*` (JDBC URL, user, password, schemas `<prefix>_user`, `<prefix>_board`) |
 | `REDIS_URL` | `REDIS_HOST`, `SPRING_DATA_REDIS_PORT`, `REDIS_USERNAME`, `REDIS_PASSWORD` |
-| `OTLP_ENDPOINT`, `OTLP_AUTHORIZATION` | `MANAGEMENT_OTLP_TRACING_*`, `TRACING_SAMPLE_RATE` |
+| `OTLP_ENDPOINT`, `OTLP_AUTHORIZATION` | `APP__TELEMETRY__OTLP__ENDPOINT`, `APP__TELEMETRY__OTLP__HEADERS__AUTHORIZATION` (the Rust names), sampling 1.0 |
+| `SENTRY_DSN` | `APP__TELEMETRY__SENTRY__DSN` (the Rust name) |
 | `APP__AUTH__OAUTH__GOOGLE__*` | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_OAUTH_REDIRECT` |
+| `APP__MAIL__ENABLED`, `GMAIL_*`, `SES_FROM`, `AWS_SES_*` | As they are (user) |
+| `APP__PUSH__ENABLED`, `VAPID_*` | As they are (user) |
+| `APP__STORAGE__ENABLED`, `SUPABASE_SERVICE_ROLE`, `AWS_S3_*` | As they are (board) |
 | (none, generated in `.keys/`) | `JWT_*` (`scripts/gen-jwt-keys.sh`, the same way as Rust) |
 
-- Keys only in this repository: mail (Gmail, SES), web push (VAPID), S3, Supabase storage. The Rust services do not have these features.
-- Keys only in Rust: `FLY_TELEMETRY=sidecar` (Alloy sidecar), `OPENSEARCH_URL`, `SENTRY_DSN`, Apple sign-in. This repository does not read them.
+- A feature only one runtime has keeps its keys in both files, behind a flag that is off by default. Mail, web push and file storage are implemented here only; the Rust services ignore those keys.
+- Not implemented here yet: `FLY_TELEMETRY=sidecar` (this repository always sends directly), `OPENSEARCH_URL`, and Apple sign-in (`APP__AUTH__OAUTH__APPLE__*`). The keys are read by the Rust services only.
+- The flags are read at runtime, not as bean conditions: a native image fixes bean conditions at build time.
 - With separate schemas, this repository can share the Rust services' databases. The Redis stream names differ too (Rust `board.events`, this repository `comment.created`).
 
 ## Deploy
@@ -109,9 +114,10 @@ fly logs -a matoo-user
 
 ## Observability
 
-- Logs: stdout JSON (`LogstashEncoder`). Read them with `fly logs`.
-- Traces: setting `MANAGEMENT_OTLP_TRACING_ENDPOINT` and `TRACING_SAMPLE_RATE` sends OTLP/HTTP directly.
-- Trade-off (memory): unlike the Rust repository, there is no Grafana Alloy sidecar on the same machine. The service keeps the machine's memory to itself and sends to Grafana Cloud directly. Actual delivery to Grafana Cloud was not verified.
+- Logs: stdout JSON (`LogstashEncoder`), read with `fly logs`. With `OTLP_ENDPOINT` set, every log record also goes to Grafana Cloud over OTLP, linked to its trace by trace id (`core/.../telemetry/TelemetryAppenders.kt`).
+- Traces: with `OTLP_ENDPOINT` set, every request is traced (sampling 1.0) and sent over OTLP/HTTP.
+- Errors: with `SENTRY_DSN` set, ERROR log events go to Sentry.
+- Trade-off (memory): unlike the Rust repository, there is no Grafana Alloy sidecar in the same Machine. The service keeps the Machine's memory to itself and sends to Grafana Cloud directly.
 
 ## Known limits
 

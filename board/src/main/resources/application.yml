@@ -51,16 +51,19 @@ springdoc:
   swagger-ui:
     enabled: false
 
+# File uploads. Off by default (APP__STORAGE__ENABLED): the file endpoints answer 503.
+# The provider is fixed at build time (native image).
 storage:
+  enabled: ${APP__STORAGE__ENABLED:false}
   provider: SUPABASE
 
 cloud:
   aws:
     credentials:
-      access-key: ${AWS_S3_ACCESS_KEY}
-      secret-key: ${AWS_S3_SECRET_KEY}
+      access-key: ${AWS_S3_ACCESS_KEY:}
+      secret-key: ${AWS_S3_SECRET_KEY:}
     region:
-      static: ${AWS_S3_REGION}
+      static: ${AWS_S3_REGION:ap-northeast-2}
     s3:
       bucket: "lp-test-file-s3"
       cdn-url: "https://d2852js64u96av.cloudfront.net"
@@ -69,7 +72,7 @@ cloud:
     storage:
       url: "https://bslqqhqazltmfngmmznr.supabase.co"
       bucket: "test-file-supabase"
-      service-role-key: ${SUPABASE_SERVICE_ROLE}
+      service-role-key: ${SUPABASE_SERVICE_ROLE:}
 
 # Observability (safe operational defaults). local profile widens exposure.
 management:
@@ -92,7 +95,24 @@ management:
         readiness:
           include: readinessState
   # Tracer/Propagator beans stay present; sampling 0.0 means no spans are exported,
-  # so no collector is required.
+  # so no collector is required. The deploy scripts set the rate to 1.0 when
+  # APP__TELEMETRY__OTLP__ENDPOINT is set (the same names as the Rust services).
   tracing:
     sampling:
       probability: ${TRACING_SAMPLE_RATE:0.0}
+  # The endpoint keys must exist at build time: a native image fixes the
+  # auto-configuration conditions then. Log records go out only when the
+  # endpoint is set (TelemetryAppenders).
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${APP__TELEMETRY__OTLP__ENDPOINT:http://localhost:4318}/v1/traces
+          headers:
+            Authorization: ${APP__TELEMETRY__OTLP__HEADERS__AUTHORIZATION:}
+    logging:
+      export:
+        otlp:
+          endpoint: ${APP__TELEMETRY__OTLP__ENDPOINT:http://localhost:4318}/v1/logs
+          headers:
+            Authorization: ${APP__TELEMETRY__OTLP__HEADERS__AUTHORIZATION:}

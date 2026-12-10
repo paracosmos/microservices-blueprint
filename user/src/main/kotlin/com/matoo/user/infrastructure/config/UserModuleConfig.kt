@@ -2,6 +2,7 @@ package com.matoo.user.infrastructure.config
 
 import com.matoo.core.filter.ReactiveContextFilter
 import com.matoo.core.support.exception.GlobalExceptionHandler
+import com.matoo.core.support.telemetry.TelemetryAppenders
 import com.matoo.core.support.transaction.TxSupportConfig
 import jakarta.annotation.PostConstruct
 import org.springframework.context.annotation.Bean
@@ -16,6 +17,7 @@ import reactor.core.publisher.Hooks
     ReactiveContextFilter::class,
     GlobalExceptionHandler::class,
     TxSupportConfig::class,
+    TelemetryAppenders::class,
 )
 class UserModuleConfig {
     @PostConstruct

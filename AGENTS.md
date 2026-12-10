@@ -30,7 +30,8 @@ All commands run from the repo root against the multi-project build. Each module
 # Build one service's runnable jar
 ./gradlew :user:bootJar
 
-# Run a service with the local profile
+# Run a service with the local profile (export .env first: the services read env vars only)
+set -a; . ./.env; set +a
 ./gradlew :user:bootRun --args="--spring.profiles.active=local"
 
 # Run from a built jar

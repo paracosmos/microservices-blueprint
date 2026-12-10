@@ -39,10 +39,13 @@ Every secret is an environment variable (Twelve-Factor). The keys are listed in 
 ```sh
 docker compose -f deploy/compose/dev.yml up -d --wait   # PostgreSQL, Redis, Envoy (:8080)
 scripts/gen-jwt-keys.sh >> .env                         # once
+set -a; . ./.env; set +a                                # export .env into this shell
 ./gradlew :user:bootRun --args=--spring.profiles.active=local
 ./gradlew :board:bootRun --args=--spring.profiles.active=local
 EDGE=http://localhost:8080 scripts/e2e/smoke.sh
 ```
+
+The services read only environment variables, never a `.env` file (like the Rust services), so export `.env` into the shell first, or use direnv.
 
 Each service creates its schema with Flyway at startup. Call the services through Envoy. Called directly (8082, 8083), there is no JWT check and anyone can set `x-user-id`.
 

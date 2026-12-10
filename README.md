@@ -67,6 +67,7 @@ NetworkPolicy lets only the edge reach them.
 ```bash
 ./gradlew build                                              # tests, ktlint, detekt, ArchUnit
 docker compose -f deploy/compose/dev.yml up -d --wait        # PostgreSQL, Redis, Envoy (:8080)
+set -a; . ./.env; set +a                                     # the services read env vars, not .env
 ./gradlew :user:bootRun --args=--spring.profiles.active=local
 ./gradlew :board:bootRun --args=--spring.profiles.active=local
 scripts/e2e/smoke.sh                                         # end-to-end checks through Envoy
