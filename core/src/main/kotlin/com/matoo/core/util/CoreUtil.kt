@@ -6,7 +6,7 @@ import java.util.UUID
 object CoreUtil {
     private val random = SecureRandom()
 
-    /** A UUIDv7 (RFC 9562 section 5.7): Unix milliseconds, then random bits, so ids sort by creation time. */
+    /** A UUIDv7 (RFC 9562 section 5.7): Unix milliseconds, then random bits; ids sort by creation millisecond. */
     fun generateId(): String {
         val msb = (System.currentTimeMillis() shl TIMESTAMP_SHIFT) or VERSION_7 or random.nextInt(RAND_A_BOUND).toLong()
         val lsb = (random.nextLong() and VARIANT_MASK) or Long.MIN_VALUE

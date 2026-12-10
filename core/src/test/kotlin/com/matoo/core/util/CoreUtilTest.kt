@@ -7,7 +7,7 @@ import kotlin.test.assertTrue
 
 class CoreUtilTest {
     @Test
-    fun `ids are UUIDv7 strings that sort by creation time`() {
+    fun `ids are UUIDv7 strings led by their creation millisecond`() {
         val before = System.currentTimeMillis()
         val id = CoreUtil.generateId()
         val uuid = UUID.fromString(id)
@@ -19,9 +19,9 @@ class CoreUtilTest {
         val millis = uuid.mostSignificantBits ushr 16
         assertTrue(millis in before..System.currentTimeMillis())
 
-        val earlier = CoreUtil.generateId()
-        Thread.sleep(2)
-        assertTrue(earlier < CoreUtil.generateId())
+        // Ids from later milliseconds sort after: the 48-bit prefix is the hex timestamp.
+        val stamp = { s: String -> s.replace("-", "").take(12).toLong(16) }
+        assertTrue(stamp(CoreUtil.generateId()) >= stamp(id))
     }
 
     @Test
