@@ -2,6 +2,7 @@ package com.matoo.board.application.service.outbox
 
 import com.matoo.board.application.port.out.EventStreamPort
 import com.matoo.board.application.port.out.OutboxPort
+import com.matoo.core.event.dto.EventStreams
 import com.matoo.core.support.transaction.TxExecutor
 import org.springframework.stereotype.Service
 import java.time.Duration
@@ -30,7 +31,7 @@ class OutboxRelayService(
         val sent = mutableListOf<String>()
         try {
             for (event in events) {
-                if (!eventStreamPort.publish(event.eventType, event.body)) {
+                if (!eventStreamPort.publish(EventStreams.BOARD_EVENTS, event.body)) {
                     break
                 }
                 sent += event.id

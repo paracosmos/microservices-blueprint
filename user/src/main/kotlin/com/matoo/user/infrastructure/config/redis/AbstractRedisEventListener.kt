@@ -1,7 +1,9 @@
 package com.matoo.user.infrastructure.config.redis
 
 import com.matoo.core.constant.TraceConstants
+import com.matoo.core.event.RejectedEventException
 import com.matoo.core.event.dto.EventDto
+import com.matoo.core.event.dto.EventStreams
 import com.matoo.user.adapter.`in`.cli.Command
 import jakarta.annotation.PostConstruct
 import kotlinx.coroutines.CoroutineScope
@@ -21,6 +23,7 @@ import org.springframework.data.redis.connection.stream.Consumer
 import org.springframework.data.redis.connection.stream.MapRecord
 import org.springframework.data.redis.connection.stream.ReadOffset
 import org.springframework.data.redis.connection.stream.StreamOffset
+import org.springframework.data.redis.connection.stream.StreamRecords
 import org.springframework.data.redis.core.ReactiveRedisTemplate
 import org.springframework.data.redis.stream.StreamReceiver
 import reactor.core.publisher.Mono
@@ -125,6 +128,15 @@ abstract class AbstractRedisEventListener<T : EventDto>(
                             .awaitSingleOrNull()
                     }
                     // On failure, do not ack, so it stays pending (allows a reprocess/retry policy)
+                } catch (e: RejectedEventException) {
+                    // Never processable: keep it in the dead-letter stream and move on.
+                    logger.error("Event {} on {} moved to the dead-letter stream", recordId, streamKey, e)
+                    val entry = fields + ("error" to (e.message ?: "rejected"))
+                    ops
+                        .add(StreamRecords.newRecord().ofMap(entry).withStreamKey(EventStreams.deadLetter(streamKey)))
+                        .then(ops.acknowledge(streamKey, group, recordId))
+                        .onErrorResume { Mono.empty() }
+                        .awaitSingleOrNull()
                 } catch (e: Exception) {
                     logger.error("Failed to handle stream message {} on {}", recordId, streamKey, e)
                     // On an exception too, do not ack, so it stays pending
