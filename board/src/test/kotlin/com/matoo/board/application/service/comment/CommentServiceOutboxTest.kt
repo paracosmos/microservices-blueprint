@@ -1,0 +1,81 @@
+package com.matoo.board.application.service.comment
+
+import com.matoo.board.application.port.out.CommentCommandPort
+import com.matoo.board.application.port.out.PostQueryPort
+import com.matoo.board.domain.model.Comment
+import com.matoo.board.domain.model.Post
+import com.matoo.board.testsupport.FakeOutboxPort
+import com.matoo.core.constant.IdType
+import com.matoo.core.event.EventSerde
+import com.matoo.core.event.dto.CommentCreatedEvent
+import com.matoo.core.support.exception.DomainException
+import com.matoo.core.support.transaction.TxExecutor
+import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.assertThrows
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** CommentService writes the comment and its event in one transaction (Transactional Outbox). */
+class CommentServiceOutboxTest {
+    private class FlagTx : TxExecutor {
+        var inside = false
+
+        override suspend fun <T> tx(block: () -> T): T {
+            inside = true
+            try {
+                return block()
+            } finally {
+                inside = false
+            }
+        }
+
+        override suspend fun <T> readTx(block: () -> T): T = block()
+    }
+
+    private class Comments : CommentCommandPort {
+        val saved = mutableListOf<Comment>()
+
+        override fun save(data: Comment): Comment = data.also { saved += it }
+
+        override fun deleteById(id: IdType) = Unit
+
+        override fun deleteByPostId(id: IdType) = Unit
+    }
+
+    private fun posts(post: Post?) =
+        object : PostQueryPort {
+            override fun findById(id: IdType): Post? = post
+        }
+
+    @Test
+    fun `the comment and an ids-only event are written in the same transaction`() =
+        runBlocking {
+            val tx = FlagTx()
+            val outbox = FakeOutboxPort { tx.inside }
+            val post = Post(postId = "p-1", userId = "author-1", title = "Post title", content = "Body")
+            val service = CommentService(Comments(), posts(post), outbox, tx)
+
+            val saved = service.addComment(postId = "p-1", userId = "commenter-1", content = "New comment")
+
+            assertTrue(outbox.appendedInsideTx)
+            val row = outbox.events.single()
+            assertEquals("comment.created", row.eventType)
+            val envelope = EventSerde.deserializeEnvelope(row.body, CommentCreatedEvent::class.java)
+            assertEquals(row.id, envelope.eventId)
+            assertEquals(CommentCreatedEvent(saved.commentId, "p-1", "commenter-1", "author-1"), envelope.data)
+            assertTrue("Post title" !in row.body && "New comment" !in row.body)
+        }
+
+    @Test
+    fun `a missing post writes neither the comment nor an event`() =
+        runBlocking {
+            val comments = Comments()
+            val outbox = FakeOutboxPort()
+            val service = CommentService(comments, posts(null), outbox, FlagTx())
+
+            assertThrows<DomainException> { service.addComment("p-x", "u", "c") }
+
+            assertTrue(comments.saved.isEmpty() && outbox.events.isEmpty())
+        }
+}

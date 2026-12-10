@@ -44,7 +44,7 @@ package tree in its own `*.md` (`user/auth/auth.md`, `user/user.md`, `board/boar
 - Java 21, Kotlin 2.5, Spring Boot 4.2 (no Spring Cloud)
 - Reactive web: Spring WebFlux and Kotlin coroutines
 - Persistence: JPA/Hibernate over PostgreSQL, schema by Flyway at startup; board reads use QueryDSL
-- Events: Redis Streams (`core.event.*`)
+- Events: transactional outbox in board's database, relayed to Redis Streams (`core.event.*`); delivery is at least once, so consumers deduplicate
 - Edge: Envoy verifies RS256 access tokens against user's JWKS (`/.well-known/jwks.json`)
 - Images: JVM (local, Kubernetes); GraalVM native image for fly.io (Spring AOT, Native Build Tools)
 - Build: Gradle multi-project, version catalog in `gradle/libs.versions.toml`, dependency verification (sha256)

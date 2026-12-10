@@ -24,8 +24,6 @@ class CommentCreatedHandler(
                 postId = event.postId,
                 commenterId = event.userId,
                 postAuthorId = event.postAuthorId,
-                postTitle = event.postTitle,
-                content = event.content,
             ),
         )
 }

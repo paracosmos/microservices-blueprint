@@ -5,6 +5,7 @@ import com.matoo.user.application.model.CommentNotificationCommand
 import com.matoo.user.application.port.`in`.CommentNotificationUseCase
 import com.matoo.user.application.port.`in`.EmailUseCase
 import com.matoo.user.application.port.`in`.PushUseCase
+import com.matoo.user.application.port.out.NotificationDedupPort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.infrastructure.config.notification.NotificationProperties
 import org.slf4j.LoggerFactory
@@ -17,7 +18,8 @@ import org.springframework.stereotype.Service
  * and external I/O such as email and web push happens outside the tx.
  *
  * Ack policy: the listener has no reclaim, so false leaks the PEL. Unprocessable events and send failures
- * are logged and acked (true) as well (no unbounded retention). Outbox and retries are out of scope.
+ * are logged and acked (true) as well (no unbounded retention). The board outbox delivers at least once,
+ * so each comment is notified once through [NotificationDedupPort].
  */
 @Service
 class CommentNotificationApplicationService(
@@ -26,6 +28,7 @@ class CommentNotificationApplicationService(
     private val pushUseCase: PushUseCase,
     private val txExecutor: TxExecutor,
     private val notificationProperties: NotificationProperties,
+    private val dedupPort: NotificationDedupPort,
 ) : CommentNotificationUseCase {
     companion object {
         private val logger = LoggerFactory.getLogger(CommentNotificationApplicationService::class.java)
@@ -71,8 +74,9 @@ class CommentNotificationApplicationService(
         val commenterName = commenter?.name() ?: UNKNOWN_COMMENTER
         val receiverName = recipient.name() ?: UNKNOWN_RECEIVER
 
-        val postTitle = command.postTitle ?: ""
-        val commentContent = command.content ?: ""
+        if (!dedupPort.claim("comment:${command.commentId}")) {
+            return true
+        }
         val postUrl = "${notificationProperties.postUrlBase}/posts/${command.postId}"
 
         // External I/O is outside the tx. An email failure is logged at error and acked (no reclaim, so false leaks the PEL).
@@ -80,9 +84,7 @@ class CommentNotificationApplicationService(
             emailUseCase.sendCommentNotificationMail(
                 to = recipient.email,
                 receiverName = receiverName,
-                postTitle = postTitle,
                 commenterName = commenterName,
-                commentContent = commentContent,
                 postUrl = postUrl,
             )
         } catch (e: Exception) {
@@ -92,7 +94,7 @@ class CommentNotificationApplicationService(
                 command.commentId,
                 e,
             )
-            // Outbox and retries are out of scope -> ack to avoid unbounded retention.
+            // No reclaim -> ack to avoid unbounded retention.
             return true
         }
 

@@ -13,12 +13,7 @@
 
 <hr />
 
-<p><b>게시글</b>: <span th:text="${postTitle}">제목</span></p>
 <p><b>댓글 작성자</b>: <span th:text="${commenterName}">아무개</span></p>
-
-<div style="margin-top:12px; padding:12px; background:#f6f6f6;">
-    <div th:text="${commentContent}">댓글 내용</div>
-</div>
 
 <p style="margin-top:16px;">
     <a th:href="${postUrl}" target="_blank">게시글로 이동</a>

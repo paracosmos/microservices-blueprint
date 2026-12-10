@@ -27,7 +27,8 @@ import kotlin.test.assertTrue
  * account enumeration).
  * - A submit handles the expired / wrong code / too many attempts / success paths, and every failure is the same DomainException
  * (BAD_REQUEST).
- * - A successful submit does restoreByUserId + invalidate (single use); too many attempts invalidates and then fails.
+ * - A successful submit does restoreByUserId + clear (single use); too many attempts invalidates the code and then fails,
+ *   and the attempt count survives a new code.
  */
 class AccountRecoveryApplicationServiceTest {
     private class FakeUserQueryPort(
@@ -64,7 +65,6 @@ class AccountRecoveryApplicationServiceTest {
             if (throwOnIssue) error("redis down")
             issued.add(email to codeHash)
             storedHash = codeHash
-            attempts = 0
         }
 
         override suspend fun find(email: String): String? = storedHash
@@ -74,6 +74,14 @@ class AccountRecoveryApplicationServiceTest {
         override suspend fun invalidate(email: String) {
             invalidated.add(email)
             storedHash = null
+        }
+
+        val cleared = mutableListOf<String>()
+
+        override suspend fun clear(email: String) {
+            cleared.add(email)
+            storedHash = null
+            attempts = 0
         }
     }
 
@@ -87,9 +95,7 @@ class AccountRecoveryApplicationServiceTest {
         override suspend fun sendCommentNotificationMail(
             to: String,
             receiverName: String,
-            postTitle: String,
             commenterName: String,
-            commentContent: String,
             postUrl: String,
         ) = Unit
 
@@ -178,7 +184,7 @@ class AccountRecoveryApplicationServiceTest {
             service(query, store, email).confirmRecovery("gone@example.test", validCode)
 
             assertEquals(listOf("user-gone"), query.restored, "the account must be restored")
-            assertEquals(listOf("gone@example.test"), store.invalidated, "code must be consumed once")
+            assertEquals(listOf("gone@example.test"), store.cleared, "code and attempts must be consumed once")
         }
 
     @Test
@@ -269,5 +275,21 @@ class AccountRecoveryApplicationServiceTest {
 
             assertEquals(expiredEx.errorCode, wrongEx.errorCode)
             assertEquals(expiredEx.message, wrongEx.message, "failure messages must be indistinguishable")
+        }
+
+    @Test
+    fun `a new code does not grant new attempts once the limit is reached`() =
+        runBlocking {
+            val query = FakeUserQueryPort(mapOf("gone@example.test" to "user-gone"))
+            val store = FakeRecoveryCodeStore()
+            val email = RecordingEmailUseCase()
+            val svc = service(query, store, email)
+            store.attempts = properties.maxAttempts.toLong()
+
+            svc.requestRecovery("gone@example.test")
+            val code = email.sent.single().second
+
+            assertFailsWith<DomainException> { svc.confirmRecovery("gone@example.test", code) }
+            assertTrue(query.restored.isEmpty())
         }
 }

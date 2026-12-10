@@ -19,7 +19,8 @@ import kotlin.test.assertNull
 /**
  * Security regression test (defect 1, file info IDOR): presignCallback must check the owner before
  * returning ACTIVE. Another user's ACTIVE fileId must not leak storageKey/fileName/mimeType
- * and must return null, while the owner's own files and files without an owner (null) are returned normally.
+ * and must return null, while the owner's own files are returned normally. A file without an owner is refused
+ * to everyone (deny by default).
  *
  * An application service unit test with port/out replaced by hand-written fakes (no external infrastructure).
  */
@@ -113,12 +114,12 @@ class FileServicePresignCallbackTest {
     }
 
     @Test
-    fun `presignCallback allows an ACTIVE file with no owner (null userId)`() {
+    fun `presignCallback refuses an ACTIVE file with no owner`() {
         val svc = service(FakeQueryPort(activeFile("file-3", ownerId = null)), FakeCommandPort())
 
         val result = runBlocking { svc.presignCallback(userId = "anyone", fileId = "file-3") }
 
-        assertEquals("file-3", result?.fileId)
+        assertNull(result)
     }
 
     @Test

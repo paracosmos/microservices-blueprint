@@ -24,10 +24,8 @@ class RecoveryCodeRedisAdapter(
         email: String,
         codeHash: String,
     ) {
-        val ops = redisTemplate.opsForValue()
-        // A new request overwrites with a single active code and resets the attempt counter.
-        redisTemplate.delete(attemptsKey(email)).awaitSingleOrNull()
-        ops.set(codeKey(email), codeHash, ttl).awaitSingleOrNull()
+        // A new request overwrites the single active code; the attempt counter is left alone.
+        redisTemplate.opsForValue().set(codeKey(email), codeHash, ttl).awaitSingleOrNull()
     }
 
     override suspend fun find(email: String): String? = redisTemplate.opsForValue().get(codeKey(email)).awaitSingleOrNull()
@@ -43,6 +41,10 @@ class RecoveryCodeRedisAdapter(
     }
 
     override suspend fun invalidate(email: String) {
+        redisTemplate.delete(codeKey(email)).awaitSingleOrNull()
+    }
+
+    override suspend fun clear(email: String) {
         redisTemplate.delete(codeKey(email), attemptsKey(email)).awaitSingleOrNull()
     }
 

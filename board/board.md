@@ -4,6 +4,7 @@ com.matoo.board
 ├─ adapter
 │   ├─ in
 │   │   ├─ scheduler
+│   │   │   └─ OutboxRelayRunner.kt
 │   │   ├─ stream
 │   │   └─ web
 │   │       ├─ BoardController.kt
@@ -37,6 +38,10 @@ com.matoo.board
 │       │   │   ├─ FileJpaRepository.kt
 │       │   │   ├─ FileMapper.kt
 │       │   │   └─ FilePersistenceAdapter.kt
+│       │   ├─ outbox
+│       │   │   ├─ OutboxEventEntity.kt
+│       │   │   ├─ OutboxJpaRepository.kt
+│       │   │   └─ OutboxPersistenceAdapter.kt
 │       │   └─ post
 │       │       ├─ PostEntity.kt
 │       │       ├─ PostJpaRepository.kt
@@ -50,6 +55,7 @@ com.matoo.board
 ├─ application
 │   ├─ model
 │   │   ├─ FileInfo.kt
+│   │   ├─ OutboxEvent.kt
 │   │   ├─ PostSummary.kt
 │   │   ├─ PostWithComments.kt
 │   │   ├─ PresignCommand.kt
@@ -65,6 +71,8 @@ com.matoo.board
 │   │   └─ out
 │   │       ├─ CommentCommandPort.kt
 │   │       ├─ CommentQueryPort.kt
+│   │       ├─ EventStreamPort.kt
+│   │       ├─ OutboxPort.kt
 │   │       ├─ PostCommandPort.kt
 │   │       ├─ PostQueryPort.kt
 │   │       ├─ PostReadPort.kt
@@ -78,6 +86,8 @@ com.matoo.board
 │       │   └─ CommentService.kt
 │       ├─ file
 │       │   └─ FileService.kt
+│       ├─ outbox
+│       │   └─ OutboxRelayService.kt
 │       └─ post
 │           └─ PostService.kt
 │
@@ -86,6 +96,7 @@ com.matoo.board
 │   │   ├─ Comment.kt
 │   │   ├─ File.kt
 │   │   ├─ FileStatus.kt
+│   │   ├─ FileType.kt
 │   │   ├─ Post.kt
 │   │   ├─ RelatedType.kt
 │   │   └─ StorageProvider.kt
@@ -95,6 +106,7 @@ com.matoo.board
 ├─ config
 │   ├─ BoardModuleConfig.kt
 │   ├─ OpenApiConfig.kt
+│   ├─ OutboxProperties.kt
 │   └─ QueryDslConfig.kt
 └─ storage
     ├─ S3ClientConfig.kt
