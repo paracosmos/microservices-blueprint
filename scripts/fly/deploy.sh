@@ -5,7 +5,8 @@
 #   <prefix>-edge  public, Envoy: routing, JWT check, CORS
 #
 # Needs: flyctl logged in (`fly auth login`), Docker, and .env.fly (see
-# .env.fly.sample). Images are built here for linux/amd64, pushed to fly's
+# .env.fly.sample; the same keys as the Rust repository). The script turns
+# those keys into the variables Spring reads (env_user, env_board). Images are built here for linux/amd64, pushed to fly's
 # registry and deployed as built (`fly deploy --image`), so the image that
 # was tested is the one that runs. Flyway migrates each database on start.
 #
@@ -33,11 +34,71 @@ ensure_app() {
   fly status -a "$1" >/dev/null 2>&1 || fly apps create "$1" --org "$org"
 }
 
-# KEY=VALUE lines of .env.fly whose key matches $1 (a grep -E pattern),
-# empty values dropped, staged as secrets of app $2: they apply on the next
-# deploy instead of restarting machines now.
+# Value of key $1 in .env.fly (empty if missing).
+val() { grep -E "^$1=" .env.fly | tail -1 | cut -d= -f2-; }
+
+# KEY=VALUE lines on stdin, empty values dropped, staged as secrets of app $1:
+# they apply on the next deploy instead of restarting machines now.
 stage_secrets() {
-  grep -E "^($1)=" .env.fly | grep -v '^[^=]*=$' | fly secrets import --stage -a "$2"
+  grep -v '^[^=]*=$' | fly secrets import --stage -a "$1"
+}
+
+# A postgres://user:password@host:port/db?query URL (USER_DATABASE_URL) as the
+# Spring datasource of service $1 (USER_DB | POST_DB) in schema $3. The
+# password must have no URL special characters (.env.fly.sample).
+db_env() {
+  rest=${2#*://}
+  cred=${rest%%@*} addr=${rest#*@}
+  query=
+  case "$addr" in *\?*) query=${addr#*\?} ;; esac
+  echo "$1_URL=jdbc:postgresql://${addr%%\?*}?${query:+$query&}currentSchema=$3"
+  echo "$1_USERNAME=${cred%%:*}"
+  echo "$1_PASSWORD=${cred#*:}"
+  echo "$1_SCHEMA=$3"
+}
+
+# REDIS_URL (redis://user:password@host:port) as Spring's Redis settings.
+redis_env() {
+  rest=${1#*://}
+  cred=${rest%%@*} addr=${rest#*@}
+  echo "REDIS_HOST=${addr%%:*}"
+  echo "SPRING_DATA_REDIS_PORT=${addr##*:}"
+  echo "REDIS_USERNAME=${cred%%:*}"
+  echo "REDIS_PASSWORD=${cred#*:}"
+}
+
+# Settings both services share: Flyway vendor folder, Redis, tracing.
+shared_env() {
+  echo "DB=postgres"
+  redis_env "$(val REDIS_URL)"
+  endpoint=$(val OTLP_ENDPOINT)
+  if [ -n "$endpoint" ]; then
+    echo "MANAGEMENT_OTLP_TRACING_ENDPOINT=${endpoint%/}/v1/traces"
+    echo "MANAGEMENT_OTLP_TRACING_HEADERS_AUTHORIZATION=$(val OTLP_AUTHORIZATION)"
+    echo "TRACING_SAMPLE_RATE=${TRACING_SAMPLE_RATE:-0.1}"
+  fi
+}
+
+# Copies the keys of .env.fly that match $1 (a grep -E pattern) as they are.
+pass() { grep -E "^($1)=" .env.fly || true; }
+
+env_user() {
+  shared_env
+  db_env USER_DB "$(val USER_DATABASE_URL)" "${prefix}_user"
+  # JWT keys are made once in .keys/ and reused, so tokens survive a redeploy.
+  "$root/scripts/gen-jwt-keys.sh" "$root/.keys"
+  if [ "$(val APP__AUTH__OAUTH__GOOGLE__ENABLED)" = true ]; then
+    echo "GOOGLE_CLIENT_ID=$(val APP__AUTH__OAUTH__GOOGLE__CLIENT_ID)"
+    echo "GOOGLE_CLIENT_SECRET=$(val APP__AUTH__OAUTH__GOOGLE__CLIENT_SECRET)"
+    echo "GOOGLE_OAUTH_REDIRECT=$(val APP__AUTH__OAUTH__GOOGLE__REDIRECT_URI)"
+  fi
+  pass 'GMAIL_[A-Z_]+|SES_FROM|AWS_SES_[A-Z_]+|VAPID_[A-Z_]+|RECOVERY_[A-Z_]+|NOTIFICATION_[A-Z_]+'
+}
+
+env_board() {
+  shared_env
+  db_env POST_DB "$(val BOARD_DATABASE_URL)" "${prefix}_board"
+  pass 'AWS_S3_[A-Z_]+|SUPABASE_[A-Z_]+'
 }
 
 # Pushes the image of app $1 and deploys it with fly.toml $2; the rest are
@@ -48,8 +109,6 @@ deploy_image() {
   docker push "$registry/$app:$tag"
   fly deploy -c "$config" -a "$app" --image "$registry/$app:$tag" --ha=false "$@"
 }
-
-shared='DB|REDIS_[A-Z_]+|SPRING_DATA_REDIS_PORT|MANAGEMENT_OTLP_[A-Z_]+|TRACING_SAMPLE_RATE'
 
 fly auth docker >/dev/null
 
@@ -65,13 +124,13 @@ fi
 
 if [ "$only" = all ] || [ "$only" = user ]; then
   ensure_app "$prefix-user"
-  stage_secrets "$shared|USER_DB_[A-Z]+|JWT_[A-Z_]+|GOOGLE_[A-Z_]+|GMAIL_[A-Z_]+|SES_FROM|AWS_SES_[A-Z_]+|VAPID_[A-Z_]+|RECOVERY_[A-Z_]+|NOTIFICATION_[A-Z_]+" "$prefix-user"
+  env_user | stage_secrets "$prefix-user"
   deploy_image "$prefix-user" deploy/fly/user.toml --no-public-ips --flycast
 fi
 
 if [ "$only" = all ] || [ "$only" = board ]; then
   ensure_app "$prefix-board"
-  stage_secrets "$shared|POST_DB_[A-Z]+|AWS_S3_[A-Z_]+|SUPABASE_[A-Z_]+" "$prefix-board"
+  env_board | stage_secrets "$prefix-board"
   deploy_image "$prefix-board" deploy/fly/board.toml --no-public-ips --flycast
 fi
 
@@ -82,7 +141,7 @@ if [ "$only" = all ] || [ "$only" = edge ]; then
   # the image. Upstreams are the Flycast addresses (Fly Proxy wakes board).
   build=$(mktemp -d)
   cp deploy/envoy/Dockerfile "$build/"
-  cors=$(grep -E '^CORS_ALLOWED_ORIGINS=' .env.fly | cut -d= -f2-)
+  cors=$(val CORS_ALLOWED_ORIGINS)
   ENVOY_USER_HOST="$prefix-user.flycast" ENVOY_USER_PORT=80 \
   ENVOY_BOARD_HOST="$prefix-board.flycast" ENVOY_BOARD_PORT=80 \
   ENVOY_XFF_TRUSTED_HOPS=1 ENVOY_CORS_ORIGINS="$cors" \

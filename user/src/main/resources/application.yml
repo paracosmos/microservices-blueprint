@@ -87,8 +87,8 @@ jwt:
 google:
   oauth:
     uri: https://oauth2.googleapis.com
-    client-id: ${GOOGLE_CLIENT_ID}
-    client-secret: ${GOOGLE_CLIENT_SECRET}
+    client-id: ${GOOGLE_CLIENT_ID:}
+    client-secret: ${GOOGLE_CLIENT_SECRET:}
     redirect: ${GOOGLE_OAUTH_REDIRECT:http://localhost:3000}
 
 server:
