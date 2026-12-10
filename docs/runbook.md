@@ -59,7 +59,7 @@ scripts/ci/build-images.sh dev user board                 # matoo-user:dev, mato
 REGISTRY=localhost:5000 PUSH=1 scripts/ci/build-images.sh "$(git rev-parse --short HEAD)"
 ```
 
-`deploy/docker/Dockerfile`이 GraalVM 네이티브 이미지를 만들어 distroless에 담는다. 서비스마다 수 분, Docker 메모리 12GB 권장(8GB에서 OOM 확인)가 든다. 빌드 머신과 같은 아키텍처로 나온다(Apple Silicon은 arm64).
+`deploy/docker/Dockerfile`이 GraalVM 네이티브 이미지를 만들어 distroless에 담는다. 서비스마다 수 분, Docker 메모리 12GB 권장(8GB에서 OOM 확인)가 든다. 빌드 머신과 같은 아키텍처로 나온다(Apple Silicon은 arm64). GraalVM은 교차 컴파일을 하지 않고, Apple Silicon에서 amd64를 에뮬레이션으로 빌드하면 멈춘다. fly용 amd64는 GitHub Actions에서 만든다.
 
 로컬에서 빨리 확인할 때는 Paketo 빌드팩도 된다.
 
@@ -77,7 +77,7 @@ ENVOY_USER_HOST=user ENVOY_BOARD_HOST=board \
 ## 5. Kubernetes와 fly.io
 
 - minikube: [deploy-k8s.md](deploy-k8s.md). `scripts/k8s/deploy.sh`
-- fly.io: [deploy-fly.md](deploy-fly.md). `scripts/fly/deploy.sh`
+- fly.io: [deploy-fly.md](deploy-fly.md). amd64 이미지는 GitHub Actions `native-images`로 빌드하고 `scripts/fly/load-images.sh <run-id>`로 받은 뒤 `TAG=<tag> SKIP_BUILD=1 scripts/fly/deploy.sh`로 그대로 배포한다
 
 ## 6. 로컬 CI/CD (Jenkins, Argo CD)
 

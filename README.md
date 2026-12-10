@@ -3,7 +3,8 @@
 A Kotlin microservices backend (Spring Boot, WebFlux and coroutines): user and
 board services behind an Envoy edge proxy (Gateway API and Envoy Gateway on
 Kubernetes, plain Envoy on fly.io and locally). The services ship as GraalVM
-native images so each one fits a 256 MB fly.io machine.
+native images (about 110 MB of memory; 512 MB machines on fly.io, see
+docs/deploy-fly.md).
 
 It is the Kotlin counterpart of
 [microservices-blueprint-rust](https://github.com/paracosmos/microservices-blueprint-rust):
