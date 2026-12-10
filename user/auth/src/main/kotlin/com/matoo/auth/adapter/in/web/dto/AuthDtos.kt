@@ -1,7 +1,9 @@
 package com.matoo.auth.adapter.`in`.web.dto
 
 import com.matoo.auth.domain.model.SessionTokens
+import com.matoo.core.constant.PasswordType
 import io.swagger.v3.oas.annotations.media.Schema
+import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
 
@@ -23,6 +25,15 @@ data class RefreshRequest(
     val refreshToken: String,
 ) {
     override fun toString(): String = "RefreshRequest(masked)"
+}
+
+/** Body of POST /api/v1/auth/password. Only the new password gets the length rule; a wrong current one is 403. */
+data class PasswordChangeRequest(
+    val currentPassword: String,
+    @field:Valid
+    val newPassword: PasswordType,
+) {
+    override fun toString(): String = "PasswordChangeRequest(masked)"
 }
 
 @Schema(description = "Token response (RFC 6749 section 5.1 field meanings, camelCase names).")

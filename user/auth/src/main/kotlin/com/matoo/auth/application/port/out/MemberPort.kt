@@ -15,4 +15,20 @@ interface MemberPort {
 
     /** The member if it still exists and is not withdrawn. */
     suspend fun active(memberId: String): Member?
+
+    /** Replaces the password of a member who has one, after checking [current]. */
+    suspend fun changePassword(
+        memberId: String,
+        current: String,
+        new: String,
+    ): PasswordChangeResult
+}
+
+enum class PasswordChangeResult {
+    CHANGED,
+    WRONG_PASSWORD,
+
+    /** The account signs in with OAuth only. */
+    NO_PASSWORD,
+    NOT_FOUND,
 }

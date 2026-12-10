@@ -1,93 +1,75 @@
 package com.matoo.user.adapter.`in`.web
 
 import com.matoo.core.constant.TraceConstants
-import com.matoo.user.adapter.`in`.web.dto.AgreeTermsRequest
-import com.matoo.user.adapter.`in`.web.dto.AgreeTermsResponse
+import com.matoo.user.adapter.`in`.web.dto.ConsentAnswersRequest
+import com.matoo.user.adapter.`in`.web.dto.ConsentRecordResponse
+import com.matoo.user.adapter.`in`.web.dto.ConsentsResponse
+import com.matoo.user.adapter.`in`.web.dto.PageResponse
 import com.matoo.user.adapter.`in`.web.dto.TermsResponse
-import com.matoo.user.adapter.`in`.web.dto.toResponse
 import com.matoo.user.application.port.`in`.TermsUseCase
-import com.matoo.user.application.port.`in`.UserTermsUseCase
-import com.matoo.user.domain.model.terms.TermType
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
-import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
-@Tag(name = "Terms", description = "Terms API (read terms, user consent)")
-@SecurityRequirement(name = "bearerAuth")
+@Tag(name = "Terms", description = "Terms versions and the caller's consents")
 @RestController
-@RequestMapping("/api/v1/user/terms")
 class TermsController(
-    private val termsUseCase: TermsUseCase,
-    private val userTermsUseCase: UserTermsUseCase,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val terms: TermsUseCase,
 ) {
-    /**
-     * Latest terms (several types at once)
-     * e.g. /api/v1/terms/latest?types=TOS,PRIVACY
-     */
-    @Operation(summary = "Get the latest terms", description = "Gets the latest terms of several types at once. e.g. types=TOS,PRIVACY")
-    @GetMapping("/latest")
-    suspend fun latest(
-        @RequestParam types: List<TermType>,
-    ): ResponseEntity<Map<TermType, TermsResponse>> {
-        val res =
-            withContext(ioDispatcher) { termsUseCase.getLatestTerms(types) }
-                .mapValues { (_, t) -> t.toResponse() }
-        return ResponseEntity.ok(res)
-    }
+    @Operation(summary = "Terms in effect", description = "The newest version of each kind that is in effect. Public.")
+    @GetMapping("/api/v1/terms")
+    suspend fun inEffect(): List<TermsResponse> = terms.inEffect().map(TermsResponse::from)
 
-    /**
-     * Terms history by type
-     */
-    @Operation(summary = "Get the terms history", description = "Gets the version history of one type of terms.")
-    @GetMapping("/{type}")
-    suspend fun history(
-        @PathVariable type: TermType,
-    ): ResponseEntity<List<TermsResponse>> {
-        val res =
-            withContext(ioDispatcher) { termsUseCase.getTermsHistory(type) }
-                .map { it.toResponse() }
-        return ResponseEntity.ok(res)
-    }
+    @Operation(summary = "Versions of a kind", description = "Every version of TOS, PRIVACY or MARKETING, newest first. Public.")
+    @GetMapping("/api/v1/terms/{kind}/versions")
+    suspend fun versions(
+        @PathVariable kind: String,
+    ): List<TermsResponse> = terms.versions(kind).map(TermsResponse::from)
 
-    /**
-     * User consent to terms
-     */
-    @Operation(summary = "Agree to terms", description = "Saves the caller's (X-User-Id) consent to terms.")
-    @PostMapping("/agreements")
-    suspend fun agree(
+    @Operation(summary = "My consents", description = "The caller's answer to each version in effect, and required ones still pending.")
+    @SecurityRequirement(name = "bearerAuth")
+    @GetMapping("/api/v1/users/me/consents")
+    suspend fun consents(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
-        @Valid @RequestBody req: AgreeTermsRequest,
+    ): ConsentsResponse = ConsentsResponse.from(terms.status(userId))
+
+    @Operation(
+        summary = "Answer terms",
+        description = "Agrees to or withdraws versions in effect. A required consent cannot be withdrawn (409).",
+    )
+    @SecurityRequirement(name = "bearerAuth")
+    @PostMapping("/api/v1/users/me/consents")
+    suspend fun answer(
+        @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
+        @Valid @RequestBody req: ConsentAnswersRequest,
     ): ResponseEntity<Void> {
-        val agreeTerms = req.agreeTerms.map { it.toCommand() }
-        withContext(ioDispatcher) { userTermsUseCase.agree(userId, agreeTerms) }
+        terms.answer(userId, req.answers.map { it.termsId to it.agreed })
         return ResponseEntity.noContent().build()
     }
 
-    /**
-     * List the user's consents
-     */
-    @Operation(summary = "List terms consents", description = "Lists the caller's (X-User-Id) consents to terms.")
-    @GetMapping("/agreements")
-    suspend fun agreements(
+    @Operation(summary = "My consent history", description = "Every agreement and withdrawal, newest first.")
+    @SecurityRequirement(name = "bearerAuth")
+    @GetMapping("/api/v1/users/me/consents/history")
+    suspend fun history(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
-    ): ResponseEntity<List<AgreeTermsResponse>> {
-        val body =
-            withContext(ioDispatcher) { userTermsUseCase.getAgreements(userId) }
-                .map { model -> AgreeTermsResponse.from(model) }
-        return ResponseEntity.ok(body)
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "0") size: Int,
+    ): PageResponse<ConsentRecordResponse> {
+        val result = terms.history(userId, page, size)
+        return PageResponse(
+            items = result.items.map(ConsentRecordResponse::from),
+            page = result.page,
+            size = result.size,
+            totalElements = result.totalElements,
+        )
     }
 }

@@ -50,6 +50,33 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
         @Param("userId") userId: IdType,
     ): Int
 
+    /** Replaces the hash only while it is still [oldHash]; returns the rows updated. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+        value =
+            "update users set password = :newHash, password_changed_at = :at, updated_at = :at " +
+                "where user_id = :userId and password = :oldHash and deleted_at is null",
+        nativeQuery = true,
+    )
+    fun updatePassword(
+        @Param("userId") userId: String,
+        @Param("oldHash") oldHash: String,
+        @Param("newHash") newHash: String,
+        @Param("at") at: Instant,
+    ): Int
+
+    /** Like [updatePassword] for a stronger hash of the same password: password_changed_at stays. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+        value = "update users set password = :newHash where user_id = :userId and password = :oldHash and deleted_at is null",
+        nativeQuery = true,
+    )
+    fun rehashPassword(
+        @Param("userId") userId: String,
+        @Param("oldHash") oldHash: String,
+        @Param("newHash") newHash: String,
+    ): Int
+
     fun existsByRole(role: String): Boolean
 
     // Counts withdrawn rows too, which @SQLRestriction would hide.

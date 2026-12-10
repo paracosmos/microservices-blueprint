@@ -47,6 +47,17 @@ class AuthControllerTest {
         override suspend fun signOut(refreshToken: String) {}
 
         override suspend fun oauth(model: OAuthRequestModel): SessionTokens = tokens.also { oauth = model }
+
+        var changed: Triple<String, String, String>? = null
+
+        override suspend fun changePassword(
+            memberId: String,
+            current: String,
+            new: String,
+        ) {
+            if (current == "wrong") throw DomainException(ErrorCode.FORBIDDEN, "the current password is wrong")
+            changed = Triple(memberId, current, new)
+        }
     }
 
     private val auth = FakeAuth()
@@ -118,5 +129,22 @@ class AuthControllerTest {
         assertEquals("Kim", auth.oauth?.name)
         post("/api/v1/auth/oauth/github", """{"code":"c","codeVerifier":"v"}""").expectStatus().isNotFound
         post("/api/v1/auth/oauth/apple", """{"code":"c","codeVerifier":"v","name":"${"x".repeat(51)}"}""").expectStatus().isBadRequest
+    }
+
+    @Test
+    fun `password change needs the edge member header and checks the new length`() {
+        fun change(body: String) =
+            client
+                .post()
+                .uri("/api/v1/auth/password")
+                .header("X-User-Id", "m-1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(body)
+                .exchange()
+        change("""{"currentPassword":"old-passphrase","newPassword":"another-long-passphrase"}""").expectStatus().isNoContent
+        assertEquals(Triple("m-1", "old-passphrase", "another-long-passphrase"), auth.changed)
+        change("""{"currentPassword":"wrong","newPassword":"another-long-passphrase"}""").expectStatus().isForbidden
+        change("""{"currentPassword":"old-passphrase","newPassword":"short"}""").expectStatus().isBadRequest
+        post("/api/v1/auth/password", """{"currentPassword":"a","newPassword":"another-long-passphrase"}""").expectStatus().isUnauthorized
     }
 }

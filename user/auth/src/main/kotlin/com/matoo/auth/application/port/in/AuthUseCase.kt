@@ -14,4 +14,11 @@ interface AuthUseCase {
     suspend fun signOut(refreshToken: String)
 
     suspend fun oauth(model: OAuthRequestModel): SessionTokens
+
+    /** Changes the password and ends every refresh session of the member. */
+    suspend fun changePassword(
+        memberId: String,
+        current: String,
+        new: String,
+    )
 }

@@ -57,10 +57,11 @@ The auth API is the same as in the Rust repository, so one front end works with 
 
 | Call | Body | Answer |
 |---|---|---|
-| `POST /api/v1/users` | `{email, password, nickname}` | 201 `{id, email, nickname}`; 409 for a registered email |
+| `POST /api/v1/users` | `{email, password, nickname, agreedTermsIds}` | 201 `{id, email, nickname}`; 409 for a registered email; 400 without every required terms version in effect (3-3) |
 | `POST /api/v1/auth/signin` | `{email, password}` | 200 tokens; the same 401 for an unknown email and a wrong password |
 | `POST /api/v1/auth/refresh` | `{refreshToken}` | 200 new tokens; 401 for a spent, revoked or unknown token |
 | `POST /api/v1/auth/signout` | `{refreshToken}` | 204 |
+| `POST /api/v1/auth/password` (token) | `{currentPassword, newPassword}` | 204 and every refresh session ends; 403 wrong current password, 400 new password outside 15 to 128 characters, 409 OAuth-only account, 429 after more than 5 failures in 15 minutes per member, 503 changed but other sessions not ended (sign out elsewhere) |
 | `GET` / `DELETE /api/v1/users/me` | | profile / 204 (withdraw) |
 
 Tokens: `{accessToken, tokenType: "Bearer", expiresIn, refreshToken, refreshExpiresIn}` with `Cache-Control: no-store`. The access token lasts 15 minutes; the refresh token is opaque, lasts 14 days and is replaced on every use. A spent refresh token used again after 10 seconds ends the whole session (RFC 9700 section 4.14.2).
@@ -69,7 +70,9 @@ Limits: Envoy allows 20 calls a minute to `/api/v1/auth/*` and to recovery, and 
 
 Redis keeps the sessions, so keep its eviction policy at `noeviction` (the Redis Cloud default) and use a single-node database, not Redis Cluster: the scripts build key names at run time. Each rotation leaves a small spent-token record for the refresh lifetime, so an active session holds about one key per refresh (roughly 1,300 over 14 days at one refresh every 15 minutes).
 
-Admin accounts: see 3-2.
+Access tokens already issued stay valid until they expire (15 minutes), also after a password change. A password change ends the refresh sessions it can find: a session started before this version was deployed is indexed at its first refresh, and a sign-in that checked the old password at the same moment as the change can still start one. Both are short windows; sign out on other devices if in doubt.
+
+Admin accounts: see 3-2. Terms and consent: see 3-3.
 
 Passwords are hashed with Argon2id in the same format as the Rust services. Hashes made with bcrypt by earlier versions still verify.
 
@@ -116,6 +119,26 @@ There is no default admin account and no API that grants the role. Pick one of t
    This is a compromise for local development: run on your machine, since a container's stderr ends up in its logs (in compose the database host is `postgres`, so the seed is skipped with a warning). It is on for the local profile (`admin.local-seed` in `application.yml`; `APP__ADMIN__LOCAL_SEED=false` turns it off), and a start with it on and any other profile active fails. Lost the password? Promote another member with the script, or empty the local database.
 
 Admin API: `DELETE /api/v1/admin/posts/{id}` removes any post with its comments (204; 401 without a token, 403 unless the token's role is `admin`, 404 for a missing post). A client-sent `x-user-role` is dropped at the edge, so only the token's claim counts.
+
+### 3-3. Terms and consent
+
+Terms (`TOS`, `PRIVACY`, `MARKETING`) are rows in the user database. An operator publishes them with SQL; no API writes them. A new version is a new row with a later `effective_at`; the database refuses to update a published row, so every consent keeps pointing at the text the member saw.
+
+```sh
+psql "$APP__DATABASE__URL" -c "INSERT INTO terms (id, kind, version, title, content, required, effective_at, created_at)
+  VALUES (gen_random_uuid()::text, 'TOS', '2026-12', 'Terms of Service', '...', true, now(), now()),
+         (gen_random_uuid()::text, 'MARKETING', '2026-12', 'Marketing mail', '...', false, now(), now());"
+```
+
+| Call | Body | Answer |
+|---|---|---|
+| `GET /api/v1/terms` | | versions in effect, public |
+| `GET /api/v1/terms/{kind}/versions` | | every version of `TOS`, `PRIVACY` or `MARKETING`, newest first |
+| `GET /api/v1/users/me/consents` (token) | | `{items: [{terms, agreed, answeredAt}], pendingRequired}` |
+| `POST /api/v1/users/me/consents` (token) | `{answers: [{termsId, agreed}]}` | 204; 409 for withdrawing a required version or a concurrent answer |
+| `GET /api/v1/users/me/consents/history?page&size` (token) | | `{items, page, size, totalElements}`, newest first |
+
+Every answer is a new history row that is never changed (GDPR Art. 7(1): the service can show who agreed to which version, and when). An answer equal to the current one adds no row; a request lists at most 16 terms ids. `pendingRequired` lists required versions the member has not agreed to, such as a new version or anything after an OAuth sign-up (OAuth sign-up collects no consent; the client asks after the first sign-in). Deleting the account is the way out of a required version.
 
 ## 4. Images
 

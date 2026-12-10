@@ -77,6 +77,6 @@ check "sign out" 204 "$(status -X POST "$edge/api/v1/auth/signout" -H 'content-t
 check "refresh after sign-out" 401 "$(status -X POST "$edge/api/v1/auth/refresh" -H 'content-type: application/json' -d "$next")"
 check "opaque refresh token is not an access token" 401 \
   "$(status -X POST "$edge/api/v1/posts" -H "authorization: Bearer $refresh" -H 'content-type: application/json' -d '{"title":"t","content":"c"}')"
-check "garbage token" 401 "$(status "$edge/api/v1/user/terms/latest" -H 'authorization: Bearer abc.def.ghi')"
+check "garbage token" 401 "$(status "$edge/api/v1/users/me/consents" -H 'authorization: Bearer abc.def.ghi')"
 
 [ "$fails" -eq 0 ] && echo "all passed" || { echo "$fails failed"; exit 1; }

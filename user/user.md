@@ -19,13 +19,11 @@ com.matoo.user
 │   │       ├─ TermsController.kt
 │   │       ├─ UserController.kt
 │   │       └─ dto
-│   │           ├─ AgreeTermsRequest.kt
-│   │           ├─ AgreeTermsResponse.kt
 │   │           ├─ EmailRequest.kt
 │   │           ├─ GoogleSignupRequest.kt
 │   │           ├─ LocalSignupRequest.kt
 │   │           ├─ PushSubscribeRequest.kt
-│   │           └─ TermsResponse.kt
+│   │           └─ TermsDtos.kt
 │   │
 │   └─ out
 │       ├─ cache
@@ -47,16 +45,10 @@ com.matoo.user
 │       │   │   ├─ PushSubscriptionMapper.kt
 │       │   │   └─ PushSubscriptionPersistenceAdapter.kt
 │       │   ├─ terms
+│       │   │   ├─ TermsConsentEntity.kt
 │       │   │   ├─ TermsEntity.kt
 │       │   │   ├─ TermsJpaRepository.kt
-│       │   │   ├─ TermsMapper.kt
-│       │   │   ├─ TermsPersistenceAdapter.kt
-│       │   │   └─ agreement
-│       │   │       ├─ UserTermsAgreementEntity.kt
-│       │   │       ├─ UserTermsAgreementId.kt
-│       │   │       ├─ UserTermsAgreementJpaRepository.kt
-│       │   │       ├─ UserTermsAgreementMapper.kt
-│       │   │       └─ UserTermsAgreementPersistenceAdapter.kt
+│       │   │   └─ TermsPersistenceAdapter.kt
 │       │   └─ user
 │       │       ├─ UserEntity.kt
 │       │       ├─ UserJpaRepository.kt
@@ -67,7 +59,7 @@ com.matoo.user
 │
 ├─ application
 │   ├─ model
-│   │   ├─ AgreeTermCommand.kt
+│   │   ├─ Consents.kt
 │   │   ├─ GoogleSignupCommand.kt
 │   │   ├─ LocalSigninCommand.kt
 │   │   ├─ LocalSignupCommand.kt
@@ -79,25 +71,21 @@ com.matoo.user
 │   │   │   ├─ EmailUseCase.kt
 │   │   │   ├─ PushUseCase.kt
 │   │   │   ├─ TermsUseCase.kt
-│   │   │   ├─ UserTermsUseCase.kt
 │   │   │   └─ UserUseCase.kt
 │   │   └─ out
 │   │       ├─ EmailSenderPort.kt
 │   │       ├─ PushSubscriptionCommandPort.kt
 │   │       ├─ PushSubscriptionQueryPort.kt
 │   │       ├─ TemplateRendererPort.kt
-│   │       ├─ TermsQueryPort.kt
+│   │       ├─ TermsPort.kt
 │   │       ├─ UserCommandPort.kt
 │   │       ├─ UserQueryPort.kt
-│   │       ├─ UserTermsAgreementCommandPort.kt
-│   │       ├─ UserTermsAgreementQueryPort.kt
 │   │       └─ WebPushSenderPort.kt
 │   └─ service
 │       ├─ EmailApplicationService.kt
 │       ├─ PushApplicationService.kt
 │       ├─ TermsApplicationService.kt
-│       ├─ UserApplicationService.kt
-│       └─ UserTermsApplicationService.kt
+│       └─ UserApplicationService.kt
 │
 ├─ domain
 │   ├─ model
@@ -108,9 +96,7 @@ com.matoo.user
 │   │   │   ├─ Provider.kt
 │   │   │   └─ ProviderKey.kt
 │   │   ├─ terms
-│   │   │   ├─ Terms.kt
-│   │   │   ├─ TermType.kt
-│   │   │   └─ UserTermsAgreement.kt
+│   │   │   └─ Terms.kt
 │   │   └─ user
 │   │       └─ User.kt
 │   └─ service
