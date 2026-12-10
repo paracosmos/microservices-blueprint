@@ -80,7 +80,7 @@ services:
     image: matoo/user:local
     environment:
       APP_PROFILE: local
-      APP__DATABASE__URL: postgres://userservice:userservice@postgres:5432/userdb
+      APP__DATABASE__URL: postgres://user:user@postgres:5432/user
       APP__EVENTS__REDIS__URL: redis://redis:6379
     ports: ["8082:8082"]
 
@@ -89,7 +89,7 @@ services:
     image: matoo/board:local
     environment:
       APP_PROFILE: local
-      APP__DATABASE__URL: postgres://boardservice:boardservice@postgres:5432/boarddb
+      APP__DATABASE__URL: postgres://board:board@postgres:5432/board
       APP__EVENTS__REDIS__URL: redis://redis:6379
     ports: ["8083:8083"]
 

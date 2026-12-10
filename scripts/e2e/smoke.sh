@@ -4,6 +4,8 @@
 #
 #   scripts/e2e/smoke.sh                     # Envoy on http://localhost:8080
 #   EDGE=https://matoo-edge.fly.dev scripts/e2e/smoke.sh
+#   EDGE=http://matoo.local EDGE_HEALTH=0 scripts/e2e/smoke.sh   # Envoy Gateway (k8s):
+#                                            no /health route at the edge
 #
 # Creates one member, one post and one comment on each run.
 set -eu
@@ -18,7 +20,7 @@ check() { # name expected actual
 }
 status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 
-check "edge health" 200 "$(status "$edge/health/ready")"
+[ "${EDGE_HEALTH:-1}" = 0 ] || check "edge health" 200 "$(status "$edge/health/ready")"
 check "JWKS has one RSA key" RSA "$(curl -s "$edge/.well-known/jwks.json" | jq -r '.keys[0].kty')"
 check "internal path hidden" 404 "$(status -X POST "$edge/api/v1/user/internal/email/send")"
 check "unknown path" 404 "$(status "$edge/nope")"
