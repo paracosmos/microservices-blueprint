@@ -4,6 +4,7 @@ import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.user.application.port.`in`.EmailUseCase
+import com.matoo.user.application.port.`in`.WithdrawalUseCase
 import com.matoo.user.application.port.out.RecoveryCodeStorePort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.domain.model.notification.EmailMessage
@@ -27,7 +28,7 @@ import kotlin.test.assertTrue
  * account enumeration).
  * - A submit handles the expired / wrong code / too many attempts / success paths, and every failure is the same DomainException
  * (BAD_REQUEST).
- * - A successful submit does restoreByUserId + clear (single use); too many attempts invalidates the code and then fails,
+ * - A successful submit restores (withdrawal use case) + clear (single use); too many attempts invalidates the code, then fails,
  *   and the attempt count survives a new code.
  */
 class AccountRecoveryApplicationServiceTest {
@@ -47,11 +48,6 @@ class AccountRecoveryApplicationServiceTest {
         override fun existsByEmail(email: String): Boolean = false
 
         override fun findDeletedUserIdByEmail(email: String): IdType? = deletedByEmail[email]
-
-        override fun restoreByUserId(userId: IdType): Int {
-            restored.add(userId)
-            return 1
-        }
     }
 
     private class FakeRecoveryCodeStore(
@@ -114,14 +110,26 @@ class AccountRecoveryApplicationServiceTest {
 
     private val properties = RecoveryProperties(codeLength = 8, ttlSeconds = 600, maxAttempts = 5)
 
+    // Restores every member it is asked to, recording them on the query fake.
+    private class FakeWithdrawal(
+        private val query: FakeUserQueryPort,
+    ) : WithdrawalUseCase {
+        override suspend fun withdraw(userId: IdType) = Unit
+
+        override suspend fun restore(userId: IdType): Boolean = query.restored.add(userId)
+
+        override suspend fun purgeWithdrawn(): Int = 0
+    }
+
     private fun service(
-        query: UserQueryPort,
+        query: FakeUserQueryPort,
         store: RecoveryCodeStorePort,
         email: EmailUseCase,
     ) = AccountRecoveryApplicationService(
         userQueryPort = query,
         recoveryCodeStorePort = store,
         emailUseCase = email,
+        withdrawalUseCase = FakeWithdrawal(query),
         txExecutor = NoopTxExecutor(),
         recoveryProperties = properties,
         // Unconfined: lets the fire-and-forget issue/send branch finish synchronously in the test

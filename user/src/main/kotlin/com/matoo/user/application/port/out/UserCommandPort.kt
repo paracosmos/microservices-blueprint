@@ -21,4 +21,16 @@ interface UserCommandPort : CommandPort<User> {
         newHash: String,
         changedAt: Instant?,
     ): Boolean
+
+    /** Clears the withdrawal of a member withdrawn at or after [since]; false otherwise. */
+    fun restoreWithdrawn(
+        userId: IdType,
+        since: Instant,
+    ): Boolean
+
+    /** Deletes up to [limit] members withdrawn before [cutoff] with their rows; returns how many. Needs a transaction. */
+    fun purgeWithdrawnBefore(
+        cutoff: Instant,
+        limit: Int,
+    ): Int
 }

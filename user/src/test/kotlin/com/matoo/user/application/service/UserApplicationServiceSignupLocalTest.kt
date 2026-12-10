@@ -55,13 +55,21 @@ class UserApplicationServiceSignupLocalTest {
 
         override fun existsByEmail(email: String): Boolean = existing?.email == email
 
-        override fun restoreByUserId(userId: IdType): Int = 0
-
         override fun findDeletedUserIdByEmail(email: String): IdType? = null
 
         override fun save(data: User): User = data.also { saved.add(it) }
 
         override fun deleteById(id: IdType) {}
+
+        override fun restoreWithdrawn(
+            userId: IdType,
+            since: java.time.Instant,
+        ): Boolean = false
+
+        override fun purgeWithdrawnBefore(
+            cutoff: java.time.Instant,
+            limit: Int,
+        ): Int = 0
 
         override fun grantAdmin(userId: IdType): Int = 1
 

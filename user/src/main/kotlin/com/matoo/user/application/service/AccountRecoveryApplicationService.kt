@@ -5,6 +5,7 @@ import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.transaction.TxExecutor
 import com.matoo.user.application.port.`in`.AccountRecoveryUseCase
 import com.matoo.user.application.port.`in`.EmailUseCase
+import com.matoo.user.application.port.`in`.WithdrawalUseCase
 import com.matoo.user.application.port.out.RecoveryCodeStorePort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.domain.model.recovery.RecoveryCode
@@ -28,6 +29,7 @@ class AccountRecoveryApplicationService(
     private val userQueryPort: UserQueryPort,
     private val recoveryCodeStorePort: RecoveryCodeStorePort,
     private val emailUseCase: EmailUseCase,
+    private val withdrawalUseCase: WithdrawalUseCase,
     private val txExecutor: TxExecutor,
     private val recoveryProperties: RecoveryProperties,
     // Application-lifetime scope (BackgroundTasks), so shutdown waits for a send in flight.
@@ -77,8 +79,8 @@ class AccountRecoveryApplicationService(
 
         val userId = txExecutor.readTx { userQueryPort.findDeletedUserIdByEmail(email) } ?: fail()
 
-        // Restore atomically. Redis invalidation is outside the tx (single use).
-        txExecutor.tx { userQueryPort.restoreByUserId(userId) }
+        // Only within the retention; old sessions end with it. The code is single use.
+        if (!withdrawalUseCase.restore(userId)) fail()
         recoveryCodeStorePort.clear(email)
     }
 

@@ -52,8 +52,6 @@ class AdminBootstrapApplicationServiceTest {
 
         override fun hasAnyUser() = active.isNotEmpty() || withdrawn.isNotEmpty()
 
-        override fun restoreByUserId(userId: IdType) = 0
-
         override fun findDeletedUserIdByEmail(email: String): IdType? = null
 
         override fun save(data: User): User {
@@ -68,6 +66,16 @@ class AdminBootstrapApplicationServiceTest {
         }
 
         override fun deleteById(id: IdType) {}
+
+        override fun restoreWithdrawn(
+            userId: IdType,
+            since: java.time.Instant,
+        ): Boolean = false
+
+        override fun purgeWithdrawnBefore(
+            cutoff: java.time.Instant,
+            limit: Int,
+        ): Int = 0
 
         override fun updatePassword(
             userId: IdType,

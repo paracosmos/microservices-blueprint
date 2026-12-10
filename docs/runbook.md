@@ -62,7 +62,8 @@ The auth API is the same as in the Rust repository, so one front end works with 
 | `POST /api/v1/auth/refresh` | `{refreshToken}` | 200 new tokens; 401 for a spent, revoked or unknown token |
 | `POST /api/v1/auth/signout` | `{refreshToken}` | 204 |
 | `POST /api/v1/auth/password` (token) | `{currentPassword, newPassword}` | 204 and every refresh session ends; 403 wrong current password, 400 new password outside 15 to 128 characters, 409 OAuth-only account, 429 after more than 5 failures in 15 minutes per member, 503 changed but other sessions not ended (sign out elsewhere) |
-| `GET` / `DELETE /api/v1/users/me` | | profile / 204 (withdraw) |
+| `GET` / `DELETE /api/v1/users/me` | | profile / 204 (withdraw, 3-5) |
+| `POST /api/v1/users/me/restore` (token) | | 204 within the retention; 404 otherwise (3-5) |
 
 Tokens: `{accessToken, tokenType: "Bearer", expiresIn, refreshToken, refreshExpiresIn}` with `Cache-Control: no-store`. The access token lasts 15 minutes; the refresh token is opaque, lasts 14 days and is replaced on every use. A spent refresh token used again after 10 seconds ends the whole session (RFC 9700 section 4.14.2).
 
@@ -171,6 +172,27 @@ board signs an upload; the client sends the bytes straight to the store, then as
    The callback reads the size, the stored Content-Type and the first bytes of the object. An object over 10 MB (413), of another size than signed (400), or whose stored type or content is not the signed type (415) is removed. A missing file, an object not uploaded yet, or someone else's file answers 404 on the callback and on delete. The signed URL expires after `expiresIn` seconds: 5 minutes on S3, 2 hours on Supabase.
 
    While storage is on, board removes every 30 minutes the pending files (records and objects) that were not confirmed within 3 hours, deleted ones included, so an upload to the URL of a deleted file goes too. A record goes only after its object, so a failed object delete is retried. The recorded store is informational: switching `APP__STORAGE__PROVIDER` does not move existing files. This is a compromise of the public bucket: an uploaded object can be fetched by its URL before the callback checks it, until that sweep. A production setup uploads to a private bucket or prefix and copies the object to the public one after the check.
+
+### 3-5. Withdrawal and the purge
+
+`DELETE /api/v1/users/me` withdraws the member: sign-in, refresh and member lookups stop at once, every refresh session ends, and the admin role is dropped (a restore does not bring it back). The personal data stays for the retention (`retention.withdrawn-member-days`, 30 days), so the member can come back; then the purge deletes the member with its providers, push subscriptions and consents. Until then the email stays taken: a new sign-up with it answers 409 `ACCOUNT_RECOVERY_REQUIRED`.
+
+A withdrawn member restores the account in one of two ways, both only within the retention, and both end the sessions from before the withdrawal:
+
+| Way | Calls |
+|---|---|
+| With an access token issued before the withdrawal (15 minutes) | `POST /api/v1/users/me/restore`: 204, or 404 when not withdrawn or past the retention |
+| By mail, without a token | `POST /api/v1/user/recovery/request {email}` (always 202), then `POST /api/v1/user/recovery/confirm {email, code}` (the same 400 for every failure). Needs mail (`APP__MAIL__ENABLED`) |
+
+The purge is one use case with two entry points, both idempotent and working in batches of 500:
+
+| Where | How it runs |
+|---|---|
+| Kubernetes | CronJob `user-purge-withdrawn` (Helm `jobs.purgeWithdrawn`, 03:30 UTC) runs the user image as `purge-withdrawn`: the context starts without a web server or event consumer, purges and exits |
+| Any machine with the database | `java -jar user/build/libs/user-*.jar purge-withdrawn` (same settings as the service, JWT key included). Local and Compose runs purge only this way. The command needs the JVM image; the native image (fly only) uses the API below |
+| fly.io, or any scheduler outside the cluster | `POST /internal/v1/users/purge-withdrawn` with `authorization: Bearer $APP__ADMIN__JOB_TOKEN` answers `{"purged": n}`. Off (404) while the token is empty; the edge never routes `internal` paths |
+
+On fly.io there is no CronJob. COMPROMISE: `.github/workflows/purge-withdrawn.yml` runs daily on GitHub, opens `fly proxy` to `<prefix>-user.flycast` and calls the internal API. It reads `FLY_API_TOKEN`, `FLY_APP_PREFIX` and `APP__ADMIN__JOB_TOKEN` from the repository secret `ENV_FLY` (the whole `.env.fly`, see [deploy-fly.md](deploy-fly.md)); without that secret the run is skipped, and with it but without the tokens the run fails, so a missed purge shows as a failed workflow. GitHub may start a scheduled run late and turns schedules off in a repository with no activity for 60 days; a late run only deletes later.
 
 ## 4. Images
 

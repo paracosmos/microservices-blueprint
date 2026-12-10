@@ -27,8 +27,4 @@ interface UserUseCase {
         current: String,
         new: String,
     ): PasswordChange
-
-    suspend fun signoff(userId: IdType)
-
-    suspend fun restore(userId: IdType)
 }

@@ -75,7 +75,7 @@ class UserJpaRepositoryFindDeletedTest {
         assertEquals("user-x", userRepository.findDeletedUserIdByEmail("x@example.com"))
 
         // After restore it is active again and drops out of the recovery targets.
-        assertEquals(1, userRepository.restoreByUserId("user-x"))
+        assertEquals(1, userRepository.restoreWithdrawn("user-x", Instant.EPOCH))
         assertNull(userRepository.findDeletedUserIdByEmail("x@example.com"))
     }
 }

@@ -28,8 +28,6 @@ class TermsControllerTest {
 
         override fun hasAnyUser() = true
 
-        override fun restoreByUserId(userId: String) = 0
-
         override fun findDeletedUserIdByEmail(email: String): String? = null
     }
 

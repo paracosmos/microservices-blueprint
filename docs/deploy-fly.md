@@ -110,6 +110,16 @@ What the script does:
 4. With `FLY_TELEMETRY=sidecar` (the default when `OTLP_ENDPOINT` is set), user and board run as multi-container Machines with Grafana Alloy (`deploy/fly/alloy/config.alloy`); see Observability
 5. The edge renders its Envoy config with `scripts/envoy/render.sh`. The upstreams are `<prefix>-user.flycast` and `<prefix>-board.flycast`, CORS comes from `CORS_ALLOWED_ORIGINS`. The config is baked into the image and deployed. user publishes the public key as JWKS, so the edge holds no secret
 
+## Scheduled purge
+
+fly.io has no CronJob, so `.github/workflows/purge-withdrawn.yml` deletes members past the withdrawal retention every day (runbook 3-5). It uses the same `ENV_FLY` secret as the image workflow, with `FLY_API_TOKEN` and `APP__ADMIN__JOB_TOKEN` set:
+
+```sh
+gh secret set ENV_FLY < .env.fly
+```
+
+COMPROMISE: one secret carries every fly setting, so the repository's settings stay one file. A tighter setup keeps only an app-scoped token (`fly tokens create deploy -a <prefix>-user`) and the job token as separate secrets.
+
 ## Check
 
 ```sh
