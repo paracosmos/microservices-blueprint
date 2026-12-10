@@ -118,6 +118,7 @@ gateway:
   publicPaths:
     prefix:
       - /api/v1/posts
+      - /api/v1/terms
     exact: []
   # Proxies in front of Envoy that append X-Forwarded-For (0: use the
   # connection's address). Rate limits count per detected client address.

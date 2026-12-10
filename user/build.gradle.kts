@@ -109,3 +109,9 @@ tasks.bootJar {
 tasks.bootBuildImage {
     environment.put("BP_JVM_VERSION", "25")
 }
+
+// user and board unpack the same GraalVM reachability metadata repository into
+// the Gradle home; in a parallel build one would read it half unpacked.
+tasks.named("collectReachabilityMetadata") {
+    mustRunAfter(":board:collectReachabilityMetadata")
+}

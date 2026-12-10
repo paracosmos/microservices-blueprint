@@ -1,12 +1,29 @@
 package com.matoo.user.application.port.`in`
 
-import com.matoo.user.domain.model.terms.TermType
+import com.matoo.user.application.model.ConsentPage
+import com.matoo.user.application.model.Consents
+import com.matoo.user.application.model.SignUpConsents
 import com.matoo.user.domain.model.terms.Terms
 
 interface TermsUseCase {
-    fun getLatestTerms(types: List<TermType>): Map<TermType, Terms>
+    suspend fun inEffect(): List<Terms>
 
-    fun getLatestTerms(type: TermType): Terms?
+    suspend fun versions(kind: String): List<Terms>
 
-    fun getTermsHistory(type: TermType): List<Terms>
+    /** Every id must be a version in effect, and every required version in effect must be listed. */
+    suspend fun signUpConsents(ids: List<String>): SignUpConsents
+
+    suspend fun status(userId: String): Consents
+
+    /** Records agreements and withdrawals of versions in effect; an unchanged answer adds no entry. */
+    suspend fun answer(
+        userId: String,
+        answers: List<Pair<String, Boolean>>,
+    )
+
+    suspend fun history(
+        userId: String,
+        page: Int,
+        size: Int,
+    ): ConsentPage
 }

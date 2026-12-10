@@ -2,6 +2,7 @@ package com.matoo.auth.adapter.out.redis
 
 import com.matoo.auth.application.port.out.RefreshTokenPort
 import com.matoo.auth.application.port.out.SignInThrottlePort
+import com.matoo.auth.application.port.out.ThrottleKey
 import com.matoo.auth.domain.model.IssuedToken
 import com.matoo.auth.domain.model.RotateResult
 import com.matoo.auth.infrastructure.config.AuthProperties
@@ -20,7 +21,8 @@ import java.util.Base64
  * A refresh token is 32 random bytes (base64url); Redis keeps only its SHA-256. Keys, all under
  * `auth:`: `rt:<hash>` (live token: `<member>|<family>`), `rt-used:<hash>` (spent token),
  * `rt-grace:<hash>` (a spent token may still rotate), `rt-family:<family>` (live hashes of one
- * sign-in) and `signin-fail:<hash of email>` (attempts since the last success). The scripts build
+ * sign-in), `rt-member:<member>` (the member's families), `signin-fail:<hash of email>` and
+ * `pwchange-fail:<hash of member>` (attempts since the last success). The scripts build
  * key names at run time, so they need a single Redis node, not Redis Cluster.
  */
 @Component
@@ -34,7 +36,7 @@ class RedisSessionStoreAdapter(
     override suspend fun issue(memberId: String): IssuedToken {
         val (token, hash) = newToken()
         val family = newToken().first
-        run(ISSUE, emptyList(), PREFIX, hash, "$memberId|$family", family, properties.refresh.ttlSecs.toString())
+        run(ISSUE, emptyList(), PREFIX, hash, "$memberId|$family", family, properties.refresh.ttlSecs.toString(), memberId)
         return issued(token)
     }
 
@@ -63,11 +65,15 @@ class RedisSessionStoreAdapter(
         run(REVOKE, emptyList(), PREFIX, hash(token))
     }
 
-    override suspend fun attempt(email: String): Long? {
+    override suspend fun revokeMember(memberId: String) {
+        run(REVOKE_MEMBER, emptyList(), PREFIX, memberId)
+    }
+
+    override suspend fun attempt(key: ThrottleKey): Long? {
         val wait =
             run(
                 ATTEMPT,
-                listOf(failureKey(email)),
+                listOf(failureKey(key)),
                 properties.signIn.windowSecs.toString(),
                 properties.signIn.maxFailures.toString(),
             ).single()
@@ -75,8 +81,8 @@ class RedisSessionStoreAdapter(
         return wait.takeIf { it > 0 }
     }
 
-    override suspend fun reset(email: String) {
-        redis.delete(failureKey(email)).awaitSingle()
+    override suspend fun reset(key: ThrottleKey) {
+        redis.delete(failureKey(key)).awaitSingle()
     }
 
     private fun issued(token: String) = IssuedToken(token, properties.refresh.ttlSecs)
@@ -106,7 +112,11 @@ class RedisSessionStoreAdapter(
 
         fun hash(value: String): String = BASE64URL.encodeToString(MessageDigest.getInstance("SHA-256").digest(value.toByteArray()))
 
-        fun failureKey(email: String): String = "${PREFIX}signin-fail:${hash(email.trim().lowercase())}"
+        fun failureKey(key: ThrottleKey): String =
+            when (key) {
+                is ThrottleKey.SignIn -> "${PREFIX}signin-fail:${hash(key.email.trim().lowercase())}"
+                is ThrottleKey.PasswordChange -> "${PREFIX}pwchange-fail:${hash(key.memberId)}"
+            }
 
         // A list reply; Spring hands back its items or the list itself depending on the driver.
         @Suppress("UNCHECKED_CAST")
@@ -115,10 +125,18 @@ class RedisSessionStoreAdapter(
         private val ISSUE =
             script(
                 """
-                local prefix, hash, value, family, ttl = ARGV[1], ARGV[2], ARGV[3], ARGV[4], ARGV[5]
+                local prefix, hash, value, family, ttl, member = ARGV[1], ARGV[2], ARGV[3], ARGV[4], ARGV[5], ARGV[6]
                 redis.call('SET', prefix .. 'rt:' .. hash, value, 'EX', ttl)
                 redis.call('SADD', prefix .. 'rt-family:' .. family, hash)
                 redis.call('EXPIRE', prefix .. 'rt-family:' .. family, ttl)
+                local families = prefix .. 'rt-member:' .. member
+                for _, old in ipairs(redis.call('SMEMBERS', families)) do
+                  if redis.call('EXISTS', prefix .. 'rt-family:' .. old) == 0 then
+                    redis.call('SREM', families, old)
+                  end
+                end
+                redis.call('SADD', families, family)
+                redis.call('EXPIRE', families, ttl)
                 return {'1'}
                 """.trimIndent(),
             )
@@ -138,6 +156,9 @@ class RedisSessionStoreAdapter(
                   redis.call('SET', prefix .. 'rt:' .. new, value, 'EX', ttl)
                   redis.call('SADD', family, new)
                   redis.call('EXPIRE', family, ttl)
+                  local member = prefix .. 'rt-member:' .. member_of(value)
+                  redis.call('SADD', member, family_of(value))
+                  redis.call('EXPIRE', member, ttl)
                   return {'ok', member_of(value)}
                 end
 
@@ -167,6 +188,7 @@ class RedisSessionStoreAdapter(
                   redis.call('DEL', prefix .. 'rt:' .. hash)
                 end
                 redis.call('DEL', family)
+                redis.call('SREM', prefix .. 'rt-member:' .. member_of(used), family_of(used))
                 return {'reused'}
                 """.trimIndent(),
             )
@@ -180,11 +202,30 @@ class RedisSessionStoreAdapter(
                 if not value then
                   return {'0'}
                 end
-                local family = prefix .. 'rt-family:' .. string.sub(value, string.find(value, '|', 1, true) + 1)
+                local bar = string.find(value, '|', 1, true)
+                local family_id = string.sub(value, bar + 1)
+                local family = prefix .. 'rt-family:' .. family_id
                 for _, member in ipairs(redis.call('SMEMBERS', family)) do
                   redis.call('DEL', prefix .. 'rt:' .. member)
                 end
                 redis.call('DEL', family)
+                redis.call('SREM', prefix .. 'rt-member:' .. string.sub(value, 1, bar - 1), family_id)
+                return {'1'}
+                """.trimIndent(),
+            )
+
+        private val REVOKE_MEMBER =
+            script(
+                """
+                local prefix, member = ARGV[1], ARGV[2]
+                local families = prefix .. 'rt-member:' .. member
+                for _, family in ipairs(redis.call('SMEMBERS', families)) do
+                  for _, hash in ipairs(redis.call('SMEMBERS', prefix .. 'rt-family:' .. family)) do
+                    redis.call('DEL', prefix .. 'rt:' .. hash)
+                  end
+                  redis.call('DEL', prefix .. 'rt-family:' .. family)
+                end
+                redis.call('DEL', families)
                 return {'1'}
                 """.trimIndent(),
             )

@@ -24,7 +24,8 @@ open class UserEntity(
     var email: String,
     @Column(name = "name", length = 512)
     var name: String? = null,
-    @Column(name = "password", length = 512)
+    // Written on insert only; later changes go through UserJpaRepository.updatePassword, so a stale save cannot undo one.
+    @Column(name = "password", length = 512, updatable = false)
     var password: String? = null,
     @Column(name = "created_at", nullable = false, updatable = false)
     var createdAt: Instant,
@@ -36,6 +37,9 @@ open class UserEntity(
     // returned by save() does not carry it, so read the role before saving.
     @Column(name = "role", length = 20, insertable = false, updatable = false)
     val role: String? = null,
+    // Read only here: written by UserJpaRepository.updatePassword.
+    @Column(name = "password_changed_at", insertable = false, updatable = false)
+    val passwordChangedAt: Instant? = null,
     @OneToMany(
         mappedBy = "user",
         cascade = [CascadeType.ALL],

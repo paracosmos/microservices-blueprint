@@ -1,12 +1,14 @@
 package com.matoo.auth.adapter.`in`.web
 
 import com.matoo.auth.adapter.`in`.web.dto.OAuthRequest
+import com.matoo.auth.adapter.`in`.web.dto.PasswordChangeRequest
 import com.matoo.auth.adapter.`in`.web.dto.RefreshRequest
 import com.matoo.auth.adapter.`in`.web.dto.SignInRequest
 import com.matoo.auth.adapter.`in`.web.dto.TokenResponse
 import com.matoo.auth.application.model.OAuthRequestModel
 import com.matoo.auth.application.port.`in`.AuthUseCase
 import com.matoo.auth.domain.model.SessionTokens
+import com.matoo.core.constant.TraceConstants
 import com.matoo.core.dto.OAuthProvider
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
@@ -19,6 +21,7 @@ import org.springframework.validation.annotation.Validated
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ResponseStatusException
@@ -83,6 +86,22 @@ class AuthController(
                 ),
             ),
         )
+    }
+
+    @Operation(
+        summary = "Change password",
+        description =
+            "Changes the password of a local account and ends every refresh session of the member. " +
+                "204 on success, 403 for a wrong current password, 409 for an account without a password, " +
+                "429 after too many failures, 503 when the sessions could not be ended.",
+    )
+    @PostMapping("/password")
+    suspend fun changePassword(
+        @RequestHeader(TraceConstants.HEADER_USER_ID) memberId: String,
+        @Valid @RequestBody request: PasswordChangeRequest,
+    ): ResponseEntity<Unit> {
+        authUseCase.changePassword(memberId, request.currentPassword, request.newPassword.value)
+        return ResponseEntity.noContent().build()
     }
 
     // RFC 6749 section 5.1: responses with tokens must not be cached.
