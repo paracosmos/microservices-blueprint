@@ -117,6 +117,34 @@ There is no default admin account and no API that grants the role. Pick one of t
 
 Admin API: `DELETE /api/v1/admin/posts/{id}` removes any post with its comments (204; 401 without a token, 403 unless the token's role is `admin`, 404 for a missing post). A client-sent `x-user-role` is dropped at the edge, so only the token's claim counts.
 
+### 3-3. File uploads
+
+board signs an upload; the client sends the bytes straight to the store, then asks board to check them. The bytes never pass through board or the edge. Off by default: the file endpoints answer 503.
+
+1. Pick a store and set the keys in `.env`, `.env.k8s` or `.env.fly`:
+
+   | Store | Keys |
+   |---|---|
+   | Supabase Storage | `APP__STORAGE__PROVIDER=supabase`, `APP__STORAGE__SUPABASE__URL=https://<ref>.supabase.co`, `APP__STORAGE__SUPABASE__SECRET_KEY` (Project Settings > API Keys: a secret key, or the legacy `service_role` key) |
+   | AWS S3 | `APP__STORAGE__PROVIDER=s3`, `APP__STORAGE__S3__REGION`, and `APP__STORAGE__S3__ACCESS_KEY_ID` with `APP__STORAGE__S3__SECRET_ACCESS_KEY` (both empty: the AWS default credential chain, such as an IAM role) |
+   | S3-compatible (MinIO, Supabase's S3 endpoint) | as AWS S3, plus `APP__STORAGE__S3__ENDPOINT` (path-style URLs) |
+
+   Then `APP__STORAGE__BUCKET=<bucket>` and `APP__STORAGE__ENABLED=true`. The bucket must be public: files are served from `APP__STORAGE__PUBLIC_BASE_URL` (a CDN), or by default from the store's public address. For a browser upload to S3, the bucket's CORS rules must allow `PUT` from the web origin. Storage on with a needed key empty stops board at startup with the key's name. The keys stay on the server; the client only sees signed URLs.
+
+2. The flow (a token is required; PNG, JPEG, GIF, WebP and PDF, up to 10 MB):
+
+   ```sh
+   # 201 {"fileId","uploadUrl","method":"PUT","headers":{"Content-Type":"image/png"},"expiresIn","url"}
+   curl -s -X POST localhost:8080/api/v1/files/presign -H "Authorization: Bearer $AT" \
+     -H 'Content-Type: application/json' -d '{"fileName":"a.png","contentType":"image/png","size":1234}'
+   curl -X PUT -H 'Content-Type: image/png' --data-binary @a.png "$UPLOAD_URL"
+   # 200 {"fileId","fileName","mimeType","size","url"}
+   curl -s -X POST localhost:8080/api/v1/files/presign/$FILE_ID/callback -H "Authorization: Bearer $AT"
+   curl -s -X DELETE localhost:8080/api/v1/files/$FILE_ID -H "Authorization: Bearer $AT"   # 204
+   ```
+
+   The callback reads the first bytes and the size of the stored object. Content that is not the signed type (415) or is over 10 MB (413) is removed with its record. A missing file, an object not uploaded yet, or someone else's file answers 404 on the callback and on delete. The signed URL expires after `expiresIn` seconds: 5 minutes on S3, 2 hours on Supabase. A pending file whose upload never happens stays as a pending record.
+
 ## 4. Images
 
 ```sh

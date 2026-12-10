@@ -1,24 +1,10 @@
 package com.matoo.board.application.model
 
-import com.matoo.board.domain.model.File
-
+/** An uploaded file as its owner sees it. */
 data class FileInfo(
     val fileId: String,
-    val userId: String?,
-    val storageKey: String,
-    val url: String?,
     val fileName: String?,
     val mimeType: String?,
-    val fileSize: Long?,
+    val size: Long?,
+    val url: String,
 )
-
-fun File.toFileInfo(): FileInfo =
-    FileInfo(
-        fileId = fileId,
-        userId = userId,
-        storageKey = storageKey,
-        url = null,
-        fileName = fileName,
-        mimeType = mimeType,
-        fileSize = fileSize,
-    )

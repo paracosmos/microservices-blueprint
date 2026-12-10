@@ -1,6 +1,5 @@
 package com.matoo.board.application.service.file
 
-import com.matoo.board.application.model.StoredFile
 import com.matoo.board.application.model.StoredObjectHead
 import com.matoo.board.application.model.UploadInstructions
 import com.matoo.board.application.port.out.file.FileCommandPort
@@ -15,7 +14,6 @@ import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
-import java.io.InputStream
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
@@ -23,7 +21,7 @@ import kotlin.test.assertTrue
 
 /**
  * Security regression test (defect 1, file info IDOR): presignCallback must check the owner before
- * returning ACTIVE. Another user's ACTIVE fileId must not leak storageKey/fileName/mimeType
+ * returning ACTIVE. Another user's ACTIVE fileId must not leak its name, type or URL
  * and must return null, while the owner's own files are returned normally. A file without an owner is refused
  * to everyone (deny by default).
  *
@@ -39,19 +37,9 @@ class FileServicePresignCallbackTest {
 
         override fun publicUrl(key: String): String = "https://example/$key"
 
-        override suspend fun upload(
-            key: String,
-            inputStream: InputStream,
-            contentType: String,
-        ): StoredFile = throw NotImplementedError("not used")
-
-        override suspend fun download(key: String): ByteArray = throw NotImplementedError("not used")
-
         override suspend fun delete(key: String) {
             deleted += key
         }
-
-        override suspend fun exists(key: String): Boolean = throw NotImplementedError("not used")
 
         override suspend fun readHead(
             key: String,
@@ -180,8 +168,9 @@ class FileServicePresignCallbackTest {
         val result = runBlocking { svc.presignCallback(userId = "owner", fileId = "file-2") }
 
         assertEquals("file-2", result?.fileId)
-        assertEquals("owner", result?.userId)
-        assertEquals("files/file-2/secret.png", result?.storageKey)
+        assertEquals("secret.png", result?.fileName)
+        assertEquals(123L, result?.size)
+        assertEquals("https://example/files/file-2/secret.png", result?.url)
     }
 
     @Test

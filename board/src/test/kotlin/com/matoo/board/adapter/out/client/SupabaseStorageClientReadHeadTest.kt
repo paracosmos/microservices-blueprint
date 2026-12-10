@@ -22,7 +22,12 @@ class SupabaseStorageClientReadHeadTest {
                     lastRange = request.headers().getFirst(HttpHeaders.RANGE)
                     Mono.just(response())
                 }.build()
-        return SupabaseStorageClient(webClient, "https://example.supabase.co", "bucket")
+        return SupabaseStorageClient(
+            webClient,
+            "https://example.supabase.co",
+            "bucket",
+            "https://example.supabase.co/storage/v1/object/public/bucket",
+        )
     }
 
     @Test
@@ -63,4 +68,8 @@ class SupabaseStorageClientReadHeadTest {
         runBlocking {
             assertNull(client { ClientResponse.create(HttpStatus.NOT_FOUND).build() }.readHead("files/a.png", 4))
         }
+
+    private companion object {
+        const val BASE = "https://example.supabase.co"
+    }
 }

@@ -84,12 +84,12 @@ The images are kept as run artifacts for 7 days. To deploy them from your own ma
 | `SENTRY_DSN` | `APP__TELEMETRY__SENTRY__DSN` |
 | `APP__MAIL__ENABLED`, `GMAIL_*`, `SES_FROM`, `AWS_SES_*` | As they are (user) |
 | `APP__PUSH__ENABLED`, `VAPID_*` | As they are (user) |
-| `APP__STORAGE__ENABLED`, `SUPABASE_SERVICE_ROLE`, `AWS_S3_*` | As they are (board) |
+| `APP__STORAGE__*` | As they are (board) |
 
 - The services read `APP_PROFILE`, `APP__DATABASE__URL` and `APP__EVENTS__REDIS__URL` themselves (`core/.../support/env/AppEnvironment.kt`), as the Rust services do. Without `APP_PROFILE` a service does not start.
-- A feature only one runtime has keeps its keys in both files, behind a flag that is off by default. Mail, web push and file storage are implemented here only; the Rust services ignore those keys.
+- A feature only one runtime has keeps its keys in both files, behind a flag that is off by default. Mail and web push are implemented here only; the Rust services ignore those keys.
 - Sign-in with Google and Apple is off unless `APP__AUTH__OAUTH__<PROVIDER>__ENABLED=true`; a disabled provider answers 404. An enabled provider with a missing key stops user at startup.
-- The flags are read at runtime, not as bean conditions: a native image fixes bean conditions at build time.
+- The flags, and the storage provider, are read at runtime, not as bean conditions: a native image fixes bean conditions at build time.
 - With separate schemas, this repository can share the Rust services' databases. The Redis stream names differ too (Rust `board.events`, this repository `comment.created`).
 
 ## Deploy
