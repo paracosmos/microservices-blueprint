@@ -8,9 +8,7 @@ interface EmailUseCase {
     suspend fun sendCommentNotificationMail(
         to: String,
         receiverName: String,
-        postTitle: String,
         commenterName: String,
-        commentContent: String,
         postUrl: String,
     )
 

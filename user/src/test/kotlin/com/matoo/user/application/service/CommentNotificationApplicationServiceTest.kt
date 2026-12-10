@@ -5,6 +5,7 @@ import com.matoo.user.application.model.CommentNotificationCommand
 import com.matoo.user.application.model.PushSubscribeCommand
 import com.matoo.user.application.port.`in`.EmailUseCase
 import com.matoo.user.application.port.`in`.PushUseCase
+import com.matoo.user.application.port.out.NotificationDedupPort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.domain.model.notification.EmailMessage
 import com.matoo.user.domain.model.user.User
@@ -44,7 +45,6 @@ class CommentNotificationApplicationServiceTest {
         val sentTo = mutableListOf<String>()
         var lastReceiverName: String? = null
         var lastCommenterName: String? = null
-        var lastPostTitle: String? = null
         var lastPostUrl: String? = null
 
         override suspend fun send(message: EmailMessage) = Unit
@@ -57,16 +57,13 @@ class CommentNotificationApplicationServiceTest {
         override suspend fun sendCommentNotificationMail(
             to: String,
             receiverName: String,
-            postTitle: String,
             commenterName: String,
-            commentContent: String,
             postUrl: String,
         ) {
             if (throwOnCommentMail) error("smtp down")
             sentTo.add(to)
             lastReceiverName = receiverName
             lastCommenterName = commenterName
-            lastPostTitle = postTitle
             lastPostUrl = postUrl
         }
     }
@@ -98,6 +95,10 @@ class CommentNotificationApplicationServiceTest {
 
     private val properties = NotificationProperties(postUrlBase = "https://example.test")
 
+    // Remembers claimed keys like the Redis adapter, so a redelivered event is seen.
+    private val claimed = mutableSetOf<String>()
+    private val dedup = NotificationDedupPort { claimed.add(it) }
+
     private fun user(
         id: String,
         email: String,
@@ -114,20 +115,17 @@ class CommentNotificationApplicationServiceTest {
         pushUseCase = push,
         txExecutor = NoopTxExecutor(),
         notificationProperties = properties,
+        dedupPort = dedup,
     )
 
     private fun command(
         postAuthorId: String?,
         commenterId: String = "commenter-1",
-        postTitle: String? = "Title",
-        content: String? = "Comment text",
     ) = CommentNotificationCommand(
         commentId = "c-1",
         postId = "p-1",
         commenterId = commenterId,
         postAuthorId = postAuthorId,
-        postTitle = postTitle,
-        content = content,
     )
 
     @Test
@@ -149,7 +147,6 @@ class CommentNotificationApplicationServiceTest {
             assertEquals(listOf("author@example.test"), email.sentTo)
             assertEquals("Author", email.lastReceiverName)
             assertEquals("Commenter", email.lastCommenterName)
-            assertEquals("Title", email.lastPostTitle)
             assertEquals("https://example.test/posts/p-1", email.lastPostUrl)
             assertEquals(listOf("author-1"), push.sentUserIds)
         }
@@ -257,5 +254,25 @@ class CommentNotificationApplicationServiceTest {
             assertFalse(email.lastCommenterName.isNullOrBlank())
             assertFalse(email.lastReceiverName.isNullOrBlank())
             assertNull(query.findById("commenter-1"))
+        }
+
+    @Test
+    fun `an event delivered twice notifies once`() =
+        runBlocking {
+            val query =
+                FakeUserQueryPort(
+                    mapOf(
+                        "author-1" to user("author-1", "author@example.test", "Author"),
+                        "commenter-1" to user("commenter-1", "c@example.test", "C"),
+                    ),
+                )
+            val email = RecordingEmailUseCase()
+            val push = RecordingPushUseCase()
+            val svc = service(query, email, push)
+
+            assertTrue(svc.notify(command(commenterId = "commenter-1", postAuthorId = "author-1")))
+            assertTrue(svc.notify(command(commenterId = "commenter-1", postAuthorId = "author-1")))
+
+            assertEquals(1, email.sentTo.size)
         }
 }

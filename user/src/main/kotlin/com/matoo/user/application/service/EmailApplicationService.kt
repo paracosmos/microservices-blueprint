@@ -22,9 +22,7 @@ class EmailApplicationService(
     override suspend fun sendCommentNotificationMail(
         to: String,
         receiverName: String,
-        postTitle: String,
         commenterName: String,
-        commentContent: String,
         postUrl: String,
     ) {
         val html =
@@ -33,9 +31,7 @@ class EmailApplicationService(
                 variables =
                     mapOf(
                         "receiverName" to receiverName,
-                        "postTitle" to postTitle,
                         "commenterName" to commenterName,
-                        "commentContent" to commentContent,
                         "postUrl" to postUrl,
                     ),
             )

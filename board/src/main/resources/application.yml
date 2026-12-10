@@ -33,6 +33,11 @@ spring:
         format_sql: true
         default_schema: public
 
+# Outbox relay (the same keys as the Rust board service).
+events:
+  relay-interval-ms: ${APP__EVENTS__RELAY_INTERVAL_MS:1000}
+  outbox-retention-days: ${APP__EVENTS__OUTBOX_RETENTION_DAYS:7}
+
 server:
   port: 8083
   # Finish in-flight requests on SIGTERM (Kubernetes preStop, fly kill_signal).

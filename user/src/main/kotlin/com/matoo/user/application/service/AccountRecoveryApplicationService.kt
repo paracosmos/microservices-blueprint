@@ -10,8 +10,6 @@ import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.domain.model.recovery.RecoveryCode
 import com.matoo.user.infrastructure.config.recovery.RecoveryProperties
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -32,7 +30,8 @@ class AccountRecoveryApplicationService(
     private val emailUseCase: EmailUseCase,
     private val txExecutor: TxExecutor,
     private val recoveryProperties: RecoveryProperties,
-    private val recoveryScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    // Application-lifetime scope (BackgroundTasks), so shutdown waits for a send in flight.
+    private val recoveryScope: CoroutineScope,
 ) : AccountRecoveryUseCase {
     private val logger = LoggerFactory.getLogger(this::class.java)
 
@@ -66,6 +65,7 @@ class AccountRecoveryApplicationService(
 
         val attempts = recoveryCodeStorePort.incrementAttempts(email)
         if (attempts > recoveryProperties.maxAttempts) {
+            // The counter stays for its window, so asking for a new code does not grant new attempts.
             recoveryCodeStorePort.invalidate(email)
             fail()
         }
@@ -79,7 +79,7 @@ class AccountRecoveryApplicationService(
 
         // Restore atomically. Redis invalidation is outside the tx (single use).
         txExecutor.tx { userQueryPort.restoreByUserId(userId) }
-        recoveryCodeStorePort.invalidate(email)
+        recoveryCodeStorePort.clear(email)
     }
 
     // Collapse every failure into the same exception so active, withdrawn and missing cannot be told apart.

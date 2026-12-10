@@ -10,12 +10,14 @@ import com.matoo.board.application.port.out.file.FileQueryPort
 import com.matoo.board.application.port.out.file.FileStoragePort
 import com.matoo.board.domain.model.File
 import com.matoo.board.domain.model.FileStatus
+import com.matoo.board.domain.model.FileType
+import com.matoo.core.support.exception.DomainException
+import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.transaction.TxExecutor
 import com.matoo.core.util.CoreUtil
 import kotlinx.coroutines.reactor.awaitSingle
+import org.springframework.core.io.buffer.DataBufferLimitException
 import org.springframework.core.io.buffer.DataBufferUtils
-import org.springframework.http.MediaType
-import org.springframework.http.MediaTypeFactory
 import org.springframework.http.codec.multipart.FilePart
 import org.springframework.stereotype.Service
 
@@ -33,24 +35,14 @@ class FileService(
         filePart: FilePart,
     ): FileInfo {
         val fileId = CoreUtil.generateId()
-        val key = generateStorageKey(fileId, filePart.filename())
         val bytes = readAllBytesWithLimit(filePart)
-        val fileName = filePart.filename()
-        val mimeType =
-            filePart
-                .headers()
-                .contentType
-                ?.toString()
-                ?.takeIf { it.isNotBlank() }
-                ?: MediaTypeFactory
-                    .getMediaType(fileName)
-                    .map { it.toString() }
-                    .orElse(MediaType.APPLICATION_OCTET_STREAM_VALUE)
+        val type = FileType.detect(bytes)
+        val fileName = displayName(filePart.filename())
         val stored =
             storagePort.upload(
-                key = key,
+                key = storageKey(fileId, type),
                 inputStream = bytes.inputStream(),
-                contentType = mimeType,
+                contentType = type.mimeType,
             )
         txExecutor.tx {
             fileCommandPort.save(
@@ -60,7 +52,7 @@ class FileService(
                     storageKey = stored.key,
                     storage = storage,
                     fileName = fileName,
-                    mimeType = mimeType,
+                    mimeType = type.mimeType,
                     fileSize = bytes.size.toLong(),
                     status = FileStatus.ACTIVE,
                 ),
@@ -71,18 +63,22 @@ class FileService(
             userId = userId,
             storageKey = stored.key,
             url = stored.url,
-            fileName = filePart.filename(),
-            mimeType = filePart.headers().contentType?.toString(),
+            fileName = fileName,
+            mimeType = type.mimeType,
             fileSize = bytes.size.toLong(),
         )
     }
 
+    // Stops reading past the limit, so an oversized upload is never held in memory whole.
     private suspend fun readAllBytesWithLimit(filePart: FilePart): ByteArray {
-        val dataBuffer = DataBufferUtils.join(filePart.content()).awaitSingle()
+        val dataBuffer =
+            try {
+                DataBufferUtils.join(filePart.content(), File.MAX_BYTES.toInt()).awaitSingle()
+            } catch (e: DataBufferLimitException) {
+                throw DomainException(ErrorCode.PAYLOAD_TOO_LARGE, "Payload Too Large", e)
+            }
         return try {
-            val size = dataBuffer.readableByteCount().toLong()
-            File.requireWithinSizeLimit(size)
-            ByteArray(size.toInt()).also { dataBuffer.read(it) }
+            ByteArray(dataBuffer.readableByteCount()).also { dataBuffer.read(it) }
         } finally {
             DataBufferUtils.release(dataBuffer)
         }
@@ -108,12 +104,14 @@ class FileService(
         userId: String,
         command: PresignCommand,
     ): PresignResult {
+        val type = FileType.declared(command.contentType)
+        File.requireWithinSizeLimit(command.size)
         val fileId = CoreUtil.generateId()
-        val key = generateStorageKey(fileId, command.fileName)
+        // The signed upload binds this Content-Type, so the stored object is served as the accepted type.
         val presigned =
             storagePort.signUpload(
-                key = key,
-                contentType = command.contentType,
+                key = storageKey(fileId, type),
+                contentType = type.mimeType,
                 size = command.size,
             )
         txExecutor.tx {
@@ -123,8 +121,8 @@ class FileService(
                     userId = userId,
                     storageKey = presigned.key,
                     storage = storage,
-                    fileName = command.fileName,
-                    mimeType = command.contentType,
+                    fileName = displayName(command.fileName),
+                    mimeType = type.mimeType,
                     fileSize = command.size,
                 ),
             )
@@ -158,8 +156,22 @@ class FileService(
         return file.toFileInfo()
     }
 
-    private fun generateStorageKey(
+    // The key is the server's id and the detected type only; the client's name never reaches storage.
+    private fun storageKey(
         fileId: String,
-        fileName: String,
-    ): String = "files/$fileId/$fileName"
+        type: FileType,
+    ): String = "files/$fileId.${type.extension}"
+
+    // The client's name is kept for display only: path parts and control characters dropped, length capped.
+    private fun displayName(name: String): String =
+        name
+            .substringAfterLast('/')
+            .substringAfterLast('\\')
+            .filterNot { it.isISOControl() }
+            .take(MAX_NAME_LENGTH)
+            .ifBlank { "file" }
+
+    private companion object {
+        const val MAX_NAME_LENGTH = 255
+    }
 }
