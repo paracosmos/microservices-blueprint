@@ -8,6 +8,7 @@ import com.matoo.user.application.port.`in`.PushUseCase
 import com.matoo.user.application.port.out.NotificationDedupPort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.infrastructure.config.notification.NotificationProperties
+import kotlinx.coroutines.CancellationException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 
@@ -35,6 +36,18 @@ class CommentNotificationApplicationService(
         private const val UNKNOWN_COMMENTER = "누군가"
         private const val UNKNOWN_RECEIVER = "회원"
     }
+
+    // A broken dedup store must not leave the event unacked: send anyway (a duplicate beats a lost notice).
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun claimOnce(commentId: String): Boolean =
+        try {
+            dedupPort.claim("comment:$commentId")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.warn("Notification dedup unavailable, sending without it. commentId={}", commentId, e)
+            true
+        }
 
     // The guard early returns (schema / own comment / missing receiver) and the broad catch that isolates send failures
     // are this use case's ack policy itself (true on every path), so the style is intended.
@@ -74,7 +87,7 @@ class CommentNotificationApplicationService(
         val commenterName = commenter?.name() ?: UNKNOWN_COMMENTER
         val receiverName = recipient.name() ?: UNKNOWN_RECEIVER
 
-        if (!dedupPort.claim("comment:${command.commentId}")) {
+        if (!claimOnce(command.commentId)) {
             return true
         }
         val postUrl = "${notificationProperties.postUrlBase}/posts/${command.postId}"

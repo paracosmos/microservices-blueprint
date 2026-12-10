@@ -21,6 +21,9 @@ enum class FileType(
     ;
 
     companion object {
+        /** Leading bytes that are enough to tell every accepted type apart. */
+        const val SIGNATURE_LENGTH = 12
+
         /** The type the content really has, or 415 when it is not an accepted one. */
         fun detect(content: ByteArray): FileType = entries.firstOrNull { it.matches(content) } ?: unsupported()
 

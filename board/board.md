@@ -9,6 +9,7 @@ com.matoo.board
 │   │   └─ web
 │   │       ├─ BoardController.kt
 │   │       ├─ BoardFileController.kt
+│   │       ├─ BoardLocalFileController.kt
 │   │       ├─ BoardPublicController.kt
 │   │       └─ dto
 │   │           ├─ CommentCreateRequest.kt
@@ -61,6 +62,7 @@ com.matoo.board
 │   │   ├─ PresignCommand.kt
 │   │   ├─ PresignResult.kt
 │   │   ├─ StoredFile.kt
+│   │   ├─ StoredObjectHead.kt
 │   │   └─ UploadInstructions.kt
 │   ├─ port
 │   │   ├─ in

@@ -28,13 +28,17 @@ class OutboxRelayService(
     suspend fun relayOnce(): Int {
         val events = txExecutor.readTx { outboxPort.pending(BATCH_SIZE) }
         val sent = mutableListOf<String>()
-        for (event in events) {
-            if (!eventStreamPort.publish(event.eventType, event.body)) {
-                break
+        try {
+            for (event in events) {
+                if (!eventStreamPort.publish(event.eventType, event.body)) {
+                    break
+                }
+                sent += event.id
             }
-            sent += event.id
+        } finally {
+            // Whatever went out is marked even if a later publish throws, so it is not sent again.
+            txExecutor.tx { outboxPort.markPublished(sent, Instant.now()) }
         }
-        txExecutor.tx { outboxPort.markPublished(sent, Instant.now()) }
         return sent.size
     }
 

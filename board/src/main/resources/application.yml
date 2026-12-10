@@ -25,6 +25,12 @@ spring:
     baseline-on-migrate: true
     locations: classpath:db/migration/board/postgres
 
+  webflux:
+    multipart:
+      # Parts spooled to disk are capped too, not only what the service reads (10 MB, the file size limit).
+      max-disk-usage-per-part: 10MB
+      max-parts: 4
+
   jpa:
     open-in-view: false
     show-sql: true
@@ -35,6 +41,8 @@ spring:
 
 # Outbox relay (the same keys as the Rust board service).
 events:
+  redis:
+    stream-max-len: ${APP__EVENTS__REDIS__STREAM_MAX_LEN:10000}
   relay-interval-ms: ${APP__EVENTS__RELAY_INTERVAL_MS:1000}
   outbox-retention-days: ${APP__EVENTS__OUTBOX_RETENTION_DAYS:7}
 

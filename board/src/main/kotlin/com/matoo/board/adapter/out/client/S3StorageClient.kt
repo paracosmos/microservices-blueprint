@@ -1,5 +1,6 @@
 package com.matoo.board.adapter.out.client
 
+import com.matoo.board.application.model.StoredObjectHead
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.future.await
@@ -109,6 +110,35 @@ class S3StorageClient(
             } catch (e: S3Exception) {
                 if (e.statusCode() != HTTP_NOT_FOUND) throw e
                 false
+            }
+        }
+    }
+
+    suspend fun readHead(
+        key: String,
+        length: Int,
+    ): StoredObjectHead? {
+        val request =
+            GetObjectRequest
+                .builder()
+                .bucket(bucketName)
+                .key(key)
+                .range("bytes=0-${length - 1}")
+                .build()
+        return withContext(ioDispatcher) {
+            try {
+                s3Client.getObject(request).use { stream ->
+                    val size =
+                        stream
+                            .response()
+                            .contentRange()
+                            ?.substringAfterLast('/')
+                            ?.toLongOrNull()
+                    StoredObjectHead(size = size ?: stream.response().contentLength(), prefix = stream.readNBytes(length))
+                }
+            } catch (e: S3Exception) {
+                if (e.statusCode() != HTTP_NOT_FOUND) throw e
+                null
             }
         }
     }
