@@ -129,5 +129,6 @@ Transaction boundaries live in the **application service**, never in adapters/re
 
 ## Repo conventions
 
+- Changes reach `main` only through a pull request: work on a branch, open a PR, and merge it (rebase) once CI passes. `main` is protected: a PR is required, the `build` check must pass, and force-pushes are refused, for admins too.
 - Do **not** add the `Co-Authored-By: Claude ...` footer to commit messages (per `.local/rule.md`).
 - Each service has a `*.md` file (`user/user.md`, `board/board.md`, `user/auth/auth.md`) containing an up-to-date package tree — a quick reference for where a given class lives.
