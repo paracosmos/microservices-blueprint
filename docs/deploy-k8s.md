@@ -56,4 +56,7 @@ The image tag is the current commit hash. A native build takes several minutes p
 ## Verification status
 
 - `helm lint --strict` passes, and `helm template` renders 19 objects.
-- Not yet verified by deploying to minikube. The Envoy Gateway resources were carried over from the chart of the Rust repository (`microservices-blueprint-rust`), which was verified with the same standards.
+- Deployed to minikube (docker driver, calico CNI, arm64 native images) on 2026-12-10:
+  - `scripts/e2e/smoke.sh` passed every check through Envoy Gateway, with `EDGE_HEALTH=0` because the Gateway routes only the API paths.
+  - The namespace enforces the `restricted` Pod Security level, and a pod in the namespace could not call `user` directly (NetworkPolicy).
+- Without `sudo` there is no `minikube tunnel` or `/etc/hosts` entry. In that case, reach the Gateway with `kubectl port-forward` on its Envoy service and point curl at it with a `connect-to` line in a `.curlrc` under `CURL_HOME`. The Gateway then stays `Programmed=False` (no address), so Argo CD reports the app as `Progressing` although every workload is healthy.
