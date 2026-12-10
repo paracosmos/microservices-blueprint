@@ -47,7 +47,7 @@ class PushSubscriptionPersistenceAdapterTest {
         adapter.upsert(user, sub(last, auth), keep)
         em.flush()
         // Distinct update times keep the latest-first order deterministic.
-        Thread.sleep(2)
+        Thread.sleep(10)
     }
 
     private fun active(user: String) = adapter.findActiveByUserId(user, 100).map { it.endpoint.substringAfterLast('/') }

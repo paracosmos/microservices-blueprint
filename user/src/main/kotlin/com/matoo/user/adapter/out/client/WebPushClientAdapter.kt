@@ -38,6 +38,8 @@ class WebPushClientAdapter(
         /** Per message; the sends to one member run side by side. */
         private const val TIMEOUT_SECONDS = 5L
         private const val TIMEOUT_MILLIS = 5_000
+        private const val MAX_CONNECTIONS_PER_ROUTE = 50
+        private const val MAX_CONNECTIONS = 200
 
         private val log = LoggerFactory.getLogger(WebPushClientAdapter::class.java)
 
@@ -64,7 +66,11 @@ class WebPushClientAdapter(
         lazy {
             HttpAsyncClients
                 .custom()
+                .useSystemProperties()
                 .setRedirectStrategy(NoRedirects)
+                // Sends to one push service share a route; the default of 2 would queue them.
+                .setMaxConnPerRoute(MAX_CONNECTIONS_PER_ROUTE)
+                .setMaxConnTotal(MAX_CONNECTIONS)
                 .setDefaultRequestConfig(
                     RequestConfig
                         .custom()
