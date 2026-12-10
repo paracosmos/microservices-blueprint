@@ -7,7 +7,7 @@ Local run, image builds, Kubernetes, fly.io and CI/CD, in order. Deployment deta
 | Tool | Used for |
 |---|---|
 | JDK 21 | Build and run. Gradle fetches the toolchain through foojay |
-| Docker | Local database, Redis, Envoy, native image builds (12GB Docker memory recommended; 8GB fails) |
+| Docker | Local database, Redis, Envoy, JVM image builds (about 2GB while building; minikube needs 6GB more) |
 | minikube, kubectl, Helm | Section 5 |
 | flyctl | Section 5 |
 | jq, curl | `scripts/e2e/smoke.sh` |
@@ -60,33 +60,42 @@ docker compose -f deploy/compose/dev.yml down -v
 ## 4. Images
 
 ```sh
-scripts/ci/build-images.sh dev user board                 # matoo-user:dev, matoo-board:dev (localhost:5000 prefix)
+scripts/ci/build-images.sh dev user board                 # localhost:5000/matoo-user:dev, matoo-board:dev
 REGISTRY=localhost:5000 PUSH=1 scripts/ci/build-images.sh "$(git rev-parse --short HEAD)"
 ```
 
-`deploy/docker/Dockerfile` builds a GraalVM native image and puts it in distroless. Each service takes several minutes, and 12GB of Docker memory is recommended (OOM confirmed at 8GB). The output matches the build machine's architecture (arm64 on Apple Silicon). GraalVM does not cross-compile, and an emulated amd64 build on Apple Silicon stalls. The amd64 images for fly are built on GitHub Actions.
-
-For a quick local check, Paketo buildpacks work too.
-
-```sh
-./gradlew :user:bootBuildImage --imageName=matoo/user:local
-```
+`deploy/docker/Dockerfile` has two targets. Local builds use `jvm` (the default): a Spring Boot jar on a distroless JRE, built in a minute or two. `native` (GraalVM) is only for fly.io and is built by the GitHub Actions workflow `fly` (section 5-1); `IMAGE_MODE=native` builds it locally, with about 10.5GB of Docker memory and 10 to 15 minutes per service.
 
 Run them together as containers:
 
 ```sh
 ENVOY_USER_HOST=user ENVOY_BOARD_HOST=board \
+  USER_IMAGE=localhost:5000/matoo-user:dev BOARD_IMAGE=localhost:5000/matoo-board:dev \
   docker compose -f deploy/compose/dev.yml --profile app up -d --wait
+scripts/e2e/images.sh localhost:5000/matoo-user:dev localhost:5000/matoo-board:dev 512m   # throwaway stack + smoke test
 ```
 
 ## 5. Kubernetes and fly.io
 
 - minikube: [deploy-k8s.md](deploy-k8s.md). `scripts/k8s/deploy.sh`
-- fly.io: [deploy-fly.md](deploy-fly.md). Build the amd64 images with the GitHub Actions workflow `native-images`, fetch them with `scripts/fly/load-images.sh <run-id>`, then deploy them as built with `TAG=<tag> SKIP_BUILD=1 scripts/fly/deploy.sh`
+- fly.io: [deploy-fly.md](deploy-fly.md), and the steps below
+
+### 5-1. fly.io from a fork
+
+GitHub Actions builds the images, tests them and deploys them, so your own machine needs nothing but a browser.
+
+1. Fork this repository on GitHub. In the fork, open the Actions tab and enable workflows.
+2. Create the free services: a fly.io account (`fly tokens create org` gives the deploy token), two Supabase projects (user, board) and a Redis Cloud database.
+3. Copy `.env.fly.sample` to a text file and fill it in: `FLY_API_TOKEN`, the database and Redis URLs, and a `FLY_APP_PREFIX` of your own (fly app names are global).
+4. In the fork: Settings > Secrets and variables > Actions > New repository secret. Name `ENV_FLY`, value the whole file.
+5. Actions > fly > Run workflow. It takes about 20 minutes (native build, test, deploy).
+6. The run summary shows the address, `https://<prefix>-edge.fly.dev`. Check it with `EDGE=https://<prefix>-edge.fly.dev scripts/e2e/smoke.sh`.
+
+The machines have 256MB: user takes about 4 minutes to start, and board about a minute after it wakes. On a trial account fly stops machines after 5 minutes; add a payment method to keep them running. Stop them when you are done: `fly machine list -a <app>`, then `fly machine stop -a <app> <id>`.
 
 ## 6. Local CI/CD (Jenkins, Argo CD)
 
-Flow: `git push` -> Jenkins (checks, native image build and push) -> Argo CD (syncs the Helm chart with the cluster).
+Flow: `git push` -> Jenkins (checks, JVM image build and push) -> Argo CD (syncs the Helm chart with the cluster). Native images are for fly.io only (section 5-1).
 
 ### 6-1. Jenkins
 
@@ -118,7 +127,7 @@ kubectl apply -n argocd -f deploy/argocd/application.yaml
 
 Expected: `matoo` is `Synced` and `Healthy`. Secrets are not in Git, so create them first with `scripts/k8s/deploy.sh`.
 
-Verification status (2026-12-10): a Jenkins run on `main` passed Verify, Images and Deploy, and Argo CD synced the chart to the commit tag; the E2E smoke test passed afterwards. The Images stage builds two native images one after the other; each peaks at about 10.5 GB with `NATIVE_IMAGE_XMX=10g`. Next to minikube (about 5 GB) Docker needs 18 GB or more. With less memory the build swaps for an hour instead of failing.
+Verification status (2026-12-10): a Jenkins run on `main` passed Verify, Images and Deploy, and Argo CD synced the chart to the commit tag; the E2E smoke test passed afterwards. With JVM images the run took under a minute with a warm Gradle cache, and the Docker VM peaked at 6.2GB with minikube running. The pods use 357 to 421Mi of their 512Mi limit.
 
 ## 7. Troubleshooting
 

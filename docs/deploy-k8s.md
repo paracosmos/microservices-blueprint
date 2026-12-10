@@ -45,18 +45,18 @@ Use the database and Redis started on the host with `docker compose -f deploy/co
 ## Deploy
 
 ```sh
-scripts/k8s/deploy.sh          # build/push native images -> Secrets -> helm upgrade --install
+scripts/k8s/deploy.sh          # build/push JVM images -> Secrets -> helm upgrade --install
 minikube tunnel                # separate terminal; exposes Envoy's LoadBalancer Service
 echo "127.0.0.1 matoo.local" | sudo tee -a /etc/hosts
 EDGE=http://matoo.local scripts/e2e/smoke.sh
 ```
 
-The image tag is the current commit hash. A native build takes several minutes per service. To reuse images already pushed, set `SKIP_BUILD=1`.
+The image tag is the current commit hash. The images are JVM images (native images are for fly.io only); each pod has a 512Mi limit. To reuse images already pushed, set `SKIP_BUILD=1`.
 
 ## Verification status
 
 - `helm lint --strict` passes, and `helm template` renders 19 objects.
-- Deployed to minikube (docker driver, calico CNI, arm64 native images) on 2026-12-10:
+- Deployed to minikube (docker driver, calico CNI) on 2026-12-10, with arm64 native images and again with JVM images:
   - `scripts/e2e/smoke.sh` passed every check through Envoy Gateway, with `EDGE_HEALTH=0` because the Gateway routes only the API paths.
   - The namespace enforces the `restricted` Pod Security level, and a pod in the namespace could not call `user` directly (NetworkPolicy).
 - Without `sudo` there is no `minikube tunnel` or `/etc/hosts` entry. In that case, reach the Gateway with `kubectl port-forward` on its Envoy service and point curl at it with a `connect-to` line in a `.curlrc` under `CURL_HOME`. The Gateway then stays `Programmed=False` (no address), so Argo CD reports the app as `Progressing` although every workload is healthy.

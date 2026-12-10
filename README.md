@@ -2,9 +2,9 @@
 
 A Kotlin microservices backend (Spring Boot, WebFlux and coroutines): user and
 board services behind an Envoy edge proxy (Gateway API and Envoy Gateway on
-Kubernetes, plain Envoy on fly.io and locally). The services ship as GraalVM
-native images (about 110 MB of memory; 512 MB machines on fly.io, see
-docs/deploy-fly.md).
+Kubernetes, plain Envoy on fly.io and locally). Locally and on Kubernetes the
+services run as JVM images; on fly.io as GraalVM native images in 256 MB
+machines (see docs/deploy-fly.md).
 
 It is the Kotlin counterpart of
 [microservices-blueprint-rust](https://github.com/paracosmos/microservices-blueprint-rust):
@@ -13,7 +13,7 @@ Where the setup trades a best practice for cost, the code and docs say so and
 mark it as a compromise.
 
 **New here? Follow the [runbook](docs/runbook.md)**: local run,
-native images, minikube, fly.io and CI/CD, with a command to check each step.
+images, minikube, fly.io from a fork and CI/CD, with a command to check each step.
 
 For the contributor guide see [AGENTS.md](./AGENTS.md). Each module keeps a
 package tree in its own `*.md` (`user/auth/auth.md`, `user/user.md`, `board/board.md`).
@@ -35,7 +35,7 @@ package tree in its own `*.md` (`user/auth/auth.md`, `user/user.md`, `board/boar
 
 | Document | What |
 | --- | --- |
-| [docs/runbook.md](docs/runbook.md) | step-by-step guide: local, native images, minikube, fly.io, CI/CD |
+| [docs/runbook.md](docs/runbook.md) | step-by-step guide: local, images, minikube, fly.io, CI/CD |
 | [docs/deploy-fly.md](docs/deploy-fly.md) | fly.io layout and compromises |
 | [docs/deploy-k8s.md](docs/deploy-k8s.md) | Helm chart and local Kubernetes |
 
@@ -46,7 +46,7 @@ package tree in its own `*.md` (`user/auth/auth.md`, `user/user.md`, `board/boar
 - Persistence: JPA/Hibernate over PostgreSQL, schema by Flyway at startup; board reads use QueryDSL
 - Events: Redis Streams (`core.event.*`)
 - Edge: Envoy verifies RS256 access tokens against user's JWKS (`/.well-known/jwks.json`)
-- Images: GraalVM native image (Spring AOT, Native Build Tools)
+- Images: JVM (local, Kubernetes); GraalVM native image for fly.io (Spring AOT, Native Build Tools)
 - Build: Gradle multi-project, version catalog in `gradle/libs.versions.toml`, dependency verification (sha256)
 
 ## Edge
