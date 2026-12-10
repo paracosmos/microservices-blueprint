@@ -90,7 +90,7 @@ Dependency direction: `adapter` → `application` (ports) → `domain`. Adapters
 
 ### Authentication & request context (important cross-cutting concern)
 
-- JWT is **ES256** (P-256), issuer `matoo-auth`, audience `matoo`, key id `k1`. `auth` (inside `user`) holds the private keys, issues tokens and publishes the access public key at `GET /.well-known/jwks.json`.
+- JWT is **RS256** from one PKCS#8 PEM key (`APP__AUTH__JWT__PRIVATE_KEY_PEM`, as in the Rust repository), issuer `matoo-auth`, audience `matoo`, key id `k1`. `auth` (inside `user`) holds the key, issues tokens and publishes the public key at `GET /.well-known/jwks.json`. Refresh tokens use the audience `matoo-refresh`, so the edge rejects them as access tokens.
 - The edge (Envoy `jwt_authn`) verifies the `Authorization: Bearer` token against that JWKS, removes any client-sent `x-user-id`, then sets `x-user-id` from the `sub` claim. Public paths (`/api/v1/auth/**`, `/api/v1/board/public/**`, sign-up and recovery) accept a missing token but reject an invalid one; other `/api/**` paths require a token. Keep `deploy/envoy/envoy.yaml.tmpl` and `deploy/helm/matoo` (`gateway.publicPaths`) in step.
 - **Downstream services trust these headers** — they do not re-validate the JWT, so they must be reachable only through the edge (NetworkPolicy on Kubernetes, Flycast without public IPs on fly). `core`'s `ReactiveContextFilter` reads `X-User-Id` and propagates it into both the reactive `Context` and SLF4J `MDC`. Header and context key names live in `core/constant/TraceConstants`.
 - All routes are prefixed `/api/v1`. The edge returns 404 for any path with an `internal` segment, so internal-only controllers aren't reachable from outside.
@@ -104,7 +104,7 @@ Two mechanisms, both via `core`:
 
 ### Persistence
 
-JPA + Hibernate over PostgreSQL and/or MySQL (drivers for both are on the classpath). `open-in-view` is disabled deliberately (see commit history). Schema is managed by **Flyway**; migration location is templated as `classpath:db/migration/<service>/${DB}` — the `DB` env var selects the database-vendor subfolder. Per-service DB credentials are separate env vars (`USER_DB_*`, `POST_DB_*`).
+JPA + Hibernate over PostgreSQL and/or MySQL (drivers for both are on the classpath). `open-in-view` is disabled deliberately (see commit history). Schema is managed by **Flyway**; migration location is `classpath:db/migration/<service>/postgres`. Each service reads one `APP__DATABASE__URL` (`postgres://user:password@host:port/db`, the Rust name); `core/.../support/env/AppEnvironment.kt` turns it into the datasource, and a `currentSchema` parameter sets the schema.
 
 Date-range filters (`from`/`to` query params, both ends inclusive) go through `core.support.query.DateRange` and `DateRangePredicates.within(column, range)`, which bind `column >= from 00:00` and `column < (to + 1 day) 00:00` in KST. `DateRange` rejects `from > to` as 400, so DTOs add no extra check. Columns without a time part (e.g. `YYYYMMDD`) and overlap, visibility or validity checks are out of scope.
 

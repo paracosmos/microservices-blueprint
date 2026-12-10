@@ -49,7 +49,7 @@ spec:
           securityContext:
             {{- toYaml $.Values.containerSecurityContext | nindent 12 }}
           env:
-            - name: SPRING_PROFILES_ACTIVE
+            - name: APP_PROFILE
               value: {{ $.Values.profile | quote }}
             {{- range $k, $v := $svc.env }}
             - name: {{ $k }}

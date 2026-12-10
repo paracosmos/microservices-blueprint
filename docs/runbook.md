@@ -28,7 +28,7 @@ After changing dependencies, rewrite the verification metadata.
 
 | Profile | Where | What |
 |---|---|---|
-| `local` | Your machine | Reads the `.env` file. Human-readable logs, trace sampling 1.0, Swagger |
+| `local` | Your machine | Values exported from `.env`. Human-readable logs, trace sampling 1.0, Swagger |
 | `k8s` | Kubernetes | JSON logs. Values come from Secrets as environment variables |
 | `fly` | fly.io | JSON logs, IPv6 binding (`::`, for Flycast). Values come from fly secrets as environment variables |
 
@@ -38,14 +38,16 @@ Every secret is an environment variable (Twelve-Factor). The keys are listed in 
 
 ```sh
 docker compose -f deploy/compose/dev.yml up -d --wait   # PostgreSQL, Redis, Envoy (:8080)
-scripts/gen-jwt-keys.sh >> .env                         # once
-set -a; . ./.env; set +a                                # export .env into this shell
-./gradlew :user:bootRun --args=--spring.profiles.active=local
-./gradlew :board:bootRun --args=--spring.profiles.active=local
+set -a; . ./.env; set +a                                # export .env (APP_PROFILE=local and the rest)
+eval "$(scripts/gen-jwt-keys.sh)"                       # JWT key, made once in .keys/
+APP__DATABASE__URL=postgres://userservice:userservice@localhost:5432/userdb \
+  APP__EVENTS__REDIS__URL=redis://localhost:6379 ./gradlew :user:bootRun
+APP__DATABASE__URL=postgres://boardservice:boardservice@localhost:5432/boarddb \
+  APP__EVENTS__REDIS__URL=redis://localhost:6379 ./gradlew :board:bootRun
 EDGE=http://localhost:8080 scripts/e2e/smoke.sh
 ```
 
-The services read only environment variables, never a `.env` file (like the Rust services), so export `.env` into the shell first, or use direnv.
+The services read only environment variables, never a `.env` file, with the Rust services' names (`APP_PROFILE`, `APP__DATABASE__URL`, `APP__EVENTS__REDIS__URL`, `APP__AUTH__JWT__PRIVATE_KEY_PEM`), so export `.env` into the shell first, or use direnv. Each service has its own database, so set `APP__DATABASE__URL` per command.
 
 Each service creates its schema with Flyway at startup. Call the services through Envoy. Called directly (8082, 8083), there is no JWT check and anyone can set `x-user-id`.
 

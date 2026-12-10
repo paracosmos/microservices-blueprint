@@ -49,5 +49,5 @@ FROM gcr.io/distroless/cc-debian13:nonroot
 COPY --from=builder /server /usr/local/bin/server
 # Numeric UID so Kubernetes runAsNonRoot can verify it (65532 = nonroot).
 USER 65532:65532
-# SPRING_PROFILES_ACTIVE has no default on purpose: the platform must set it.
+# APP_PROFILE has no default on purpose: the platform must set it.
 ENTRYPOINT ["/usr/local/bin/server"]

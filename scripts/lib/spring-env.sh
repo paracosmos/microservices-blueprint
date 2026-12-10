@@ -1,49 +1,58 @@
 # shellcheck shell=sh
 # Turns the deploy env file (.env.fly or .env.k8s; the same keys as the Rust
-# repository) into the variables Spring reads, one KEY=VALUE line each.
+# repository) into each service's environment, one KEY=VALUE line each: the
+# Rust services' names (APP__*), plus the keys of features only this
+# repository has (mail, web push, file storage).
 # Sourced by scripts/fly/deploy.sh and scripts/k8s/deploy.sh, which set
 # envfile, prefix (schema names <prefix>_user, <prefix>_board) and root.
 
 # Value of key $1 in $envfile (empty if missing).
 val() { grep -E "^$1=" "$envfile" | tail -1 | cut -d= -f2-; }
 
-# A postgres://user:password@host:port/db?query URL (USER_DATABASE_URL) as the
-# Spring datasource of service $1 (USER_DB | POST_DB) in schema $3. The
-# password must have no URL special characters (.env.fly.sample).
-db_env() {
-  rest=${2#*://}
-  cred=${rest%%@*} addr=${rest#*@}
-  query=
-  case "$addr" in *\?*) query=${addr#*\?} ;; esac
-  echo "$1_URL=jdbc:postgresql://${addr%%\?*}?${query:+$query&}currentSchema=$3"
-  echo "$1_USERNAME=${cred%%:*}"
-  echo "$1_PASSWORD=${cred#*:}"
-  echo "$1_SCHEMA=$3"
+# A postgres:// URL with currentSchema=$2 added, so each service keeps its
+# tables in its own schema (<prefix>_user, <prefix>_board).
+with_schema() {
+  case "$1" in
+    *\?*) echo "$1&currentSchema=$2" ;;
+    *) echo "$1?currentSchema=$2" ;;
+  esac
 }
 
-# REDIS_URL (redis://user:password@host:port) as Spring's Redis settings.
-redis_env() {
-  rest=${1#*://}
-  cred=${rest%%@*} addr=${rest#*@}
-  echo "REDIS_HOST=${addr%%:*}"
-  echo "SPRING_DATA_REDIS_PORT=${addr##*:}"
-  echo "REDIS_USERNAME=${cred%%:*}"
-  echo "REDIS_PASSWORD=${cred#*:}"
+# Log sinks, as in the Rust deploy: stdout always, otlp when Grafana Cloud is
+# set, opensearch when OpenSearch is set.
+log_sinks() {
+  sinks=stdout
+  [ -n "$(val OTLP_ENDPOINT)" ] && sinks="$sinks,otlp"
+  [ -n "$(val OPENSEARCH_URL)" ] && sinks="$sinks,opensearch"
+  echo "$sinks"
 }
 
-# Settings both services share: Flyway vendor folder, Redis, telemetry. The
-# telemetry names are the Rust services' (APP__TELEMETRY__*). Only "direct"
-# is supported here: the service sends to Grafana Cloud itself, with no
-# Alloy sidecar.
+# Settings both services share: Redis and telemetry. $telemetry is direct
+# (the service sends OTLP to Grafana Cloud), sidecar (fly only: Alloy in the
+# same Machine forwards it, and only Alloy holds the GRAFANA_* credentials)
+# or none.
 shared_env() {
-  echo "DB=postgres"
-  redis_env "$(val REDIS_URL)"
-  endpoint=$(val OTLP_ENDPOINT)
-  if [ -n "$endpoint" ]; then
-    echo "APP__TELEMETRY__OTLP__ENDPOINT=${endpoint%/}"
-    echo "APP__TELEMETRY__OTLP__HEADERS__AUTHORIZATION=$(val OTLP_AUTHORIZATION)"
-    echo "TRACING_SAMPLE_RATE=${TRACING_SAMPLE_RATE:-1.0}"
+  echo "APP__EVENTS__REDIS__URL=$(val REDIS_URL)"
+  echo "APP__TELEMETRY__LOG__SINK=$(log_sinks)"
+  opensearch=$(val OPENSEARCH_URL)
+  if [ -n "$opensearch" ]; then
+    echo "APP__TELEMETRY__LOG__OPENSEARCH__URL=$opensearch"
+    echo "APP__TELEMETRY__LOG__OPENSEARCH__RETENTION_DAYS=3"
   fi
+  endpoint=$(val OTLP_ENDPOINT)
+  case ${telemetry:-direct} in
+    direct)
+      if [ -n "$endpoint" ]; then
+        echo "APP__TELEMETRY__OTLP__ENDPOINT=${endpoint%/}"
+        echo "APP__TELEMETRY__OTLP__HEADERS__AUTHORIZATION=$(val OTLP_AUTHORIZATION)"
+      fi
+      ;;
+    sidecar)
+      echo "GRAFANA_OTLP_ENDPOINT=${endpoint%/}"
+      echo "GRAFANA_OTLP_AUTH=$(val OTLP_AUTHORIZATION)"
+      ;;
+  esac
+  [ -z "$endpoint" ] || echo "TRACING_SAMPLE_RATE=${TRACING_SAMPLE_RATE:-1.0}"
   echo "APP__TELEMETRY__SENTRY__DSN=$(val SENTRY_DSN)"
 }
 
@@ -52,20 +61,18 @@ pass() { grep -E "^($1)=" "$envfile" || true; }
 
 env_user() {
   shared_env
-  db_env USER_DB "$(val USER_DATABASE_URL)" "${prefix}_user"
-  # JWT keys are made once in .keys/ and reused, so tokens survive a redeploy.
-  "$root/scripts/gen-jwt-keys.sh" "$root/.keys"
-  if [ "$(val APP__AUTH__OAUTH__GOOGLE__ENABLED)" = true ]; then
-    echo "GOOGLE_CLIENT_ID=$(val APP__AUTH__OAUTH__GOOGLE__CLIENT_ID)"
-    echo "GOOGLE_CLIENT_SECRET=$(val APP__AUTH__OAUTH__GOOGLE__CLIENT_SECRET)"
-    echo "GOOGLE_OAUTH_REDIRECT=$(val APP__AUTH__OAUTH__GOOGLE__REDIRECT_URI)"
-  fi
+  echo "APP__DATABASE__URL=$(with_schema "$(val USER_DATABASE_URL)" "${prefix}_user")"
+  # The JWT key is made once in .keys/ and reused, so tokens survive a
+  # redeploy. printf, not echo: some sh builtins expand the literal \n.
+  eval "$("$root/scripts/gen-jwt-keys.sh" "$root/.keys")"
+  printf '%s\n' "APP__AUTH__JWT__PRIVATE_KEY_PEM=$APP__AUTH__JWT__PRIVATE_KEY_PEM"
+  pass 'APP__AUTH__OAUTH__[A-Z_]+'
   pass 'APP__MAIL__ENABLED|GMAIL_[A-Z_]+|SES_FROM|AWS_SES_[A-Z_]+'
   pass 'APP__PUSH__ENABLED|VAPID_[A-Z_]+|RECOVERY_[A-Z_]+|NOTIFICATION_[A-Z_]+'
 }
 
 env_board() {
   shared_env
-  db_env POST_DB "$(val BOARD_DATABASE_URL)" "${prefix}_board"
+  echo "APP__DATABASE__URL=$(with_schema "$(val BOARD_DATABASE_URL)" "${prefix}_board")"
   pass 'APP__STORAGE__ENABLED|AWS_S3_[A-Z_]+|SUPABASE_[A-Z_]+'
 }

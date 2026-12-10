@@ -22,4 +22,14 @@ class ExternalWebClientConfig(
             .baseUrl(baseUrl)
             .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_FORM_URLENCODED_VALUE)
             .build()
+
+    @Bean
+    fun appleOAuthWebClient(
+        @Value("\${apple.oauth.uri:https://appleid.apple.com}")
+        baseUrl: String,
+    ): WebClient =
+        externalBuilder
+            .baseUrl(baseUrl)
+            .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+            .build()
 }

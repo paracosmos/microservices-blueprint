@@ -6,8 +6,8 @@
 #
 # Needs: Docker, .env.fly (see .env.fly.sample; the same keys as the Rust
 # repository) and a fly account: FLY_API_TOKEN in .env.fly, or else
-# `fly auth login`. The script turns the keys into the variables Spring
-# reads (env_user, env_board). Images are built for linux/amd64, pushed to
+# `fly auth login`. The script turns the keys into each service's
+# environment, with the Rust names (env_user, env_board). Images are built for linux/amd64, pushed to
 # fly's registry and deployed as built (`fly deploy --image`), so the image
 # that was tested is the one that runs. Flyway migrates each database on
 # start.
@@ -18,6 +18,13 @@
 #
 # To test the images before deploying, build them first (docs/deploy-fly.md):
 #   REGISTRY=registry.fly.io PLATFORM=linux/amd64 scripts/ci/build-images.sh <tag>
+#
+# Telemetry (FLY_TELEMETRY in .env.fly), as in the Rust repository:
+#   sidecar (default)  Grafana Alloy runs next to user and board in the same
+#                      Machine (fly multi-container Machines, experimental);
+#                      the service sends OTLP to 127.0.0.1:4318
+#   direct             the service sends OTLP to Grafana Cloud itself
+# Both need OTLP_ENDPOINT; without it there is no Alloy and no OTLP.
 set -eu
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -38,31 +45,103 @@ envfile=.env.fly
 only=${1:-all}
 tag=${TAG:-$(git rev-parse --short HEAD)}
 registry=registry.fly.io
+ALLOY_VERSION=v1.22.0
 
 ensure_app() {
   fly status -a "$1" >/dev/null 2>&1 || fly apps create "$1" --org "$org"
 }
 
-# KEY=VALUE lines on stdin, empty values dropped, staged as secrets of app $1:
-# they apply on the next deploy instead of restarting machines now.
-stage_secrets() {
-  grep -v '^[^=]*=$' | fly secrets import --stage -a "$1"
-}
-
 . "$root/scripts/lib/spring-env.sh"
 
+telemetry=${FLY_TELEMETRY:-$(val FLY_TELEMETRY)}
+telemetry=${telemetry:-sidecar}
+[ -n "$(val OTLP_ENDPOINT)" ] || telemetry=none
+case $telemetry in sidecar | direct | none) ;; *)
+  echo "FLY_TELEMETRY must be sidecar or direct" >&2; exit 1 ;;
+esac
+
+secrets_file=$(mktemp)
+trap 'rm -f "$secrets_file"' EXIT
+
+# KEY=VALUE lines on stdin, empty values dropped, staged as secrets of app $1:
+# they apply on the next deploy instead of restarting machines now.
+# The names staged last are kept in $secret_names for the sidecar config, so
+# call it with a redirect, not at the end of a pipe (a subshell).
+stage_secrets() {
+  lines=$(grep -v '^[^=]*=$')
+  secret_names=$(printf '%s\n' "$lines" | cut -d= -f1 | grep -v '^GRAFANA_' || true)
+  printf '%s\n' "$lines" | fly secrets import --stage -a "$1"
+}
+
+# JSON list of {env_var, name} for the given secret names.
+secret_refs() {
+  sep=
+  for n in "$@"; do
+    printf '%s{"env_var":"%s","name":"%s"}' "$sep" "$n" "$n"
+    sep=,
+  done
+}
+
+# Multi-container Machine config: the service ("app", whose image fly deploy
+# fills in) and Alloy. In a multi-container Machine fly secrets reach only
+# the containers that list them, so each container names its own.
+# Alloy takes about 95 s to accept OTLP after a cold start; telemetry sent
+# before that is dropped (stdout logs stay in `fly logs`). No container
+# healthcheck: with one, the Machine hung at "configuring containers".
+sidecar_config() {
+  # shellcheck disable=SC2086 # word splitting of the name list is intended
+  cat <<JSON
+{
+  "containers": [
+    {
+      "name": "app",
+      "image": "$registry/$1:$tag",
+      "env": {
+        "APP_PROFILE": "fly",
+        "APP__TELEMETRY__OTLP__ENDPOINT": "http://127.0.0.1:4318"
+      },
+      "secrets": [$(secret_refs $secret_names)],
+      "depends_on": [{ "name": "alloy", "condition": "started" }]
+    },
+    {
+      "name": "alloy",
+      "image": "grafana/alloy:$ALLOY_VERSION",
+      "files": [
+        { "guest_path": "/etc/alloy/config.alloy",
+          "local_path": "$root/deploy/fly/alloy/config.alloy" }
+      ],
+      "secrets": [$(secret_refs GRAFANA_OTLP_ENDPOINT GRAFANA_OTLP_AUTH)]
+    }
+  ]
+}
+JSON
+}
+
 # Pushes the image of app $1 and deploys it with fly.toml $2; the rest are
-# extra `fly deploy` flags.
+# extra `fly deploy` flags. user and board get the Alloy sidecar when
+# telemetry is sidecar.
 deploy_image() {
   app=$1 config=$2
   shift 2
   docker push "$registry/$app:$tag"
+  tmp=
+  case "$app:$telemetry" in
+    "$prefix-edge":*) ;;
+    *:sidecar)
+      tmp=$(mktemp -d)
+      sidecar_config "$app" > "$tmp/machine.json"
+      # fly.toml cannot take the containers list itself: point its
+      # [experimental] section at the generated JSON.
+      { cat "$config"
+        printf '\n[experimental]\n  machine_config = "%s"\n  container = "app"\n' \
+          "$tmp/machine.json"
+      } > "$tmp/fly.toml"
+      config="$tmp/fly.toml"
+      ;;
+  esac
   fly deploy -c "$config" -a "$app" --image "$registry/$app:$tag" --ha=false "$@"
+  [ -z "$tmp" ] || rm -rf "$tmp"
 }
-
-if [ "${FLY_TELEMETRY:-$(val FLY_TELEMETRY)}" = sidecar ]; then
-  echo "FLY_TELEMETRY=sidecar is not supported here; sending direct" >&2
-fi
 
 fly auth docker >/dev/null
 
@@ -78,13 +157,15 @@ fi
 
 if [ "$only" = all ] || [ "$only" = user ]; then
   ensure_app "$prefix-user"
-  env_user | stage_secrets "$prefix-user"
+  env_user > "$secrets_file"
+  stage_secrets "$prefix-user" < "$secrets_file"
   deploy_image "$prefix-user" deploy/fly/user.toml --no-public-ips --flycast
 fi
 
 if [ "$only" = all ] || [ "$only" = board ]; then
   ensure_app "$prefix-board"
-  env_board | stage_secrets "$prefix-board"
+  env_board > "$secrets_file"
+  stage_secrets "$prefix-board" < "$secrets_file"
   deploy_image "$prefix-board" deploy/fly/board.toml --no-public-ips --flycast
 fi
 

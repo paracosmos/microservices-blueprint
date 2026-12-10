@@ -62,22 +62,25 @@ With an amd64 (Linux) machine, `scripts/fly/deploy.sh` builds and deploys locall
 3. A free Redis Cloud database (Tokyo recommended).
 4. Copy `.env.fly.sample` to `.env.fly` and fill it in. `.env.fly` and `.keys/` are not committed.
 
-`.env.fly` has the same keys, in the same order, as the Rust repository's; only `FLY_APP_PREFIX` differs. `scripts/fly/deploy.sh` turns them into the names Spring reads and puts them in fly secrets.
+`.env.fly` has the same keys, in the same order, as the Rust repository's; only `FLY_APP_PREFIX` differs. `scripts/fly/deploy.sh` turns them into each service's environment, with the Rust services' names (`scripts/lib/spring-env.sh`), and puts them in fly secrets.
 
 | `.env.fly` (same as Rust) | What the service receives |
 |---|---|
-| `USER_DATABASE_URL`, `BOARD_DATABASE_URL` (`postgres://`) | `USER_DB_*`, `POST_DB_*` (JDBC URL, user, password, schemas `<prefix>_user`, `<prefix>_board`) |
-| `REDIS_URL` | `REDIS_HOST`, `SPRING_DATA_REDIS_PORT`, `REDIS_USERNAME`, `REDIS_PASSWORD` |
-| `OTLP_ENDPOINT`, `OTLP_AUTHORIZATION` | `APP__TELEMETRY__OTLP__ENDPOINT`, `APP__TELEMETRY__OTLP__HEADERS__AUTHORIZATION` (the Rust names), sampling 1.0 |
-| `SENTRY_DSN` | `APP__TELEMETRY__SENTRY__DSN` (the Rust name) |
-| `APP__AUTH__OAUTH__GOOGLE__*` | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_OAUTH_REDIRECT` |
+| `USER_DATABASE_URL`, `BOARD_DATABASE_URL` (`postgres://`) | `APP__DATABASE__URL`, with `currentSchema=<prefix>_user` or `<prefix>_board` added |
+| `REDIS_URL` | `APP__EVENTS__REDIS__URL` |
+| (none, generated in `.keys/`) | `APP__AUTH__JWT__PRIVATE_KEY_PEM` (`scripts/gen-jwt-keys.sh`, the same script as Rust) |
+| `APP__AUTH__OAUTH__GOOGLE__*`, `APP__AUTH__OAUTH__APPLE__*` | As they are (user) |
+| `OTLP_ENDPOINT`, `OTLP_AUTHORIZATION` | Sidecar: `GRAFANA_OTLP_*` for Alloy only. Direct: `APP__TELEMETRY__OTLP__*`. Sampling 1.0 |
+| `OPENSEARCH_URL` | `APP__TELEMETRY__LOG__OPENSEARCH__URL`, retention 3 days |
+| (from the keys above) | `APP__TELEMETRY__LOG__SINK`: stdout, plus otlp and opensearch when set |
+| `SENTRY_DSN` | `APP__TELEMETRY__SENTRY__DSN` |
 | `APP__MAIL__ENABLED`, `GMAIL_*`, `SES_FROM`, `AWS_SES_*` | As they are (user) |
 | `APP__PUSH__ENABLED`, `VAPID_*` | As they are (user) |
 | `APP__STORAGE__ENABLED`, `SUPABASE_SERVICE_ROLE`, `AWS_S3_*` | As they are (board) |
-| (none, generated in `.keys/`) | `JWT_*` (`scripts/gen-jwt-keys.sh`, the same way as Rust) |
 
+- The services read `APP_PROFILE`, `APP__DATABASE__URL` and `APP__EVENTS__REDIS__URL` themselves (`core/.../support/env/AppEnvironment.kt`), as the Rust services do. Without `APP_PROFILE` a service does not start.
 - A feature only one runtime has keeps its keys in both files, behind a flag that is off by default. Mail, web push and file storage are implemented here only; the Rust services ignore those keys.
-- Not implemented here yet: `FLY_TELEMETRY=sidecar` (this repository always sends directly), `OPENSEARCH_URL`, and Apple sign-in (`APP__AUTH__OAUTH__APPLE__*`). The keys are read by the Rust services only.
+- Sign-in with Google and Apple is off unless `APP__AUTH__OAUTH__<PROVIDER>__ENABLED=true`; a disabled provider answers 404. An enabled provider with a missing key stops user at startup.
 - The flags are read at runtime, not as bean conditions: a native image fixes bean conditions at build time.
 - With separate schemas, this repository can share the Rust services' databases. The Redis stream names differ too (Rust `board.events`, this repository `comment.created`).
 
@@ -94,7 +97,8 @@ What the script does:
 1. `fly apps create` if the app does not exist. Images are pushed as `registry.fly.io/<app>:<tag>` and deployed with `fly deploy --image`
 2. Converts the `.env.fly` keys as in the table above and runs `fly secrets import --stage` per service (applied on the next deploy). Empty values are skipped
 3. user and board get private addresses only, with `--no-public-ips --flycast`. Flyway runs the database migrations when each service starts
-4. The edge renders its Envoy config with `scripts/envoy/render.sh`. The upstreams are `<prefix>-user.flycast` and `<prefix>-board.flycast`, CORS comes from `CORS_ALLOWED_ORIGINS`. The config is baked into the image and deployed. user publishes the public key as JWKS, so the edge holds no secret
+4. With `FLY_TELEMETRY=sidecar` (the default when `OTLP_ENDPOINT` is set), user and board run as multi-container Machines with Grafana Alloy (`deploy/fly/alloy/config.alloy`); see Observability
+5. The edge renders its Envoy config with `scripts/envoy/render.sh`. The upstreams are `<prefix>-user.flycast` and `<prefix>-board.flycast`, CORS comes from `CORS_ALLOWED_ORIGINS`. The config is baked into the image and deployed. user publishes the public key as JWKS, so the edge holds no secret
 
 ## Check
 
@@ -115,10 +119,13 @@ fly logs -a matoo-user
 
 ## Observability
 
-- Logs: stdout JSON (`LogstashEncoder`), read with `fly logs`. With `OTLP_ENDPOINT` set, every log record also goes to Grafana Cloud over OTLP, linked to its trace by trace id (`core/.../telemetry/TelemetryAppenders.kt`).
+The same telemetry modes as the Rust repository (`FLY_TELEMETRY` in `.env.fly`):
+
+- `sidecar` (default): Grafana Alloy runs in the same Machine as user and board (fly multi-container Machines, experimental). The service sends OTLP to `127.0.0.1:4318`; Alloy batches, retries and forwards to Grafana Cloud, and only Alloy holds the Grafana credentials. Alloy takes about 95 seconds to accept OTLP after a cold start; telemetry sent before that is dropped (stdout logs stay in `fly logs`).
+- `direct`: the service sends to Grafana Cloud itself.
+- Logs: stdout JSON (`LogstashEncoder`), read with `fly logs`. The otlp sink sends every log record to Grafana Cloud, linked to its trace by trace id; the opensearch sink ships them with the `_bulk` API to daily indices `logs-<service>-yyyy.MM.dd` (`core/.../telemetry/`).
 - Traces: with `OTLP_ENDPOINT` set, every request is traced (sampling 1.0) and sent over OTLP/HTTP.
 - Errors: with `SENTRY_DSN` set, ERROR log events go to Sentry.
-- Trade-off (memory): unlike the Rust repository, there is no Grafana Alloy sidecar in the same Machine. The service keeps the Machine's memory to itself and sends to Grafana Cloud directly.
 
 ## Known limits
 

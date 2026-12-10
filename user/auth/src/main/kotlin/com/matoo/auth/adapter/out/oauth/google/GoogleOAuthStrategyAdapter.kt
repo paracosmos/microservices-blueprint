@@ -10,11 +10,13 @@ import com.matoo.core.dto.OAuthProvider
 import org.slf4j.LoggerFactory
 import org.springframework.aot.hint.annotation.RegisterReflectionForBinding
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.stereotype.Component
 import org.springframework.web.reactive.function.BodyInserters
 import org.springframework.web.reactive.function.client.WebClient
 import org.springframework.web.reactive.function.client.awaitBody
+import org.springframework.web.server.ResponseStatusException
 import tools.jackson.databind.ObjectMapper
 import java.util.Base64
 
@@ -23,6 +25,8 @@ import java.util.Base64
 class GoogleOAuthStrategyAdapter(
     private val objectMapper: ObjectMapper,
     private val googleOAuthWebClient: WebClient,
+    @param:Value("\${google.oauth.enabled:false}")
+    private val enabled: Boolean,
     @param:Value("\${google.oauth.client-id}")
     private val clientId: String,
     @param:Value("\${google.oauth.client-secret}")
@@ -36,6 +40,8 @@ class GoogleOAuthStrategyAdapter(
         code: String,
         codeVerifier: String,
     ): OAuthUserInfo {
+        // Off (APP__AUTH__OAUTH__GOOGLE__ENABLED=false): 404, as in the Rust services.
+        if (!enabled) throw ResponseStatusException(HttpStatus.NOT_FOUND)
         // Token request to Google (code + verifier + secret)
         val responseBody =
             googleOAuthWebClient

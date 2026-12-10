@@ -1,0 +1,4 @@
+org.springframework.boot.EnvironmentPostProcessor=\
+com.matoo.core.support.env.AppEnvironment
+org.springframework.context.ApplicationListener=\
+com.matoo.core.support.env.ProfileRequired
