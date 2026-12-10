@@ -8,6 +8,7 @@ import org.springframework.core.io.buffer.DataBuffer
 import org.springframework.core.io.buffer.DataBufferUtils
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
+import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.web.reactive.function.client.WebClient
 import org.springframework.web.util.UriUtils
@@ -47,8 +48,12 @@ class SupabaseStorageClient(
             .uri("/storage/v1/object/${encode(bucketName)}/${encode(key)}")
             .header(HttpHeaders.RANGE, "bytes=0-${length - 1}")
             .exchangeToMono { resp ->
-                if (!resp.statusCode().is2xxSuccessful) {
+                val status = resp.statusCode()
+                if (status.value() == HttpStatus.NOT_FOUND.value() || status.value() == HttpStatus.BAD_REQUEST.value()) {
+                    // Supabase answers a missing object with 400 or 404, depending on the version.
                     resp.releaseBody().then(Mono.empty())
+                } else if (!status.is2xxSuccessful) {
+                    resp.createException().flatMap { Mono.error(it) }
                 } else {
                     val headers = resp.headers().asHttpHeaders()
                     val size =

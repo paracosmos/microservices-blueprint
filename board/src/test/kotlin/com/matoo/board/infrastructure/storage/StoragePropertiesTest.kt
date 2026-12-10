@@ -51,6 +51,13 @@ class StoragePropertiesTest {
             supabase.copy(supabase = supabase.supabase.copy(url = "http://ref.supabase.co")).missing(),
         )
         assertEquals(emptyList(), supabase.copy(supabase = supabase.supabase.copy(url = "http://localhost:54321")).missing())
+        assertEquals(listOf("an https APP__STORAGE__PUBLIC_BASE_URL"), supabase.copy(publicBaseUrl = "http://cdn.example").missing())
+        val s3 = StorageProperties(provider = StorageProvider.S3, bucket = "files", s3 = StorageProperties.S3(region = "r"))
+        assertEquals(
+            listOf("an https APP__STORAGE__S3__ENDPOINT"),
+            s3.copy(s3 = s3.s3.copy(endpoint = "http://minio.internal:9000")).missing(),
+        )
+        assertEquals(emptyList(), s3.copy(s3 = s3.s3.copy(endpoint = "http://[::1]:9000")).missing())
     }
 
     @Test

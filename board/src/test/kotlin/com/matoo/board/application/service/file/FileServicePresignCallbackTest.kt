@@ -31,6 +31,7 @@ import kotlin.test.assertTrue
 class FileServicePresignCallbackTest {
     private class FakeStoragePort(
         private val head: StoredObjectHead? = null,
+        private val failDelete: Boolean = false,
     ) : FileStoragePort {
         val deleted = mutableListOf<String>()
 
@@ -39,6 +40,7 @@ class FileServicePresignCallbackTest {
         override fun publicUrl(key: String): String = "https://example/$key"
 
         override suspend fun delete(key: String) {
+            if (failDelete) error("store down")
             deleted += key
         }
 
@@ -70,6 +72,7 @@ class FileServicePresignCallbackTest {
     ) : FileCommandPort {
         var markUploadedCalls = 0
         val deletedIds = mutableListOf<String>()
+        val purgedIds = mutableListOf<String>()
 
         override fun save(data: File): File = data
 
@@ -77,8 +80,13 @@ class FileServicePresignCallbackTest {
             deletedIds += id
         }
 
-        override fun deletePendingById(id: IdType): Boolean {
+        override fun claimPending(id: IdType): Boolean {
             deletedIds += id
+            return true
+        }
+
+        override fun purge(id: IdType): Boolean {
+            purgedIds += id
             return true
         }
 
@@ -201,6 +209,17 @@ class FileServicePresignCallbackTest {
         assertEquals(1, runBlocking { svc.sweepStalePending(Instant.now()) })
         assertEquals(listOf("files/p-9/secret.png"), storage.deleted)
         assertEquals(listOf("p-9"), command.deletedIds)
+        assertEquals(listOf("p-9"), command.purgedIds)
+    }
+
+    @Test
+    fun `sweep keeps the claimed row when the object delete fails, for a retry`() {
+        val command = FakeCommandPort()
+        val svc = service(FakeQueryPort(pendingFile("p-10")), command, FakeStoragePort(failDelete = true))
+
+        assertEquals(0, runBlocking { svc.sweepStalePending(Instant.now()) })
+        assertEquals(listOf("p-10"), command.deletedIds)
+        assertTrue(command.purgedIds.isEmpty())
     }
 
     @Test

@@ -36,10 +36,14 @@ class S3StorageAdapterTest {
             val upload = adapter.signUpload("files/a.png", "image/png", 4)
 
             assertEquals("PUT", upload.method)
-            assertEquals(mapOf("Content-Type" to "image/png"), upload.headers)
+            assertEquals(
+                mapOf("Content-Type" to "image/png", "Content-Disposition" to "inline", "If-None-Match" to "*"),
+                upload.headers,
+            )
             assertEquals(300, upload.expiresIn)
             assertTrue(upload.uploadUrl.startsWith("http://localhost:4566/files/files/a.png?"), upload.uploadUrl)
-            assertTrue(upload.uploadUrl.contains("content-length%3Bcontent-type"), upload.uploadUrl)
+            assertTrue(upload.uploadUrl.contains("content-disposition%3Bcontent-length%3Bcontent-type"), upload.uploadUrl)
+            assertTrue(upload.uploadUrl.contains("if-none-match"), upload.uploadUrl)
         }
 
     @Test

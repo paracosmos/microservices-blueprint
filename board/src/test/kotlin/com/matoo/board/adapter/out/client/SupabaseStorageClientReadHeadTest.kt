@@ -7,10 +7,12 @@ import org.springframework.http.HttpStatus
 import org.springframework.web.reactive.function.client.ClientRequest
 import org.springframework.web.reactive.function.client.ClientResponse
 import org.springframework.web.reactive.function.client.WebClient
+import org.springframework.web.reactive.function.client.WebClientResponseException
 import reactor.core.publisher.Mono
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
 class SupabaseStorageClientReadHeadTest {
@@ -67,7 +69,15 @@ class SupabaseStorageClientReadHeadTest {
     fun `a missing object reads as null`() =
         runBlocking {
             assertNull(client { ClientResponse.create(HttpStatus.NOT_FOUND).build() }.readHead("files/a.png", 4))
+            assertNull(client { ClientResponse.create(HttpStatus.BAD_REQUEST).build() }.readHead("files/a.png", 4))
         }
+
+    @Test
+    fun `a store error is an error, not a missing object`() {
+        assertFailsWith<WebClientResponseException> {
+            runBlocking { client { ClientResponse.create(HttpStatus.SERVICE_UNAVAILABLE).build() }.readHead("files/a.png", 4) }
+        }
+    }
 
     @Test
     fun `delete uses the bulk remove endpoint, which accepts a missing object`() =

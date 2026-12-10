@@ -57,9 +57,36 @@ interface FileJpaRepository : JpaRepository<FileEntity, IdType> {
         @Param("now") now: Instant = Instant.now(),
     ): Int
 
-    fun findByStatusAndCreatedAtBeforeOrderByCreatedAt(
-        status: FileStatus,
-        before: Instant,
-        limit: Limit,
+    /** Pending files created before [before], soft-deleted ones included, oldest first. */
+    @Query(
+        nativeQuery = true,
+        value = """
+        select * from {h-schema}files
+         where status = 'PENDING'
+           and created_at < :before
+         order by created_at, file_id
+         limit :limit
+        """,
+    )
+    fun findStalePendingIncludingDeleted(
+        @Param("before") before: Instant,
+        @Param("limit") limit: Int,
     ): List<FileEntity>
+
+    @Query(
+        nativeQuery = true,
+        value = "select count(*) from {h-schema}files where file_id = :id and status = 'PENDING'",
+    )
+    fun countPendingIncludingDeleted(
+        @Param("id") id: IdType,
+    ): Long
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+        nativeQuery = true,
+        value = "delete from {h-schema}files where file_id = :id and status = 'PENDING' and deleted_at is not null",
+    )
+    fun purgeDeletedPending(
+        @Param("id") id: IdType,
+    ): Int
 }

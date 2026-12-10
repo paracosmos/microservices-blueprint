@@ -61,7 +61,9 @@ class FileServicePresignTest {
             deletedIds += id
         }
 
-        override fun deletePendingById(id: IdType) = true
+        override fun claimPending(id: IdType) = true
+
+        override fun purge(id: IdType) = true
 
         override fun markUploaded(
             fileId: String,

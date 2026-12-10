@@ -81,6 +81,8 @@ class S3StorageClient(
                 .key(key)
                 .contentType(contentType)
                 .contentLength(size)
+                .contentDisposition(CONTENT_DISPOSITION)
+                .ifNoneMatch("*")
                 .build()
         val presignReq =
             PutObjectPresignRequest
@@ -97,8 +99,10 @@ class S3StorageClient(
         val expiresIn: Long,
     )
 
-    private companion object {
-        const val HTTP_NOT_FOUND = 404
-        val PRESIGN_EXPIRY: Duration = Duration.ofMinutes(5)
+    companion object {
+        /** Served with every uploaded object, so an uploader cannot pick a download name. */
+        const val CONTENT_DISPOSITION = "inline"
+        private const val HTTP_NOT_FOUND = 404
+        private val PRESIGN_EXPIRY: Duration = Duration.ofMinutes(5)
     }
 }

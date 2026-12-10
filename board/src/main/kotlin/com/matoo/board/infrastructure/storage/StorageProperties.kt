@@ -54,6 +54,13 @@ data class StorageProperties(
             provider == StorageProvider.SUPABASE && supabase.secretKey.startsWith("sb_publishable_")
         val halfKeys =
             provider == StorageProvider.S3 && s3.accessKeyId.isBlank() != s3.secretAccessKey.isBlank()
+        val plainUrls =
+            buildList {
+                if (provider == StorageProvider.S3 && s3.endpoint.isNotBlank() && !isSecure(s3.endpoint)) {
+                    add("an https APP__STORAGE__S3__ENDPOINT")
+                }
+                if (publicBaseUrl.isNotBlank() && !isSecure(publicBaseUrl)) add("an https APP__STORAGE__PUBLIC_BASE_URL")
+            }
         val keyPair =
             if (halfKeys) listOf("APP__STORAGE__S3__ACCESS_KEY_ID and APP__STORAGE__S3__SECRET_ACCESS_KEY together") else emptyList()
         val notSecret =
@@ -64,7 +71,7 @@ data class StorageProperties(
             } else {
                 emptyList()
             }
-        return required.filter { it.second.isBlank() }.map { it.first } + keyPair + notSecret
+        return required.filter { it.second.isBlank() }.map { it.first } + keyPair + notSecret + plainUrls
     }
 
     /** Base of the public object URLs: the configured one, else the provider's own public address. */

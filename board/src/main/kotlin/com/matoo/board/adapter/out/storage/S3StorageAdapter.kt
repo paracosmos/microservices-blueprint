@@ -30,7 +30,13 @@ class S3StorageAdapter(
         return UploadInstructions(
             method = "PUT",
             uploadUrl = presigned.uploadUrl,
-            headers = mapOf("Content-Type" to contentType),
+            // Signed into the URL: the client must send them as given, and cannot replace an existing object.
+            headers =
+                mapOf(
+                    "Content-Type" to contentType,
+                    "Content-Disposition" to S3StorageClient.CONTENT_DISPOSITION,
+                    "If-None-Match" to "*",
+                ),
             expiresIn = presigned.expiresIn,
         )
     }

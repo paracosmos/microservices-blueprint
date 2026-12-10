@@ -117,10 +117,13 @@ class FileService(
     // The record goes first and only while still pending, so a late callback that activated it wins.
     // One failing object does not hold up the rest of the batch.
     @Suppress("TooGenericExceptionCaught")
+    // Claimed first and only while pending, so a late callback that activated it wins.
+    // The row goes only after its object, so a failed delete is retried on the next pass.
     private suspend fun sweep(file: File): Boolean {
-        if (!txExecutor.tx { fileCommandPort.deletePendingById(file.fileId) }) return false
+        if (!txExecutor.tx { fileCommandPort.claimPending(file.fileId) }) return false
         return try {
             storagePort.delete(file.storageKey)
+            txExecutor.tx { fileCommandPort.purge(file.fileId) }
             true
         } catch (e: CancellationException) {
             throw e

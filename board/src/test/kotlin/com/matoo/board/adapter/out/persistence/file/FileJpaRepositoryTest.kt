@@ -5,7 +5,6 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase
-import org.springframework.data.domain.Limit
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.test.context.ActiveProfiles
 import java.time.Instant
@@ -42,12 +41,16 @@ class FileJpaRepositoryTest {
         files.activate("f-3", "owner")
         val later = Instant.now().plusSeconds(1)
 
-        val stale = files.findByStatusAndCreatedAtBeforeOrderByCreatedAt(FileStatus.PENDING, later, Limit.of(10))
+        val stale = files.findStalePendingIncludingDeleted(later, 10)
 
         assertEquals(listOf("f-2"), stale.map { it.fileId })
         assertEquals(0, files.softDeletePendingById("f-3"))
+        assertEquals(0, files.purgeDeletedPending("f-2"))
         assertEquals(1, files.softDeletePendingById("f-2"))
         assertNull(files.findByIdOrNull("f-2"))
+        assertEquals(listOf("f-2"), files.findStalePendingIncludingDeleted(later, 10).map { it.fileId })
+        assertEquals(1, files.purgeDeletedPending("f-2"))
+        assertEquals(0L, files.countPendingIncludingDeleted("f-2"))
     }
 
     @Test
@@ -58,7 +61,10 @@ class FileJpaRepositoryTest {
 
         assertEquals(listOf("f-4", "f-5"), adapter.findStalePending(Instant.now().plusSeconds(1), 10).map { it.fileId })
         assertEquals(true, adapter.markUploaded("f-4", "owner"))
-        assertEquals(false, adapter.deletePendingById("f-4"))
-        assertEquals(true, adapter.deletePendingById("f-5"))
+        assertEquals(false, adapter.claimPending("f-4"))
+        assertEquals(true, adapter.claimPending("f-5"))
+        assertEquals(true, adapter.claimPending("f-5"), "a deleted pending file stays claimable")
+        assertEquals(true, adapter.purge("f-5"))
+        assertEquals(false, adapter.claimPending("f-5"))
     }
 }

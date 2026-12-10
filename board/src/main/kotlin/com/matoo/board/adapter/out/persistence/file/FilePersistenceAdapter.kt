@@ -3,9 +3,7 @@ package com.matoo.board.adapter.out.persistence.file
 import com.matoo.board.application.port.out.file.FileCommandPort
 import com.matoo.board.application.port.out.file.FileQueryPort
 import com.matoo.board.domain.model.File
-import com.matoo.board.domain.model.FileStatus
 import com.matoo.core.constant.IdType
-import org.springframework.data.domain.Limit
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Component
 import java.time.Instant
@@ -26,7 +24,10 @@ class FilePersistenceAdapter(
         fileJpaRepository.softDeleteById(id)
     }
 
-    override fun deletePendingById(id: IdType): Boolean = fileJpaRepository.softDeletePendingById(id) > 0
+    override fun claimPending(id: IdType): Boolean =
+        fileJpaRepository.softDeletePendingById(id) > 0 || fileJpaRepository.countPendingIncludingDeleted(id) > 0
+
+    override fun purge(id: IdType): Boolean = fileJpaRepository.purgeDeletedPending(id) > 0
 
     override fun markUploaded(
         fileId: String,
@@ -38,7 +39,7 @@ class FilePersistenceAdapter(
         limit: Int,
     ): List<File> =
         fileJpaRepository
-            .findByStatusAndCreatedAtBeforeOrderByCreatedAt(FileStatus.PENDING, before, Limit.of(limit))
+            .findStalePendingIncludingDeleted(before, limit)
             .map { fileMapper.toDomain(it) }
 
     override fun findById(id: IdType): File? {
