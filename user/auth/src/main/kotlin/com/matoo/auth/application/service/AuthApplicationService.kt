@@ -107,7 +107,9 @@ class AuthApplicationService(
             throw TooManyRequestsException(wait, "too many failed attempts, try again later")
         }
         when (memberPort.changePassword(memberId, current, new)) {
-            PasswordChangeResult.CHANGED -> {}
+            PasswordChangeResult.CHANGED -> {
+                Unit
+            }
 
             // 403, not 401: the access token is fine, so a client must not refresh or sign out.
             PasswordChangeResult.WRONG_PASSWORD -> {
