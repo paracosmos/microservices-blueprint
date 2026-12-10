@@ -41,14 +41,14 @@ class UserWithdrawalPersistenceTest {
         val native = em.entityManager
         native
             .createNativeQuery(
-                "insert into provider (provider_id, user_id, provider_key, provider_uid, created_at) values (?2, ?1, 'G', ?2, ?3)",
+                "insert into user_identities (id, user_id, provider, provider_uid, created_at) values (?2, ?1, 'google', ?2, ?3)",
             ).setParameter(1, userId)
             .setParameter(2, "p-$userId")
             .setParameter(3, now)
             .executeUpdate()
         native
             .createNativeQuery(
-                "insert into push_subscription (push_subscription_id, user_id, endpoint, p256dh, auth, active, created_at) " +
+                "insert into push_subscriptions (id, user_id, endpoint, p256dh, auth, active, created_at) " +
                     "values (?1, ?1, ?2, 'k', 'a', true, ?3)",
             ).setParameter(1, userId)
             .setParameter(2, "https://push.example/$userId")
@@ -106,9 +106,9 @@ class UserWithdrawalPersistenceTest {
         children("recent")
 
         assertEquals(1, adapter.purgeWithdrawnBefore(cutoff, 1), "the oldest first, up to the limit")
-        assertEquals(0, count("provider", "old-1"))
-        assertEquals(0, count("push_subscription", "old-1"))
-        assertEquals(1, count("provider", "recent"))
+        assertEquals(0, count("user_identities", "old-1"))
+        assertEquals(0, count("push_subscriptions", "old-1"))
+        assertEquals(1, count("user_identities", "recent"))
         assertEquals(1, adapter.purgeWithdrawnBefore(cutoff, 500))
         assertEquals(0, adapter.purgeWithdrawnBefore(cutoff, 500))
         assertEquals(2, userRepository.countIncludingDeleted())

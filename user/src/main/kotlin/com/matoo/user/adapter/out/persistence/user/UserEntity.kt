@@ -18,14 +18,14 @@ import java.time.Instant
 @SQLRestriction("deleted_at IS NULL")
 open class UserEntity(
     @Id
-    @Column(name = "user_id", nullable = false, length = 36)
+    @Column(name = "id", nullable = false, length = 36)
     var userId: String,
     @Column(name = "email", nullable = false, length = 512)
     var email: String,
-    @Column(name = "name", length = 512)
+    @Column(name = "nickname", length = 512)
     var name: String? = null,
     // Written on insert only; later changes go through UserJpaRepository.updatePassword, so a stale save cannot undo one.
-    @Column(name = "password", length = 512, updatable = false)
+    @Column(name = "password_hash", length = 512, updatable = false)
     var password: String? = null,
     @Column(name = "created_at", nullable = false, updatable = false)
     var createdAt: Instant,

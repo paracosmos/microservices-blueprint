@@ -62,7 +62,7 @@ interface FileJpaRepository : JpaRepository<FileEntity, IdType> {
         select * from {h-schema}files
          where status = 'PENDING'
            and created_at < :before
-         order by created_at, file_id
+         order by created_at, id
          limit :limit
         """,
     )
@@ -73,7 +73,7 @@ interface FileJpaRepository : JpaRepository<FileEntity, IdType> {
 
     @Query(
         nativeQuery = true,
-        value = "select count(*) from {h-schema}files where file_id = :id and status = 'PENDING'",
+        value = "select count(*) from {h-schema}files where id = :id and status = 'PENDING'",
     )
     fun countPendingIncludingDeleted(
         @Param("id") id: IdType,
@@ -82,7 +82,7 @@ interface FileJpaRepository : JpaRepository<FileEntity, IdType> {
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
         nativeQuery = true,
-        value = "delete from {h-schema}files where file_id = :id and status = 'PENDING' and deleted_at is not null",
+        value = "delete from {h-schema}files where id = :id and status = 'PENDING' and deleted_at is not null",
     )
     fun purgeDeletedPending(
         @Param("id") id: IdType,
