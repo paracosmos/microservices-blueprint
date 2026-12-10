@@ -105,7 +105,7 @@ Two mechanisms, both via `core`:
 
 ### Persistence
 
-JPA + Hibernate over PostgreSQL and/or MySQL (drivers for both are on the classpath). `open-in-view` is disabled deliberately (see commit history). Schema is managed by **Flyway**; migration location is `classpath:db/migration/<service>/postgres`. Each service reads one `APP__DATABASE__URL` (`postgres://user:password@host:port/db`, the Rust name); `core/.../support/env/AppEnvironment.kt` turns it into the datasource, and a `currentSchema` parameter sets the schema.
+JPA + Hibernate over PostgreSQL and/or MySQL (drivers for both are on the classpath). `open-in-view` is disabled deliberately (see commit history). Schema is managed by **Flyway**; migration location is `classpath:db/migration/<service>/postgres`. Table and column names follow the Rust services' migrations; Kotlin-only columns (such as `user_identities.id`, `provider_name`, `files.related_*`) remain, so the two runtimes do not share a schema. Each service reads one `APP__DATABASE__URL` (`postgres://user:password@host:port/db`, the Rust name); `core/.../support/env/AppEnvironment.kt` turns it into the datasource, and a `currentSchema` parameter sets the schema.
 
 Date-range filters (`from`/`to` query params, both ends inclusive) go through `core.support.query.DateRange` and `DateRangePredicates.within(column, range)`, which bind `column >= from 00:00` and `column < (to + 1 day) 00:00` in KST. `DateRange` rejects `from > to` as 400, so DTOs add no extra check. Columns without a time part (e.g. `YYYYMMDD`) and overlap, visibility or validity checks are out of scope.
 

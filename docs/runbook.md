@@ -234,6 +234,17 @@ GitHub Actions builds the images, tests them and deploys them, so your own machi
 
 The machines have 256MB: user takes about 4 minutes to start, and board about a minute after it wakes. On a trial account fly stops machines after 5 minutes; add a payment method to keep them running. Stop them when you are done: `fly machine list -a <app>`, then `fly machine stop -a <app> <id>`.
 
+### 5-2. Schema changes that rename tables
+
+Each service migrates its schema with Flyway when it starts, so an image older than the migration fails every query on the new schema. user V9 and board V5 rename tables and columns to the Rust services' names; deploy them like this:
+
+1. Back up both databases (`pg_dump`).
+2. Check that no provider account is linked to two members; V9 stops with an error if one is:
+   `SELECT provider_key, provider_uid, array_agg(user_id) FROM provider GROUP BY 1, 2 HAVING COUNT(*) > 1;`
+3. fly.io: deploy as usual (one machine per app is replaced in place), then wake board with any `/api/v1/posts` request so V5 runs.
+4. Kubernetes: scale user and board to 0 (`kubectl scale deploy/user deploy/board --replicas=0`) before the sync, so no old pod runs on the renamed tables.
+5. Rolling back means restoring the backup; redeploying the old image does not work.
+
 ## 6. Local CI/CD (Jenkins, Argo CD)
 
 Flow: `git push` -> Jenkins (checks, JVM image build and push) -> Argo CD (syncs the Helm chart with the cluster). Native images are for fly.io only (section 5-1).
@@ -281,3 +292,4 @@ Verification status (2026-12-10): a Jenkins run on `main` passed Verify, Images 
 | `ClassNotFoundException` or `MissingReflectionRegistrationError` in a native image | Reflection not registered at build time | Add a hint with a `RuntimeHintsRegistrar` and rebuild |
 | Native build ends with `Exit code 137` | Not enough build memory | Set memory to 12GB in Docker Desktop > Settings > Resources |
 | Flyway `checksum mismatch` | An applied V file was edited | Revert the edit and add a new `V<n>__*.sql` |
+| `relation "post" does not exist` or `column "user_id" does not exist` | An image older than user V9 / board V5 runs on the renamed schema | Deploy the current image, or restore the backup (5-2) |

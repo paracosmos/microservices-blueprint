@@ -78,6 +78,11 @@ class UserSignupLocalAtomicityTest {
         UserCommandPort {
         val saved = mutableListOf<User>()
 
+        override fun findByIdentity(
+            provider: com.matoo.user.domain.model.provider.ProviderKey,
+            providerUid: String,
+        ): User? = null
+
         override fun findByEmail(email: String): User? {
             events.add("findByEmail")
             return existing?.takeIf { it.email == email }

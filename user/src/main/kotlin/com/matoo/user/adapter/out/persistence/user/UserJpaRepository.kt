@@ -1,6 +1,7 @@
 package com.matoo.user.adapter.out.persistence.user
 
 import com.matoo.core.constant.IdType
+import com.matoo.user.domain.model.provider.ProviderKey
 import org.springframework.data.jpa.repository.EntityGraph
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
@@ -14,6 +15,16 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
 
     @EntityGraph(attributePaths = ["providers"])
     fun findByUserId(userId: String): UserEntity?
+
+    @EntityGraph(attributePaths = ["providers"])
+    @Query(
+        "select u from UserEntity u where exists " +
+            "(select 1 from ProviderEntity p where p.user = u and p.providerKey = :key and p.providerUid = :uid)",
+    )
+    fun findByIdentity(
+        @Param("key") key: ProviderKey,
+        @Param("uid") uid: String,
+    ): UserEntity?
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(

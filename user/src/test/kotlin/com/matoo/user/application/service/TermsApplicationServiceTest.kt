@@ -40,6 +40,11 @@ class TermsApplicationServiceTest {
     private class Users : UserQueryPort {
         override fun findById(id: String): User? = if (id == "u-1") User.create("u-1", "kim@example.com", null) else null
 
+        override fun findByIdentity(
+            provider: com.matoo.user.domain.model.provider.ProviderKey,
+            providerUid: String,
+        ): User? = null
+
         override fun findByEmail(email: String): User? = null
 
         override fun existsByEmail(email: String) = false

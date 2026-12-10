@@ -1,10 +1,13 @@
 package com.matoo.user.application.service
 
 import com.matoo.core.constant.IdType
+import com.matoo.core.dto.OAuthProvider
 import com.matoo.user.application.model.LocalSigninCommand
+import com.matoo.user.application.model.OAuthSigninCommand
 import com.matoo.user.application.model.PasswordChange
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
+import com.matoo.user.domain.model.provider.ProviderKey
 import com.matoo.user.domain.model.user.User
 import com.matoo.user.support.NoopTxExecutor
 import com.matoo.user.support.RecordingTermsPort
@@ -43,6 +46,12 @@ class UserApplicationServiceSigninLocalTest {
         val passwordUpdates = mutableListOf<Triple<IdType, String, String>>()
         val changedAt = mutableListOf<Instant?>()
         var updateWins = true
+        val identities = mutableMapOf<Pair<ProviderKey, String>, User>()
+
+        override fun findByIdentity(
+            provider: ProviderKey,
+            providerUid: String,
+        ): User? = identities[provider to providerUid]
 
         override fun findByEmail(email: String): User? = byEmail[email]
 
@@ -171,4 +180,14 @@ class UserApplicationServiceSigninLocalTest {
                 "a parallel change won",
             )
         }
+
+    @Test
+    fun `an OAuth sign-in finds the member by provider account before the email`() {
+        queries.identities[ProviderKey.GOOGLE to "sub-2"] = checkNotNull(queries.findById("u-2"))
+
+        val member =
+            runBlocking { service.signinOAuth(OAuthSigninCommand("changed@example.com", OAuthProvider.GOOGLE, "sub-2")) }
+
+        assertEquals("u-2", member.userId)
+    }
 }

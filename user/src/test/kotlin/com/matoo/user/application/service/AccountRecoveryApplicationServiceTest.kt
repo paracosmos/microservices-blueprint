@@ -39,6 +39,11 @@ class AccountRecoveryApplicationServiceTest {
 
         override fun findById(id: IdType): User? = null
 
+        override fun findByIdentity(
+            provider: com.matoo.user.domain.model.provider.ProviderKey,
+            providerUid: String,
+        ): User? = null
+
         override fun findByEmail(email: String): User? = null
 
         override fun existsActiveAdmin(): Boolean = false

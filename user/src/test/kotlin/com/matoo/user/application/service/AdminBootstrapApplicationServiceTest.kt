@@ -44,6 +44,11 @@ class AdminBootstrapApplicationServiceTest {
 
         override fun findById(id: IdType): User? = null
 
+        override fun findByIdentity(
+            provider: com.matoo.user.domain.model.provider.ProviderKey,
+            providerUid: String,
+        ): User? = null
+
         override fun findByEmail(email: String): User? = null
 
         override fun existsByEmail(email: String) = email in active || email in withdrawn

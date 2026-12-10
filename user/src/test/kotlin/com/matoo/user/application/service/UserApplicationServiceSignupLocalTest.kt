@@ -45,6 +45,11 @@ class UserApplicationServiceSignupLocalTest {
         UserCommandPort {
         val saved = mutableListOf<User>()
 
+        override fun findByIdentity(
+            provider: com.matoo.user.domain.model.provider.ProviderKey,
+            providerUid: String,
+        ): User? = null
+
         override fun findByEmail(email: String): User? = existing?.takeIf { it.email == email }
 
         override fun findById(id: IdType): User? = existing?.takeIf { it.userId == id }

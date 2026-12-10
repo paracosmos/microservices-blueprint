@@ -30,6 +30,11 @@ class CommentNotificationApplicationServiceTest {
     ) : UserQueryPort {
         override fun findById(id: IdType): User? = users[id]
 
+        override fun findByIdentity(
+            provider: com.matoo.user.domain.model.provider.ProviderKey,
+            providerUid: String,
+        ): User? = null
+
         override fun findByEmail(email: String): User? = users.values.firstOrNull { it.email == email }
 
         override fun existsActiveAdmin(): Boolean = false

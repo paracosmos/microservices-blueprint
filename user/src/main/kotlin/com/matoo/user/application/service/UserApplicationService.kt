@@ -17,6 +17,7 @@ import com.matoo.user.application.port.`in`.UserUseCase
 import com.matoo.user.application.port.out.TermsPort
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
+import com.matoo.user.domain.model.provider.ProviderKey
 import com.matoo.user.domain.model.terms.ConsentAction
 import com.matoo.user.domain.model.user.User
 import kotlinx.coroutines.CoroutineDispatcher
@@ -98,9 +99,11 @@ class UserApplicationService(
 
     override suspend fun signinOAuth(command: OAuthSigninCommand): SigninQuery =
         txExecutor.tx {
-            // Make find + conditional save atomic in one tx.
+            // Make find + conditional save atomic in one tx. The provider account decides first, as in
+            // the Rust services, so a changed provider email still signs in the same member.
             val user =
-                userQueryPort.findByEmail(normalize(command.email))
+                userQueryPort.findByIdentity(ProviderKey.fromOAuthProvider(command.oauthProvider), command.providerUid)
+                    ?: userQueryPort.findByEmail(normalize(command.email))
                     ?: User.create(
                         userId = CoreUtil.generateId(),
                         email = normalize(command.email),

@@ -2,11 +2,18 @@ package com.matoo.user.application.port.out
 
 import com.matoo.core.constant.IdType
 import com.matoo.core.port.QueryPort
+import com.matoo.user.domain.model.provider.ProviderKey
 import com.matoo.user.domain.model.user.User
 import java.time.Instant
 
 interface UserQueryPort : QueryPort<User> {
     fun findByEmail(email: String): User?
+
+    /** The active member linked to this provider account. */
+    fun findByIdentity(
+        provider: ProviderKey,
+        providerUid: String,
+    ): User?
 
     fun existsByEmail(email: String): Boolean
 

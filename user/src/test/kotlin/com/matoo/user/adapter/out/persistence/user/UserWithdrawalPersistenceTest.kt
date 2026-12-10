@@ -1,5 +1,6 @@
 package com.matoo.user.adapter.out.persistence.user
 
+import com.matoo.user.domain.model.provider.ProviderKey
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest
@@ -114,5 +115,22 @@ class UserWithdrawalPersistenceTest {
         assertEquals(2, userRepository.countIncludingDeleted())
         assertNotNull(userRepository.findByUserId("active"))
         assertTrue(adapter.restoreWithdrawn("recent", cutoff), "a member within the retention is kept")
+    }
+
+    @Test
+    fun `a provider account finds its active member and reads back the provider`() {
+        member("linked")
+        children("linked")
+        member("gone", withdrawnAt = now)
+        children("gone")
+        em.flush()
+        em.clear()
+
+        val found = adapter.findByIdentity(ProviderKey.GOOGLE, "p-linked")
+
+        assertEquals("linked", found?.userId)
+        assertEquals(listOf(ProviderKey.GOOGLE), found?.providers()?.map { it.providerKey })
+        assertNull(adapter.findByIdentity(ProviderKey.APPLE, "p-linked"), "another provider")
+        assertNull(adapter.findByIdentity(ProviderKey.GOOGLE, "p-gone"), "a withdrawn member")
     }
 }

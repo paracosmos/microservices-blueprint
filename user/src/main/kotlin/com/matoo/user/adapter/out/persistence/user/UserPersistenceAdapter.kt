@@ -3,6 +3,7 @@ package com.matoo.user.adapter.out.persistence.user
 import com.matoo.core.constant.IdType
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
+import com.matoo.user.domain.model.provider.ProviderKey
 import com.matoo.user.domain.model.user.AdminAccount
 import com.matoo.user.domain.model.user.User
 import org.springframework.stereotype.Repository
@@ -21,6 +22,11 @@ class UserPersistenceAdapter(
     }
 
     override fun findByEmail(email: String): User? = userJpaRepository.findByEmail(email)?.let { userMapper.toDomain(it) }
+
+    override fun findByIdentity(
+        provider: ProviderKey,
+        providerUid: String,
+    ): User? = userJpaRepository.findByIdentity(provider, providerUid)?.let { userMapper.toDomain(it) }
 
     override fun findById(id: String): User? {
         val user = userJpaRepository.findByUserId(id)
