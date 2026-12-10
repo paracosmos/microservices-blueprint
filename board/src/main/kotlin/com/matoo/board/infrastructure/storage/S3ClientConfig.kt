@@ -3,7 +3,9 @@ package com.matoo.board.infrastructure.storage
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import software.amazon.awssdk.auth.credentials.AnonymousCredentialsProvider
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials
+import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider
 import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.s3.S3AsyncClient
@@ -19,14 +21,21 @@ class S3ClientConfig(
     @Value("\${cloud.aws.region.static}")
     val region: String,
 ) {
-    fun createCredentials(): AwsBasicCredentials = AwsBasicCredentials.create(accessKey, secretKey)
+    // Blank keys (file storage off, APP__STORAGE__ENABLED=false) still build the clients,
+    // which are never called then.
+    fun credentials(): AwsCredentialsProvider =
+        if (accessKey.isBlank() || secretKey.isBlank()) {
+            AnonymousCredentialsProvider.create()
+        } else {
+            StaticCredentialsProvider.create(AwsBasicCredentials.create(accessKey, secretKey))
+        }
 
     @Bean
     fun s3Client(): S3Client =
         S3Client
             .builder()
             .region(Region.of(region))
-            .credentialsProvider(StaticCredentialsProvider.create(createCredentials()))
+            .credentialsProvider(credentials())
             .build()
 
     @Bean
@@ -34,7 +43,7 @@ class S3ClientConfig(
         S3AsyncClient
             .builder()
             .region(Region.of(region))
-            .credentialsProvider(StaticCredentialsProvider.create(createCredentials()))
+            .credentialsProvider(credentials())
             .build()
 
     @Bean
@@ -42,6 +51,6 @@ class S3ClientConfig(
         S3Presigner
             .builder()
             .region(Region.of(region))
-            .credentialsProvider(StaticCredentialsProvider.create(createCredentials()))
+            .credentialsProvider(credentials())
             .build()
 }

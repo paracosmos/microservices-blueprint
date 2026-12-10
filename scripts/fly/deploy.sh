@@ -75,16 +75,20 @@ redis_env() {
   echo "REDIS_PASSWORD=${cred#*:}"
 }
 
-# Settings both services share: Flyway vendor folder, Redis, tracing.
+# Settings both services share: Flyway vendor folder, Redis, telemetry. The
+# telemetry names are the Rust services' (APP__TELEMETRY__*). Only "direct"
+# is supported here: the service sends to Grafana Cloud itself, with no
+# Alloy sidecar (FLY_TELEMETRY=sidecar falls back to direct).
 shared_env() {
   echo "DB=postgres"
   redis_env "$(val REDIS_URL)"
   endpoint=$(val OTLP_ENDPOINT)
   if [ -n "$endpoint" ]; then
-    echo "MANAGEMENT_OTLP_TRACING_ENDPOINT=${endpoint%/}/v1/traces"
-    echo "MANAGEMENT_OTLP_TRACING_HEADERS_AUTHORIZATION=$(val OTLP_AUTHORIZATION)"
-    echo "TRACING_SAMPLE_RATE=${TRACING_SAMPLE_RATE:-0.1}"
+    echo "APP__TELEMETRY__OTLP__ENDPOINT=${endpoint%/}"
+    echo "APP__TELEMETRY__OTLP__HEADERS__AUTHORIZATION=$(val OTLP_AUTHORIZATION)"
+    echo "TRACING_SAMPLE_RATE=${TRACING_SAMPLE_RATE:-1.0}"
   fi
+  echo "APP__TELEMETRY__SENTRY__DSN=$(val SENTRY_DSN)"
 }
 
 # Copies the keys of .env.fly that match $1 (a grep -E pattern) as they are.
@@ -100,13 +104,14 @@ env_user() {
     echo "GOOGLE_CLIENT_SECRET=$(val APP__AUTH__OAUTH__GOOGLE__CLIENT_SECRET)"
     echo "GOOGLE_OAUTH_REDIRECT=$(val APP__AUTH__OAUTH__GOOGLE__REDIRECT_URI)"
   fi
-  pass 'GMAIL_[A-Z_]+|SES_FROM|AWS_SES_[A-Z_]+|VAPID_[A-Z_]+|RECOVERY_[A-Z_]+|NOTIFICATION_[A-Z_]+'
+  pass 'APP__MAIL__ENABLED|GMAIL_[A-Z_]+|SES_FROM|AWS_SES_[A-Z_]+'
+  pass 'APP__PUSH__ENABLED|VAPID_[A-Z_]+|RECOVERY_[A-Z_]+|NOTIFICATION_[A-Z_]+'
 }
 
 env_board() {
   shared_env
   db_env POST_DB "$(val BOARD_DATABASE_URL)" "${prefix}_board"
-  pass 'AWS_S3_[A-Z_]+|SUPABASE_[A-Z_]+'
+  pass 'APP__STORAGE__ENABLED|AWS_S3_[A-Z_]+|SUPABASE_[A-Z_]+'
 }
 
 # Pushes the image of app $1 and deploys it with fly.toml $2; the rest are
@@ -117,6 +122,10 @@ deploy_image() {
   docker push "$registry/$app:$tag"
   fly deploy -c "$config" -a "$app" --image "$registry/$app:$tag" --ha=false "$@"
 }
+
+if [ "${FLY_TELEMETRY:-$(val FLY_TELEMETRY)}" = sidecar ]; then
+  echo "FLY_TELEMETRY=sidecar is not supported here; sending direct" >&2
+fi
 
 fly auth docker >/dev/null
 

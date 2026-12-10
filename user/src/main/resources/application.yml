@@ -42,8 +42,8 @@ spring:
   mail:
     host: smtp.gmail.com
     port: 587
-    username: ${GMAIL_SMTP_EMAIL}
-    password: ${GMAIL_APP_PASSWORD}
+    username: ${GMAIL_SMTP_EMAIL:}
+    password: ${GMAIL_APP_PASSWORD:}
     default-encoding: UTF-8
     properties:
       mail:
@@ -65,10 +65,12 @@ springdoc:
   swagger-ui:
     enabled: false
 
+# Web push. Off by default (APP__PUSH__ENABLED): sends are skipped.
 webpush:
+  enabled: ${APP__PUSH__ENABLED:false}
   vapid:
-    public-key: ${VAPID_PUBLIC_KEY}
-    private-key: ${VAPID_PRIVATE_KEY}
+    public-key: ${VAPID_PUBLIC_KEY:}
+    private-key: ${VAPID_PRIVATE_KEY:}
     subject: "mailto:admin@matoo.com"
 
 # Sign-in and token issuance (auth module, runs in this service).
@@ -96,18 +98,20 @@ server:
   # Finish in-flight requests on SIGTERM (Kubernetes preStop, fly kill_signal).
   shutdown: graceful
 
+# Mail. Off by default (APP__MAIL__ENABLED): the senders only log.
 email:
+  enabled: ${APP__MAIL__ENABLED:false}
   smtp:
     enabled : true
-    from: ${GMAIL_SMTP_EMAIL}
+    from: ${GMAIL_SMTP_EMAIL:}
   ses:
     enabled : true
-    from: ${SES_FROM}
+    from: ${SES_FROM:}
 
 aws:
   ses:
-    access-key: ${AWS_SES_ACCESS_KEY}
-    secret-key: ${AWS_SES_SECRET_KEY}
+    access-key: ${AWS_SES_ACCESS_KEY:}
+    secret-key: ${AWS_SES_SECRET_KEY:}
     region: ap-northeast-2
 
 # Withdrawn account recovery code policy. Codes live in Redis with a TTL (no schema or Flyway).
@@ -140,7 +144,24 @@ management:
         readiness:
           include: readinessState
   # Tracer/Propagator beans stay present; sampling 0.0 means no spans are exported,
-  # so no collector is required.
+  # so no collector is required. The deploy scripts set the rate to 1.0 when
+  # APP__TELEMETRY__OTLP__ENDPOINT is set (the same names as the Rust services).
   tracing:
     sampling:
       probability: ${TRACING_SAMPLE_RATE:0.0}
+  # The endpoint keys must exist at build time: a native image fixes the
+  # auto-configuration conditions then. Log records go out only when the
+  # endpoint is set (TelemetryAppenders).
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${APP__TELEMETRY__OTLP__ENDPOINT:http://localhost:4318}/v1/traces
+          headers:
+            Authorization: ${APP__TELEMETRY__OTLP__HEADERS__AUTHORIZATION:}
+    logging:
+      export:
+        otlp:
+          endpoint: ${APP__TELEMETRY__OTLP__ENDPOINT:http://localhost:4318}/v1/logs
+          headers:
+            Authorization: ${APP__TELEMETRY__OTLP__HEADERS__AUTHORIZATION:}

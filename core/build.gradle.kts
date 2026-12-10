@@ -31,8 +31,6 @@ dependencies {
     api("tools.jackson.module:jackson-module-kotlin")
     api("tools.jackson.core:jackson-databind")
 
-    // env
-    api("io.github.cdimascio:dotenv-kotlin:${property("dotenv")}")
     // ulid
     implementation("com.github.f4b6a3:ulid-creator:${property("ulid")}")
     // jwt
@@ -45,8 +43,13 @@ dependencies {
     // OpenTelemetry bridge (W3C traceparent). Neutral tracer/propagator types keep
     // TraceWebClientFilter/WebClientTracingConfig unchanged across the brave->otel swap.
     api("io.micrometer:micrometer-tracing-bridge-otel")
-    // OTLP span exporter. Runtime-only: enabled by sampling + endpoint config, otherwise silent.
+    // OpenTelemetry SDK and OTLP export of traces and logs (Spring Boot 4 auto-configuration).
+    api("org.springframework.boot:spring-boot-starter-opentelemetry")
     runtimeOnly(libs.opentelemetry.exporter.otlp)
+    // Log records to OTLP and errors to Sentry, attached at startup only when configured
+    // (TelemetryAppenders).
+    api("io.opentelemetry.instrumentation:opentelemetry-logback-appender-1.0:${property("otelLogback")}")
+    api("io.sentry:sentry-logback:${property("sentry")}")
     api("io.micrometer:context-propagation")
     // logback
     api("net.logstash.logback:logstash-logback-encoder:${property("logbackEncoder")}")

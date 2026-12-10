@@ -3,6 +3,7 @@ package com.matoo.user.infrastructure.config.email
 import com.matoo.user.adapter.out.client.GmailSmtpEmailClientAdapter
 import com.matoo.user.adapter.out.client.SesEmailClientAdapter
 import com.matoo.user.application.port.out.EmailSenderPort
+import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
@@ -18,16 +19,32 @@ class EmailConfig(
     @Bean("smtpEmailSender")
     @ConditionalOnProperty(prefix = "email.smtp", name = ["enabled"], havingValue = "true")
     fun smtpSender(mailSender: JavaMailSender): EmailSenderPort =
-        GmailSmtpEmailClientAdapter(
-            mailSender = mailSender,
-            defaultFrom = props.smtp.from,
-        )
+        if (props.enabled) {
+            GmailSmtpEmailClientAdapter(
+                mailSender = mailSender,
+                defaultFrom = props.smtp.from,
+            )
+        } else {
+            mailOff
+        }
 
     @Bean("sesEmailSender")
     @ConditionalOnProperty(prefix = "email.ses", name = ["enabled"], havingValue = "true")
     fun sesSender(ses: SesV2Client): EmailSenderPort =
-        SesEmailClientAdapter(
-            ses = ses,
-            defaultFrom = props.ses.from,
-        )
+        if (props.enabled) {
+            SesEmailClientAdapter(
+                ses = ses,
+                defaultFrom = props.ses.from,
+            )
+        } else {
+            mailOff
+        }
+
+    // The enabled check runs here, not as a bean condition: a native image fixes bean
+    // conditions at build time.
+    private val mailOff = EmailSenderPort { log.info("Mail is off (APP__MAIL__ENABLED); not sent to {}", it.to) }
+
+    private companion object {
+        private val log = LoggerFactory.getLogger(EmailConfig::class.java)
+    }
 }
