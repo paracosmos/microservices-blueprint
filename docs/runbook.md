@@ -40,9 +40,9 @@ Every secret is an environment variable (Twelve-Factor). The keys are listed in 
 docker compose -f deploy/compose/dev.yml up -d --wait   # PostgreSQL, Redis, Envoy (:8080)
 set -a; . ./.env; set +a                                # export .env (APP_PROFILE=local and the rest)
 eval "$(scripts/gen-jwt-keys.sh)"                       # JWT key, made once in .keys/
-APP__DATABASE__URL=postgres://userservice:userservice@localhost:5432/userdb \
+APP__DATABASE__URL=postgres://user:user@localhost:5432/user \
   APP__EVENTS__REDIS__URL=redis://localhost:6379 ./gradlew :user:bootRun
-APP__DATABASE__URL=postgres://boardservice:boardservice@localhost:5432/boarddb \
+APP__DATABASE__URL=postgres://board:board@localhost:5432/board \
   APP__EVENTS__REDIS__URL=redis://localhost:6379 ./gradlew :board:bootRun
 EDGE=http://localhost:8080 scripts/e2e/smoke.sh
 ```
