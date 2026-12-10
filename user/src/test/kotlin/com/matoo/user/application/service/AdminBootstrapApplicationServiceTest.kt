@@ -68,6 +68,12 @@ class AdminBootstrapApplicationServiceTest {
 
         override fun deleteById(id: IdType) {}
 
+        override fun updatePassword(
+            userId: IdType,
+            oldHash: String,
+            newHash: String,
+        ) = false
+
         override fun grantAdmin(userId: IdType): Int {
             check(tx.open) { "grant outside the transaction" }
             val email = ids[userId] ?: return 0

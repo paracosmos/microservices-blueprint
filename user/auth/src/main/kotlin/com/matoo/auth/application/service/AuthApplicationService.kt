@@ -4,8 +4,10 @@ import com.matoo.auth.application.model.OAuthRequestModel
 import com.matoo.auth.application.port.`in`.AuthUseCase
 import com.matoo.auth.application.port.out.MemberPort
 import com.matoo.auth.application.port.out.OAuthClientPort
+import com.matoo.auth.application.port.out.PasswordChangeResult
 import com.matoo.auth.application.port.out.RefreshTokenPort
 import com.matoo.auth.application.port.out.SignInThrottlePort
+import com.matoo.auth.application.port.out.ThrottleKey
 import com.matoo.auth.application.port.out.TokenProviderPort
 import com.matoo.auth.domain.model.Member
 import com.matoo.auth.domain.model.RotateResult
@@ -40,12 +42,12 @@ class AuthApplicationService(
         email: String,
         password: String,
     ): SessionTokens {
-        signInThrottlePort.attempt(email)?.let { wait ->
+        signInThrottlePort.attempt(ThrottleKey.SignIn(email))?.let { wait ->
             logger.info("sign-in refused: too many attempts for this email")
             throw TooManyRequestsException(wait, "too many failed sign-ins, try again later")
         }
         val member = memberPort.verify(email, password) ?: throw DomainException(ErrorCode.UNAUTHORIZED)
-        signInThrottlePort.reset(email)
+        signInThrottlePort.reset(ThrottleKey.SignIn(email))
         return start(member)
     }
 
@@ -93,6 +95,48 @@ class AuthApplicationService(
                 ),
             )
         return start(member)
+    }
+
+    override suspend fun changePassword(
+        memberId: String,
+        current: String,
+        new: String,
+    ) {
+        val key = ThrottleKey.PasswordChange(memberId)
+        signInThrottlePort.attempt(key)?.let { wait ->
+            throw TooManyRequestsException(wait, "too many failed attempts, try again later")
+        }
+        when (memberPort.changePassword(memberId, current, new)) {
+            PasswordChangeResult.CHANGED -> {}
+
+            // 403, not 401: the access token is fine, so a client must not refresh or sign out.
+            PasswordChangeResult.WRONG_PASSWORD -> {
+                throw DomainException(ErrorCode.FORBIDDEN, "the current password is wrong")
+            }
+
+            PasswordChangeResult.NO_PASSWORD -> {
+                throw DomainException(ErrorCode.CONFLICT, "the account has no password")
+            }
+
+            PasswordChangeResult.NOT_FOUND -> {
+                throw DomainException(ErrorCode.UNAUTHORIZED)
+            }
+        }
+        // The password is stored: ending the sessions comes first, and a failure is reported.
+        // The port does not name its store's exceptions, so any runtime failure counts.
+        @Suppress("TooGenericExceptionCaught")
+        try {
+            refreshTokenPort.revokeMember(memberId)
+        } catch (e: RuntimeException) {
+            logger.error("password changed but sessions not ended", e)
+            throw DomainException(
+                ErrorCode.SERVICE_UNAVAILABLE,
+                "password changed; other sessions could not be ended, try again",
+                e,
+            )
+        }
+        runCatching { signInThrottlePort.reset(key) }.onFailure { logger.warn("password change counter not reset", it) }
+        logger.info("password changed, sessions ended")
     }
 
     private suspend fun start(member: Member): SessionTokens {

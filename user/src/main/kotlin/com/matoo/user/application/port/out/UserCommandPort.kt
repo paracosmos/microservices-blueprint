@@ -9,4 +9,11 @@ interface UserCommandPort : CommandPort<User> {
 
     /** Gives an active member the admin role; returns the rows updated. */
     fun grantAdmin(userId: IdType): Int
+
+    /** Replaces [oldHash] with [newHash] and stamps password_changed_at; false if the member or hash changed. */
+    fun updatePassword(
+        userId: IdType,
+        oldHash: String,
+        newHash: String,
+    ): Boolean
 }

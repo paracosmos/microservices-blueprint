@@ -4,6 +4,7 @@ import com.matoo.core.constant.TraceConstants
 import com.matoo.user.adapter.`in`.web.dto.LocalSignupRequest
 import com.matoo.user.application.model.LocalSignupCommand
 import com.matoo.user.application.model.MemberView
+import com.matoo.user.application.port.`in`.TermsUseCase
 import com.matoo.user.application.port.`in`.UserUseCase
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
@@ -27,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController
 @RequestMapping("/api/v1/users")
 class UserController(
     private val userUseCase: UserUseCase,
+    private val termsUseCase: TermsUseCase,
 ) {
     @Operation(
         summary = "Sign up",
@@ -38,9 +40,15 @@ class UserController(
     suspend fun signUp(
         @Valid @RequestBody req: LocalSignupRequest,
     ): ResponseEntity<MemberView> {
+        val consents = termsUseCase.signUpConsents(req.agreedTermsIds)
         val member =
             userUseCase.signupLocal(
-                LocalSignupCommand(email = req.email.value, password = req.password.value, name = req.nickname),
+                LocalSignupCommand(
+                    email = req.email.value,
+                    password = req.password.value,
+                    name = req.nickname,
+                    consents = consents,
+                ),
             )
         return ResponseEntity.status(HttpStatus.CREATED).body(member)
     }

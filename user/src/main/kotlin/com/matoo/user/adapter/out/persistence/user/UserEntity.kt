@@ -36,6 +36,9 @@ open class UserEntity(
     // returned by save() does not carry it, so read the role before saving.
     @Column(name = "role", length = 20, insertable = false, updatable = false)
     val role: String? = null,
+    // Read only here: written by UserJpaRepository.updatePassword.
+    @Column(name = "password_changed_at", insertable = false, updatable = false)
+    val passwordChangedAt: Instant? = null,
     @OneToMany(
         mappedBy = "user",
         cascade = [CascadeType.ALL],

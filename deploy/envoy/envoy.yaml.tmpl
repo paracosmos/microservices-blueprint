@@ -152,6 +152,8 @@ static_resources:
                                 - allow_missing: {}
                         - match: { path_separated_prefix: /api/v1/posts }
                           requires: *public
+                        - match: { path_separated_prefix: /api/v1/terms }
+                          requires: *public
                         - match:
                             path: /api/v1/users
                             headers: [{ name: ":method", string_match: { exact: POST } }]
@@ -255,6 +257,8 @@ static_resources:
                         - match: { path_separated_prefix: /api/v1/users }
                           route: { cluster: user, timeout: 30s }
                         - match: { path_separated_prefix: /api/v1/user }
+                          route: { cluster: user, timeout: 30s }
+                        - match: { path_separated_prefix: /api/v1/terms }
                           route: { cluster: user, timeout: 30s }
                         - match: { path_separated_prefix: /api/v1/posts }
                           route: &board_route

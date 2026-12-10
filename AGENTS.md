@@ -115,7 +115,7 @@ JPA entities rely on the Kotlin `allopen` / `noarg` / `jpa` compiler plugins (co
 Transaction boundaries live in the **application service**, never in adapters/repositories (`adapter/out/persistence/**` must not carry `@Transactional`) — this stops partial commits when a facade composes several port operations.
 
 - **suspend services**: `@Transactional` (ThreadLocal) cannot cross a suspension point, so inject core's `TxExecutor` (`core/support/transaction`) and atomize a group of DB port calls with `tx { ... }` (read-only `readTx { ... }`). The block runs on `Dispatchers.IO`, so it may contain only non-suspend port calls; external I/O (S3/Redis/WebClient/email/push) runs outside the block. Do not swallow exceptions inside the block — a caught-then-returned exception commits.
-- **non-suspend services**: declare `@Transactional` on the service method (`readOnly = true` for reads), e.g. Terms/UserTerms.
+- **non-suspend services**: declare `@Transactional` on the service method (`readOnly = true` for reads). Every current service is suspend and uses `TxExecutor`.
 - The `TxExecutor` bean is created by `TxSupportConfig` from a `PlatformTransactionManager` and imported via each JPA service's `*ModuleConfig` (`@Import(TxSupportConfig::class)`). DB-less contexts (`auth`) do not import it.
 
 ### Errors

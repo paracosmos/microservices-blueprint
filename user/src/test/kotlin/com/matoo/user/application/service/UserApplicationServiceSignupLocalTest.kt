@@ -10,6 +10,7 @@ import com.matoo.user.domain.model.provider.Provider
 import com.matoo.user.domain.model.provider.ProviderKey
 import com.matoo.user.domain.model.user.User
 import com.matoo.user.support.NoopTxExecutor
+import com.matoo.user.support.RecordingTermsPort
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import org.springframework.security.crypto.password.PasswordEncoder
@@ -63,9 +64,16 @@ class UserApplicationServiceSignupLocalTest {
         override fun deleteById(id: IdType) {}
 
         override fun grantAdmin(userId: IdType): Int = 1
+
+        override fun updatePassword(
+            userId: IdType,
+            oldHash: String,
+            newHash: String,
+        ) = false
     }
 
-    private fun service(ports: FakePorts) = UserApplicationService(ports, ports, FakePasswordEncoder(), NoopTxExecutor())
+    private fun service(ports: FakePorts) =
+        UserApplicationService(ports, ports, FakePasswordEncoder(), NoopTxExecutor(), RecordingTermsPort())
 
     @Test
     fun `signupLocal rejects an already-registered active email with 409 CONFLICT`() {

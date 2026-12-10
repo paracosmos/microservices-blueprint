@@ -5,6 +5,7 @@ import com.matoo.user.application.model.LocalSigninCommand
 import com.matoo.user.application.model.LocalSignupCommand
 import com.matoo.user.application.model.MemberView
 import com.matoo.user.application.model.OAuthSigninCommand
+import com.matoo.user.application.model.PasswordChange
 import com.matoo.user.application.model.SigninQuery
 
 interface UserUseCase {
@@ -19,6 +20,13 @@ interface UserUseCase {
     suspend fun findActive(userId: IdType): SigninQuery?
 
     suspend fun me(userId: IdType): MemberView
+
+    /** Checks [current], then stores [new]; ending the member's sessions is the caller's part. */
+    suspend fun changePassword(
+        userId: IdType,
+        current: String,
+        new: String,
+    ): PasswordChange
 
     suspend fun signoff(userId: IdType)
 

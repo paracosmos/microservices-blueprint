@@ -13,4 +13,7 @@ interface RefreshTokenPort {
 
     /** Ends the family [token] belongs to. Unknown tokens are ignored. */
     suspend fun revoke(token: String)
+
+    /** Ends every family of a member, as after a password change. */
+    suspend fun revokeMember(memberId: String)
 }

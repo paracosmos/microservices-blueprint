@@ -2,10 +2,12 @@ package com.matoo.user.application.service
 
 import com.matoo.core.constant.IdType
 import com.matoo.user.application.model.LocalSigninCommand
+import com.matoo.user.application.model.PasswordChange
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.domain.model.user.User
 import com.matoo.user.support.NoopTxExecutor
+import com.matoo.user.support.RecordingTermsPort
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import org.springframework.security.crypto.password.PasswordEncoder
@@ -38,6 +40,8 @@ class UserApplicationServiceSigninLocalTest {
         UserCommandPort {
         private val byEmail = users.associateBy { it.email }
         val saved = mutableListOf<User>()
+        val passwordUpdates = mutableListOf<Triple<IdType, String, String>>()
+        var updateWins = true
 
         override fun findByEmail(email: String): User? = byEmail[email]
 
@@ -58,6 +62,15 @@ class UserApplicationServiceSigninLocalTest {
         override fun deleteById(id: IdType) {}
 
         override fun grantAdmin(userId: IdType): Int = 1
+
+        override fun updatePassword(
+            userId: IdType,
+            oldHash: String,
+            newHash: String,
+        ): Boolean {
+            passwordUpdates += Triple(userId, oldHash, newHash)
+            return updateWins
+        }
     }
 
     private fun user(
@@ -77,16 +90,19 @@ class UserApplicationServiceSigninLocalTest {
 
     private val encoder = CountingEncoder()
     private val commands = Ports()
+    private val queries =
+        Ports(
+            user("u-1", "kim@example.com", "enc:long-enough-passphrase", role = "admin"),
+            user("u-2", "oauth@example.com", null),
+            user("u-3", "legacy@example.com", "old:long-enough-passphrase"),
+        )
     private val service =
         UserApplicationService(
             commands,
-            Ports(
-                user("u-1", "kim@example.com", "enc:long-enough-passphrase", role = "admin"),
-                user("u-2", "oauth@example.com", null),
-                user("u-3", "legacy@example.com", "old:long-enough-passphrase"),
-            ),
+            queries,
             encoder,
             NoopTxExecutor(),
+            RecordingTermsPort(),
         )
 
     private fun signIn(
@@ -121,4 +137,23 @@ class UserApplicationServiceSigninLocalTest {
         signIn("kim@example.com", "long-enough-passphrase")
         assertEquals(1, commands.saved.size, "a current hash is not rewritten")
     }
+
+    @Test
+    fun `password change replaces only the hash it checked`() =
+        runBlocking {
+            assertEquals(PasswordChange.CHANGED, service.changePassword("u-1", "long-enough-passphrase", "another-long-passphrase"))
+            assertEquals(
+                Triple("u-1", "enc:long-enough-passphrase", "enc:another-long-passphrase"),
+                commands.passwordUpdates.single(),
+            )
+            assertEquals(PasswordChange.WRONG_PASSWORD, service.changePassword("u-1", "wrong", "another-long-passphrase"))
+            assertEquals(PasswordChange.NO_PASSWORD, service.changePassword("u-2", "x", "another-long-passphrase"))
+            assertEquals(PasswordChange.NOT_FOUND, service.changePassword("u-9", "x", "another-long-passphrase"))
+            commands.updateWins = false
+            assertEquals(
+                PasswordChange.WRONG_PASSWORD,
+                service.changePassword("u-1", "long-enough-passphrase", "another-long-passphrase"),
+                "a parallel change won",
+            )
+        }
 }

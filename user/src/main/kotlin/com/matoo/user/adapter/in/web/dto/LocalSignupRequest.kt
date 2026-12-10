@@ -23,4 +23,6 @@ data class LocalSignupRequest(
     @field:Size(max = 50)
     @Schema(description = "Display name, 1 to 50 characters", example = "kim", requiredMode = Schema.RequiredMode.REQUIRED)
     val nickname: String,
+    @Schema(description = "Ids of the terms versions agreed to; every required version in effect must be listed")
+    val agreedTermsIds: List<String> = emptyList(),
 )

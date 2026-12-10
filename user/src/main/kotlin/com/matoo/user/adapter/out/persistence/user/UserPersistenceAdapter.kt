@@ -6,6 +6,8 @@ import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.domain.model.user.AdminAccount
 import com.matoo.user.domain.model.user.User
 import org.springframework.stereotype.Repository
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 
 @Repository
 class UserPersistenceAdapter(
@@ -33,6 +35,12 @@ class UserPersistenceAdapter(
     override fun findDeletedUserIdByEmail(email: String): IdType? = userJpaRepository.findDeletedUserIdByEmail(email)
 
     override fun grantAdmin(userId: IdType): Int = userJpaRepository.grantAdmin(userId)
+
+    override fun updatePassword(
+        userId: IdType,
+        oldHash: String,
+        newHash: String,
+    ): Boolean = userJpaRepository.updatePassword(userId, oldHash, newHash, Instant.now().truncatedTo(ChronoUnit.SECONDS)) == 1
 
     override fun existsActiveAdmin(): Boolean = userJpaRepository.existsByRole(AdminAccount.ROLE)
 

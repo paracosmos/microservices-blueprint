@@ -1,5 +1,6 @@
 package com.matoo.auth.adapter.out.redis
 
+import com.matoo.auth.application.port.out.ThrottleKey
 import com.matoo.auth.domain.model.RotateResult
 import com.matoo.auth.infrastructure.config.AuthProperties
 import kotlinx.coroutines.delay
@@ -93,16 +94,34 @@ class RedisSessionStoreAdapterTest {
         runBlocking {
             val store = store()
             val email = "${UUID.randomUUID()}@example.com"
-            repeat(3) { assertNull(store.attempt(email)) }
-            val wait = store.attempt(email.uppercase())
+            repeat(3) { assertNull(store.attempt(ThrottleKey.SignIn(email))) }
+            val wait = store.attempt(ThrottleKey.SignIn(email.uppercase()))
             assertTrue(wait != null && wait in 1..60)
-            store.reset(email)
-            assertNull(store.attempt(email))
+            assertNull(store.attempt(ThrottleKey.PasswordChange(email)), "kinds count apart")
+            store.reset(ThrottleKey.SignIn(email))
+            assertNull(store.attempt(ThrottleKey.SignIn(email)))
+        }
+
+    @Test
+    fun `revoking a member ends all of its families and no others`() =
+        runBlocking {
+            val store = store()
+            val member = "m-${UUID.randomUUID()}"
+            val a = store.issue(member)
+            val b = assertIs<RotateResult.Rotated>(store.rotate(store.issue(member).token)).refresh
+            val other = store.issue("o-${UUID.randomUUID()}")
+            store.revokeMember(member)
+            assertEquals(RotateResult.Invalid, store.rotate(a.token))
+            assertEquals(RotateResult.Invalid, store.rotate(b.token))
+            assertIs<RotateResult.Rotated>(store.rotate(other.token))
+            store.revokeMember("never-issued")
         }
 
     @Test
     fun `keys match the Rust services`() {
-        assertEquals(RedisSessionStoreAdapter.failureKey("Kim@Example.com "), RedisSessionStoreAdapter.failureKey("kim@example.com"))
-        assertTrue(RedisSessionStoreAdapter.failureKey("kim@example.com").startsWith("auth:signin-fail:"))
+        val signIn = { email: String -> RedisSessionStoreAdapter.failureKey(ThrottleKey.SignIn(email)) }
+        assertEquals(signIn("Kim@Example.com "), signIn("kim@example.com"))
+        assertTrue(signIn("kim@example.com").startsWith("auth:signin-fail:"))
+        assertTrue(RedisSessionStoreAdapter.failureKey(ThrottleKey.PasswordChange("m-1")).startsWith("auth:pwchange-fail:"))
     }
 }

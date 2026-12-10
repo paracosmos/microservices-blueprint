@@ -10,11 +10,14 @@ import com.matoo.user.application.model.LocalSigninCommand
 import com.matoo.user.application.model.LocalSignupCommand
 import com.matoo.user.application.model.MemberView
 import com.matoo.user.application.model.OAuthSigninCommand
+import com.matoo.user.application.model.PasswordChange
 import com.matoo.user.application.model.SigninQuery
 import com.matoo.user.application.model.toView
 import com.matoo.user.application.port.`in`.UserUseCase
+import com.matoo.user.application.port.out.TermsPort
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
+import com.matoo.user.domain.model.terms.ConsentAction
 import com.matoo.user.domain.model.user.User
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +25,8 @@ import kotlinx.coroutines.withContext
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 
 @Service
 class UserApplicationService(
@@ -29,6 +34,7 @@ class UserApplicationService(
     private val userQueryPort: UserQueryPort,
     private val passwordEncoder: PasswordEncoder,
     private val txExecutor: TxExecutor,
+    private val termsPort: TermsPort,
     // Password hashing is CPU work; it runs here, off the event loop.
     private val hashing: CoroutineDispatcher = Dispatchers.Default,
 ) : UserUseCase {
@@ -57,6 +63,9 @@ class UserApplicationService(
                 // sends a mail instead. The edge limits sign-ups per client address to slow harvesting.
                 requireStatus(existing == null, ErrorCode.CONFLICT) { "EMAIL_ALREADY_REGISTERED" }
                 userCommandPort.save(user)
+                // The consents are recorded in the member's own transaction.
+                val agreed = command.consents.termsIds.map { it to ConsentAction.AGREED }
+                if (agreed.isNotEmpty()) termsPort.append(user.userId, 0, agreed, Instant.now().truncatedTo(ChronoUnit.SECONDS))
             }
         } catch (e: DataIntegrityViolationException) {
             // With flush-at-commit, a unique violation surfaces outside the tx block.
@@ -115,6 +124,25 @@ class UserApplicationService(
     override suspend fun me(userId: IdType): MemberView =
         txExecutor.readTx { userQueryPort.findById(userId) }?.toView()
             ?: throw DomainException(ErrorCode.NOT_FOUND)
+
+    override suspend fun changePassword(
+        userId: IdType,
+        current: String,
+        new: String,
+    ): PasswordChange {
+        val stored =
+            when (val user = txExecutor.readTx { userQueryPort.findById(userId) }) {
+                null -> return PasswordChange.NOT_FOUND
+                else -> user.encodedPassword() ?: return PasswordChange.NO_PASSWORD
+            }
+        if (!withContext(hashing) { passwordEncoder.matches(current, stored) }) {
+            return PasswordChange.WRONG_PASSWORD
+        }
+        val encoded = checkNotNull(withContext(hashing) { passwordEncoder.encode(new) })
+        // Conditional on the hash just checked: a parallel change or a withdrawal wins.
+        val changed = txExecutor.tx { userCommandPort.updatePassword(userId, stored, encoded) }
+        return if (changed) PasswordChange.CHANGED else PasswordChange.WRONG_PASSWORD
+    }
 
     override suspend fun signoff(userId: IdType) {
         txExecutor.tx { userCommandPort.deleteById(userId) }

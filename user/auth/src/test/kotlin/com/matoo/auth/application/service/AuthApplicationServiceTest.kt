@@ -3,8 +3,10 @@ package com.matoo.auth.application.service
 import com.matoo.auth.application.model.OAuthRequestModel
 import com.matoo.auth.application.port.out.MemberPort
 import com.matoo.auth.application.port.out.OAuthClientPort
+import com.matoo.auth.application.port.out.PasswordChangeResult
 import com.matoo.auth.application.port.out.RefreshTokenPort
 import com.matoo.auth.application.port.out.SignInThrottlePort
+import com.matoo.auth.application.port.out.ThrottleKey
 import com.matoo.auth.application.port.out.TokenProviderPort
 import com.matoo.auth.domain.model.IssuedToken
 import com.matoo.auth.domain.model.Member
@@ -44,6 +46,20 @@ class AuthApplicationServiceTest {
         }
 
         override suspend fun active(memberId: String): Member? = byId[memberId]
+
+        val passwords = mutableMapOf("m-1" to "long-enough-passphrase")
+
+        override suspend fun changePassword(
+            memberId: String,
+            current: String,
+            new: String,
+        ): PasswordChangeResult {
+            if (memberId !in byId) return PasswordChangeResult.NOT_FOUND
+            val stored = passwords[memberId] ?: return PasswordChangeResult.NO_PASSWORD
+            if (stored != current) return PasswordChangeResult.WRONG_PASSWORD
+            passwords[memberId] = new
+            return PasswordChangeResult.CHANGED
+        }
     }
 
     /** Spent tokens are remembered; no grace window. */
@@ -53,7 +69,8 @@ class AuthApplicationServiceTest {
         private var next = 0
         val live = mutableMapOf<String, String>()
         val used = mutableSetOf<String>()
-        val attempts = mutableMapOf<String, Int>()
+        val attempts = mutableMapOf<ThrottleKey, Int>()
+        var failRevoke = false
 
         override suspend fun issue(memberId: String): IssuedToken {
             val token = "rt-${next++}"
@@ -71,13 +88,18 @@ class AuthApplicationServiceTest {
             live.remove(token)
         }
 
-        override suspend fun attempt(email: String): Long? {
-            val n = attempts.merge(email, 1, Int::plus)!!
+        override suspend fun revokeMember(memberId: String) {
+            check(!failRevoke) { "redis down" }
+            live.values.removeAll { it == memberId }
+        }
+
+        override suspend fun attempt(key: ThrottleKey): Long? {
+            val n = attempts.merge(key, 1, Int::plus)!!
             return if (n > 3) 60 else null
         }
 
-        override suspend fun reset(email: String) {
-            attempts.remove(email)
+        override suspend fun reset(key: ThrottleKey) {
+            attempts.remove(key)
         }
     }
 
@@ -155,5 +177,52 @@ class AuthApplicationServiceTest {
         assertEquals("access:m-1:null", session.access.token)
         assertEquals("ext-99", members.oauthRequest?.providerUid)
         assertEquals("Kim", members.oauthRequest?.providerName)
+    }
+
+    @Test
+    fun `password change ends every session and resets only its own counter`() =
+        runBlocking {
+            val a = service.signIn("kim@example.com", "long-enough-passphrase").refresh.token
+            service.signIn("kim@example.com", "long-enough-passphrase")
+            assertFailsWith<DomainException> { service.signIn("kim@example.com", "nope") }
+            service.changePassword("m-1", "long-enough-passphrase", "another-long-passphrase")
+            assertEquals(emptyMap(), store.live)
+            assertFailsWith<DomainException> { service.refresh(a) }
+            assertEquals(1, store.attempts[ThrottleKey.SignIn("kim@example.com")])
+            assertEquals(null, store.attempts[ThrottleKey.PasswordChange("m-1")])
+        }
+
+    @Test
+    fun `password change maps each failure to its status`() {
+        val cases =
+            listOf(
+                Triple("m-1", "wrong", ErrorCode.FORBIDDEN),
+                Triple("admin-1", "x", ErrorCode.CONFLICT),
+                Triple("gone", "x", ErrorCode.UNAUTHORIZED),
+            )
+        for ((id, current, code) in cases) {
+            val e = assertFailsWith<DomainException> { runBlocking { service.changePassword(id, current, "another-long-passphrase") } }
+            assertEquals(code, e.errorCode)
+        }
+    }
+
+    @Test
+    fun `password change is throttled per member`() {
+        repeat(3) { assertFailsWith<DomainException> { runBlocking { service.changePassword("m-1", "wrong", "another-long-passphrase") } } }
+        assertFailsWith<TooManyRequestsException> {
+            runBlocking { service.changePassword("m-1", "long-enough-passphrase", "another-long-passphrase") }
+        }
+        runBlocking { service.signIn("kim@example.com", "long-enough-passphrase") }
+    }
+
+    @Test
+    fun `a failed session revoke after the change is 503`() {
+        store.failRevoke = true
+        val e =
+            assertFailsWith<DomainException> {
+                runBlocking { service.changePassword("m-1", "long-enough-passphrase", "another-long-passphrase") }
+            }
+        assertEquals(ErrorCode.SERVICE_UNAVAILABLE, e.errorCode)
+        assertEquals("another-long-passphrase", members.passwords["m-1"])
     }
 }
