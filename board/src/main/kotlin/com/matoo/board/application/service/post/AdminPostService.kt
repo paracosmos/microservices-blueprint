@@ -5,6 +5,8 @@ import com.matoo.board.application.port.out.CommentCommandPort
 import com.matoo.board.application.port.out.PostCommandPort
 import com.matoo.board.application.port.out.PostQueryPort
 import com.matoo.board.domain.model.Post
+import com.matoo.core.support.exception.DomainException
+import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.exception.orNotFound
 import com.matoo.core.support.transaction.TxExecutor
 import org.springframework.beans.factory.annotation.Qualifier
@@ -22,7 +24,8 @@ class AdminPostService(
     override suspend fun remove(postId: String): Post =
         txExecutor.tx {
             val post = postQueryPort.findById(postId).orNotFound()
-            postCommandPort.deleteById(postId)
+            // A concurrent removal may win between the read and the update.
+            if (!postCommandPort.deleteById(postId)) throw DomainException(ErrorCode.NOT_FOUND)
             commentCommandPort.deleteByPostId(postId)
             post
         }

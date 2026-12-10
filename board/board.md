@@ -7,6 +7,7 @@ com.matoo.board
 │   │   │   └─ OutboxRelayRunner.kt
 │   │   ├─ stream
 │   │   └─ web
+│   │       ├─ AdminPostController.kt
 │   │       ├─ BoardFileController.kt
 │   │       ├─ BoardLocalFileController.kt
 │   │       ├─ PostController.kt

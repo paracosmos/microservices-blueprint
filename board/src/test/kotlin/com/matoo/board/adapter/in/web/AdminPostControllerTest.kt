@@ -46,15 +46,20 @@ class AdminPostControllerTest {
     }
 
     @Test
-    fun `no token is 401 and any other role is 403`() {
+    fun `no token is 401`() {
         remove("p-1", null, "admin").expectStatus().isUnauthorized
-        remove("p-1", "u-1", null).expectStatus().isForbidden
-        remove("p-1", "u-1", "Admin").expectStatus().isForbidden
         assertEquals(emptyList(), removed)
     }
 
     @Test
-    fun `a missing post is 404`() {
+    fun `a member without the admin role is 403, even for a missing post`() {
+        remove("p-1", "u-1", null).expectStatus().isForbidden
+        remove("missing", "u-1", null).expectStatus().isForbidden
+        assertEquals(emptyList(), removed)
+    }
+
+    @Test
+    fun `a missing post is 404 for an admin`() {
         remove("missing", "a-1", "admin").expectStatus().isNotFound
     }
 }

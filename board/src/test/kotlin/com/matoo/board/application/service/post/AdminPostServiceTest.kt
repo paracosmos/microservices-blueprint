@@ -37,9 +37,7 @@ class AdminPostServiceTest {
 
         override fun save(data: Post): Post = data
 
-        override fun deleteById(id: IdType) {
-            posts.remove(id)
-        }
+        override fun deleteById(id: IdType): Boolean = posts.remove(id) != null
     }
 
     private val post = Post(postId = "p-1", userId = "author", title = "t", content = "c", createdAt = Instant.now())
@@ -70,5 +68,18 @@ class AdminPostServiceTest {
             }
         assertEquals(ErrorCode.NOT_FOUND, e.errorCode)
         assertTrue(store.removedComments.isEmpty())
+    }
+
+    @Test
+    fun `a post removed concurrently is not found`() {
+        val store =
+            object : PostQueryPort by Store(mutableMapOf(post.postId to post)), PostCommandPort by Store(mutableMapOf()) {}
+        val comments = Store(mutableMapOf())
+        val e =
+            assertFailsWith<DomainException> {
+                runBlocking { AdminPostService(store, store, comments.comments, NoopTxExecutor()).remove("p-1") }
+            }
+        assertEquals(ErrorCode.NOT_FOUND, e.errorCode)
+        assertTrue(comments.removedComments.isEmpty())
     }
 }

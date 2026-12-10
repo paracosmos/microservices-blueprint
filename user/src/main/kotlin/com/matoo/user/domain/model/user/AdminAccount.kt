@@ -1,11 +1,12 @@
 package com.matoo.user.domain.model.user
 
+import com.matoo.core.constant.Roles
 import java.nio.charset.StandardCharsets
 
 /** Rules for an administrator created at startup; passwords follow NIST SP 800-63B-4 lengths. */
 object AdminAccount {
     const val NAME = "admin"
-    const val ROLE = "admin"
+    const val ROLE = Roles.ADMIN
     const val MIN_PASSWORD = 15
     const val MAX_PASSWORD = 128
     private const val MAX_EMAIL_BYTES = 254

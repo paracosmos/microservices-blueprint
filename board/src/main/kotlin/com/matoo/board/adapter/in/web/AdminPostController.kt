@@ -3,8 +3,7 @@ package com.matoo.board.adapter.`in`.web
 import com.matoo.board.application.port.`in`.AdminPostUseCase
 import com.matoo.board.infrastructure.config.OpenApiConfig
 import com.matoo.core.constant.TraceConstants
-import com.matoo.core.support.exception.DomainException
-import com.matoo.core.support.exception.ErrorCode
+import com.matoo.core.support.auth.AdminGuard
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import io.swagger.v3.oas.annotations.tags.Tag
@@ -33,22 +32,9 @@ class AdminPostController(
         @RequestHeader(TraceConstants.HEADER_USER_ROLE, required = false) role: String?,
         @PathVariable postId: String,
     ): ResponseEntity<Unit> {
-        val adminId = admin(userId, role)
+        val adminId = AdminGuard.requireAdmin(userId, role)
         val post = adminPostUseCase.remove(postId)
         log.info("admin removed a post: post_id={} author_id={} admin_id={}", postId, post.userId, adminId)
         return ResponseEntity.noContent().build()
-    }
-
-    // The role is the one in the token, so a revoked admin keeps it until the token expires.
-    private fun admin(
-        userId: String?,
-        role: String?,
-    ): String {
-        val id = userId?.takeIf { it.isNotBlank() } ?: throw DomainException(ErrorCode.UNAUTHORIZED, "Sign in required")
-        if (role != TraceConstants.ROLE_ADMIN) {
-            log.warn("admin route refused: user_id={}", id)
-            throw DomainException(ErrorCode.FORBIDDEN, "Admins only")
-        }
-        return id
     }
 }
