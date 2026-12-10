@@ -66,13 +66,17 @@ class AccountRecoveryApplicationServiceTest {
         var attempts = 0L
         val invalidated = mutableListOf<String>()
 
+        var maxAttempts = 5L
+
         override suspend fun issue(
             email: String,
             codeHash: String,
-        ) {
+        ): Boolean {
             if (throwOnIssue) error("redis down")
+            if (attempts >= maxAttempts) return false
             issued.add(email to codeHash)
             storedHash = codeHash
+            return true
         }
 
         override suspend fun find(email: String): String? = storedHash
@@ -298,7 +302,23 @@ class AccountRecoveryApplicationServiceTest {
         }
 
     @Test
-    fun `a new code does not grant new attempts once the limit is reached`() =
+    fun `request and confirm match the stored lower-case email whatever the casing`() =
+        runBlocking {
+            val query = FakeUserQueryPort(mapOf("gone@example.test" to "user-gone"))
+            val store = FakeRecoveryCodeStore()
+            val email = RecordingEmailUseCase()
+            val svc = service(query, store, email)
+
+            svc.requestRecovery("  Gone@Example.TEST ")
+            val (to, code) = email.sent.single()
+            assertEquals("gone@example.test", to)
+            svc.confirmRecovery("GONE@example.test", code)
+
+            assertEquals(listOf("user-gone"), query.restored)
+        }
+
+    @Test
+    fun `no code is mailed once the attempts are used up`() =
         runBlocking {
             val query = FakeUserQueryPort(mapOf("gone@example.test" to "user-gone"))
             val store = FakeRecoveryCodeStore()
@@ -307,9 +327,23 @@ class AccountRecoveryApplicationServiceTest {
             store.attempts = properties.maxAttempts.toLong()
 
             svc.requestRecovery("gone@example.test")
-            val code = email.sent.single().second
 
-            assertFailsWith<DomainException> { svc.confirmRecovery("gone@example.test", code) }
-            assertTrue(query.restored.isEmpty())
+            assertTrue(store.issued.isEmpty())
+            assertTrue(email.sent.isEmpty(), "no mail with a code that could never work")
+        }
+
+    @Test
+    fun `a restored account answers success even if clearing the code fails`() =
+        runBlocking {
+            val validCode = "ABCD1234"
+            val query = FakeUserQueryPort(mapOf("gone@example.test" to "user-gone"))
+            val store =
+                object : RecoveryCodeStorePort by FakeRecoveryCodeStore(storedHash = RecoveryCode.hash(validCode)) {
+                    override suspend fun clear(email: String): Unit = error("redis down")
+                }
+
+            service(query, store, RecordingEmailUseCase()).confirmRecovery("gone@example.test", validCode)
+
+            assertEquals(listOf("user-gone"), query.restored)
         }
 }

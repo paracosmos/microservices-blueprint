@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController
 @Tag(name = "Account Recovery", description = "Withdrawn account recovery API (email verification, anonymous)")
 @Validated
 @RestController
-@RequestMapping("/api/v1/user/recovery")
+@RequestMapping("/api/v1/users/recovery")
 class AccountRecoveryController(
     private val accountRecoveryUseCase: AccountRecoveryUseCase,
 ) {
@@ -47,6 +47,6 @@ class AccountRecoveryController(
         @RequestBody req: RecoveryConfirmRequest,
     ): ResponseEntity<Void> {
         accountRecoveryUseCase.confirmRecovery(req.email.value, req.code)
-        return ResponseEntity.ok().build()
+        return ResponseEntity.noContent().build()
     }
 }

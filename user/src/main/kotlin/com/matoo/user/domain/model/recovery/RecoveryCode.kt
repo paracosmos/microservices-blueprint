@@ -2,6 +2,7 @@ package com.matoo.user.domain.model.recovery
 
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.Base64
 
 /**
  * Pure domain logic for the single-use verification code that restores a withdrawn account.
@@ -11,7 +12,7 @@ import java.security.SecureRandom
  *
  * - Code format: drawn with SecureRandom from Crockford Base32 (without the confusable I, L, O, U).
  *   The alphabet size 32 divides 256, so the byte modulo is uniform (no modulo bias).
- * - Stored as a SHA-256 hash, not the plain code (a leaked store does not expose codes).
+ * - Stored as a SHA-256 hash (base64url without padding, as the Rust services), not the plain code.
  * - Matching uses MessageDigest.isEqual for a constant-time comparison, reducing the timing side channel.
  */
 object RecoveryCode {
@@ -39,7 +40,7 @@ object RecoveryCode {
             MessageDigest
                 .getInstance("SHA-256")
                 .digest(raw.toByteArray(Charsets.UTF_8))
-        return digest.joinToString("") { "%02x".format(it) }
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(digest)
     }
 
     fun matches(

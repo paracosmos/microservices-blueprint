@@ -70,8 +70,8 @@ env_user() {
   printf '%s\n' "APP__AUTH__JWT__PRIVATE_KEY_PEM=$APP__AUTH__JWT__PRIVATE_KEY_PEM"
   pass 'APP__AUTH__OAUTH__[A-Z_]+'
   pass 'APP__ADMIN__[A-Z_]+'
-  pass 'APP__MAIL__ENABLED|GMAIL_[A-Z_]+|SES_FROM|AWS_SES_[A-Z_]+'
-  pass 'APP__PUSH__ENABLED|VAPID_[A-Z_]+|RECOVERY_[A-Z_]+|NOTIFICATION_[A-Z_]+'
+  pass 'APP__(MAIL|RECOVERY|NOTIFICATION)__[A-Z_]+|GMAIL_[A-Z_]+|SES_FROM|AWS_SES_[A-Z_]+'
+  pass 'APP__PUSH__ENABLED|VAPID_[A-Z_]+'
 }
 
 env_board() {
