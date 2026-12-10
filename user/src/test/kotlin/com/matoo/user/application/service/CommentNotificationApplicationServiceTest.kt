@@ -109,13 +109,14 @@ class CommentNotificationApplicationServiceTest {
         query: UserQueryPort,
         email: EmailUseCase,
         push: PushUseCase,
+        dedupPort: NotificationDedupPort = dedup,
     ) = CommentNotificationApplicationService(
         userQueryPort = query,
         emailUseCase = email,
         pushUseCase = push,
         txExecutor = NoopTxExecutor(),
         notificationProperties = properties,
-        dedupPort = dedup,
+        dedupPort = dedupPort,
     )
 
     private fun command(
@@ -149,6 +150,25 @@ class CommentNotificationApplicationServiceTest {
             assertEquals("Commenter", email.lastCommenterName)
             assertEquals("https://example.test/posts/p-1", email.lastPostUrl)
             assertEquals(listOf("author-1"), push.sentUserIds)
+        }
+
+    @Test
+    fun `a broken dedup store still sends and acks`() =
+        runBlocking {
+            val email = RecordingEmailUseCase()
+            val query =
+                FakeUserQueryPort(
+                    mapOf(
+                        "author-1" to user("author-1", "author@example.test", "Author"),
+                        "commenter-1" to user("commenter-1", "commenter@example.test", "Commenter"),
+                    ),
+                )
+            val broken = NotificationDedupPort { error("redis down") }
+
+            val ack = service(query, email, RecordingPushUseCase(), broken).notify(command(postAuthorId = "author-1"))
+
+            assertTrue(ack)
+            assertEquals(listOf("author@example.test"), email.sentTo)
         }
 
     @Test
