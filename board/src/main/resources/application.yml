@@ -44,7 +44,7 @@ server:
   # Finish in-flight requests on SIGTERM (Kubernetes preStop, fly kill_signal).
   shutdown: graceful
 
-# OpenAPI/Swagger 는 기본(default=운영 가능) 프로파일에서 OFF. local 에서만 활성화한다.
+# OpenAPI/Swagger is OFF in the default (production-capable) profile and enabled only in local.
 springdoc:
   api-docs:
     enabled: false

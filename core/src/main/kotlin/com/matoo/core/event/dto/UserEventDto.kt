@@ -6,12 +6,12 @@ data class CommentCreatedEvent(
     val commentId: String,
     val postId: String,
     val userId: String,
-    // 아래 3필드는 하위 호환을 위해 nullable + 기본값 null 이다.
-    // 구 스키마 이벤트(필드 결측, Redis PEL 잔여분)를 역직렬화하면 Kotlin 기본값 null 이 적용된다.
-    // postAuthorId: 알림 수신자(게시글 작성자) userId
+    // The three fields below are nullable with a default of null for backward compatibility.
+    // Deserializing an old-schema event (missing fields, left in the Redis PEL) applies the Kotlin default null.
+    // postAuthorId: userId of the notification receiver (post author)
     val postAuthorId: String? = null,
-    // postTitle: 알림 메일 제목/본문 표시용 게시글 제목
+    // postTitle: post title shown in the notification email subject and body
     val postTitle: String? = null,
-    // content: 알림 메일 미리보기용 댓글 내용
+    // content: comment text for the notification email preview
     val content: String? = null,
 ) : UserEventDto

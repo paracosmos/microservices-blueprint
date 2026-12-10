@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 
-@Tag(name = "Auth", description = "인증 API (로컬 로그인, OAuth 로그인)")
+@Tag(name = "Auth", description = "Authentication API (local sign-in, OAuth sign-in)")
 @Validated
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -23,8 +23,8 @@ class AuthController(
     private val authUseCase: AuthUseCase,
 ) {
     @Operation(
-        summary = "로컬 로그인",
-        description = "이메일과 비밀번호로 인증하고 액세스/리프레시 토큰을 발급한다. 인증 없이 호출 가능하다.",
+        summary = "Local sign-in",
+        description = "Authenticates with email and password and issues access/refresh tokens. Callable without authentication.",
     )
     @PostMapping("/login")
     suspend fun login(
@@ -45,8 +45,8 @@ class AuthController(
     }
 
     @Operation(
-        summary = "OAuth 로그인",
-        description = "OAuth 제공자(Google, Apple)의 인가 코드로 인증하고 액세스/리프레시 토큰을 발급한다. 인증 없이 호출 가능하다.",
+        summary = "OAuth sign-in",
+        description = "Signs in with an OAuth (Google, Apple) authorization code and issues access/refresh tokens. No auth needed.",
     )
     @PostMapping("/oauth")
     suspend fun oauth(

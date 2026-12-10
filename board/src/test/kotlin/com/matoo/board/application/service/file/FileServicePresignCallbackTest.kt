@@ -17,11 +17,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 /**
- * 보안 회귀 테스트(결함 1 - 파일 정보 IDOR): presignCallback 은 소유자 검사를 ACTIVE 반환보다
- * 먼저 수행해야 한다. 타인 소유 ACTIVE 파일의 fileId 로는 storageKey/fileName/mimeType 이
- * 유출되지 않고 null 이 반환되어야 하며, 소유자 본인/소유자 미지정(null) 파일은 정상 반환된다.
+ * Security regression test (defect 1, file info IDOR): presignCallback must check the owner before
+ * returning ACTIVE. Another user's ACTIVE fileId must not leak storageKey/fileName/mimeType
+ * and must return null, while the owner's own files and files without an owner (null) are returned normally.
  *
- * port/out 을 손수 작성한 fake 로 대체한 application 서비스 단위 테스트다(외부 인프라 불필요).
+ * An application service unit test with port/out replaced by hand-written fakes (no external infrastructure).
  */
 class FileServicePresignCallbackTest {
     private class FakeStoragePort : FileStoragePort {
@@ -39,7 +39,7 @@ class FileServicePresignCallbackTest {
 
         override suspend fun delete(key: String) = throw NotImplementedError("not used")
 
-        // ACTIVE 경로에서는 호출되지 않아야 한다(소유자 검사/ACTIVE 반환이 선행).
+        // Must not be called on the ACTIVE path (the owner check / ACTIVE return comes first).
         override suspend fun exists(key: String): Boolean = throw NotImplementedError("exists must not be called on ACTIVE path")
 
         override suspend fun signUpload(

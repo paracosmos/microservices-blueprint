@@ -9,8 +9,8 @@ import org.springframework.aot.hint.annotation.RegisterReflectionForBinding
 import org.springframework.stereotype.Component
 
 /**
- * 얇은 어댑터: 이벤트를 커맨드로 매핑해 유스케이스에 위임하고, 결과를 ack boolean 으로 반환한다.
- * 수신자 해석/트랜잭션/발송은 application service 가 소유한다(어댑터에서 tx 를 열지 않는다).
+ * Thin adapter: maps the event to a command, delegates to the use case, and returns the result as the ack boolean.
+ * The application service owns receiver resolution, the transaction and sending (the adapter opens no tx).
  */
 @RegisterReflectionForBinding(EventEnvelope::class, CommentCreatedEvent::class)
 @Component

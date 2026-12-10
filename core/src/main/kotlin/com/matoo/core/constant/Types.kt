@@ -40,6 +40,6 @@ data class PasswordType
 
         @JsonValue fun toJson(): String = value
 
-        // 방어 심층화: 로그/디버그 출력에 평문 비밀번호가 노출되지 않도록 마스킹한다.
+        // Defense in depth: mask the password so plain text never shows in log or debug output.
         override fun toString(): String = "PasswordType(value=***)"
     }

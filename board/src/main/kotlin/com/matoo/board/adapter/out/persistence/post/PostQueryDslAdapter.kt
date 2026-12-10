@@ -16,11 +16,11 @@ import org.springframework.aot.hint.annotation.RegisterReflection
 import org.springframework.stereotype.Component
 
 /**
- * 읽기 전용 QueryDSL 어댑터.
- * soft-delete 제외는 @SQLRestriction 전파에 의존하지 않고 deleted_at IS NULL 술어를
- * 명시적으로 건다(특히 매핑되지 않은 ad-hoc join 의 comment 에는 @SQLRestriction 적용이 보장되지 않음).
- * 읽기 트랜잭션 경계(2쿼리 일관성)는 BoardQueryService 의 readTx 블록이 제공한다.
- * Projections.constructor 는 생성자를 리플렉션으로 찾으므로 투영 대상을 네이티브 이미지에 등록한다.
+ * Read-only QueryDSL adapter.
+ * Soft-deleted rows are excluded with an explicit deleted_at IS NULL predicate instead of relying on
+ * @SQLRestriction propagation (in particular, @SQLRestriction is not guaranteed on the unmapped ad-hoc comment join).
+ * The read transaction boundary (consistency across the two queries) comes from BoardQueryService's readTx block.
+ * Projections.constructor finds constructors by reflection, so the projection targets are registered for the native image.
  */
 @RegisterReflection(
     classes = [PostSummary::class, Post::class, Comment::class],
@@ -34,9 +34,9 @@ class PostQueryDslAdapter(
     private val comment = QCommentEntity.commentEntity
 
     /**
-     * 리스트: post LEFT JOIN comment 후 GROUP BY 로 댓글 수를 한 번의 쿼리로 집계(N+1 없음).
-     * 페이지네이션(limit/offset) 필수 — 공개 엔드포인트에서 전체 테이블 적재를 막는다.
-     * 삭제된 댓글은 ON 절의 deleted_at IS NULL 로 제외(LEFT JOIN 유지 → 댓글 없는 글도 count 0 으로 포함).
+     * List: post LEFT JOIN comment then GROUP BY counts comments in one query (no N+1).
+     * Pagination (limit/offset) is required: it keeps a public endpoint from loading the whole table.
+     * Deleted comments are excluded by deleted_at IS NULL in the ON clause (the LEFT JOIN stays, so posts without comments count 0).
      */
     override fun findSummaries(
         limit: Int,
@@ -64,8 +64,8 @@ class PostQueryDslAdapter(
             .fetch()
 
     /**
-     * 상세: 컬렉션(댓글)이 포함되므로 cartesian product 를 피하기 위해
-     * 게시글 projection 1건 + 댓글 projection 리스트, 총 2개의 projection 쿼리로 조회 후 조립한다.
+     * Detail: the result includes a collection (comments), so to avoid a cartesian product
+     * it runs two projection queries, one post projection and a list of comment projections, then assembles them.
      */
     override fun findDetail(postId: IdType): PostWithComments? {
         val detail =

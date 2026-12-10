@@ -4,10 +4,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 
 @ConfigurationProperties(prefix = "recovery")
 data class RecoveryProperties(
-    /** 복구 코드 길이(Base32 문자 수). 8 이면 약 40bit. */
+    /** Recovery code length (Base32 characters). 8 gives about 40 bits. */
     val codeLength: Int = 8,
-    /** 코드/시도 카운터 TTL(초). 기본 10분. */
+    /** Code and attempt counter TTL (seconds). 10 minutes by default. */
     val ttlSeconds: Long = 600,
-    /** 허용 최대 시도 횟수. 초과 시 코드 무효화. */
+    /** Maximum attempts allowed. The code is invalidated beyond it. */
     val maxAttempts: Int = 5,
 )

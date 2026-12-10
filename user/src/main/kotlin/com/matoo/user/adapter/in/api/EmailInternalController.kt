@@ -12,9 +12,9 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 
 /**
- * 임의 수신자/제목/본문으로 메일을 보내는 것은 오픈 릴레이(스팸/피싱) 경로다.
- * 외부 클라이언트가 임의 메일을 보낼 정당한 이유가 없으므로 내부 전용(internal) 경로로 격리한다.
- * 게이트웨이의 block-user-internal 라우트가 api/v1/user/internal 하위 경로를 404 로 차단한다.
+ * Sending mail with any recipient, subject and body is an open relay (spam/phishing) path.
+ * External clients have no legitimate reason to send arbitrary mail, so this is isolated on an internal path.
+ * The edge (Envoy) returns 404 for internal paths such as api/v1/user/internal.
  */
 @Hidden
 @Validated

@@ -20,12 +20,14 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
- * AccountRecoveryApplicationService 단위 테스트(인프라 없음, fake 포트).
+ * AccountRecoveryApplicationService unit test (no infrastructure, fake ports).
  *
- * 핵심 검증:
- * - 요청은 탈퇴 계정에만 코드 발급/발송하고, 미존재/활성 계정엔 균일 no-op(계정 열거 방지).
- * - 제출은 만료/오코드/시도초과/정상 각 경로를 처리하며, 모든 실패는 동일 DomainException(BAD_REQUEST).
- * - 정상 제출은 restoreByUserId + invalidate(일회성 소모), 시도 초과는 invalidate 후 실패.
+ * Main checks:
+ * - A request issues and sends a code only for withdrawn accounts, and is a uniform no-op for missing or active accounts (prevents
+ * account enumeration).
+ * - A submit handles the expired / wrong code / too many attempts / success paths, and every failure is the same DomainException
+ * (BAD_REQUEST).
+ * - A successful submit does restoreByUserId + invalidate (single use); too many attempts invalidates and then fails.
  */
 class AccountRecoveryApplicationServiceTest {
     private class FakeUserQueryPort(
@@ -112,8 +114,8 @@ class AccountRecoveryApplicationServiceTest {
         emailUseCase = email,
         txExecutor = NoopTxExecutor(),
         recoveryProperties = properties,
-        // Unconfined: fire-and-forget 발급/발송 분기가 테스트에서 동기적으로 완료되게 한다
-        // (fake 포트는 실제 suspension 이 없어 launch 블록이 즉시 끝난다).
+        // Unconfined: lets the fire-and-forget issue/send branch finish synchronously in the test
+        // (the fake ports never really suspend, so the launch block ends at once).
         recoveryScope = CoroutineScope(Dispatchers.Unconfined),
     )
 
@@ -131,7 +133,7 @@ class AccountRecoveryApplicationServiceTest {
             assertEquals(1, store.issued.size, "a code must be issued for a deleted account")
             assertEquals(1, email.sent.size, "a recovery mail must be sent")
             assertEquals("gone@example.test", email.sent.single().first)
-            // 발급된 코드 원문이 메일로 나가고, 저장은 그 해시여야 한다.
+            // The plain issued code goes out by email, and the stored value must be its hash.
             val (_, storedHash) = store.issued.single()
             val sentCode = email.sent.single().second
             assertEquals(storedHash, RecoveryCode.hash(sentCode))
@@ -140,7 +142,7 @@ class AccountRecoveryApplicationServiceTest {
     @Test
     fun `request is a uniform no-op for an unknown or active account`() =
         runBlocking {
-            val query = FakeUserQueryPort() // 탈퇴 계정 없음(미존재/활성 동일)
+            val query = FakeUserQueryPort() // no withdrawn account (missing and active behave the same)
             val store = FakeRecoveryCodeStore()
             val email = RecordingEmailUseCase()
 
@@ -157,7 +159,7 @@ class AccountRecoveryApplicationServiceTest {
             val store = FakeRecoveryCodeStore()
             val email = RecordingEmailUseCase(throwOnRecoveryMail = true)
 
-            // 발송 실패해도 예외를 밖으로 던지지 않는다(균일 응답 유지).
+            // A send failure does not throw outward (the uniform response is kept).
             service(query, store, email).requestRecovery("gone@example.test")
 
             assertEquals(1, store.issued.size)
@@ -187,7 +189,7 @@ class AccountRecoveryApplicationServiceTest {
             val store = FakeRecoveryCodeStore(storedHash = RecoveryCode.hash(validCode))
             val email = RecordingEmailUseCase()
 
-            // 사용자가 소문자/공백을 섞어 제출해도 정규화 후 일치해야 한다.
+            // A submit with lower case and spaces must still match after normalization.
             service(query, store, email).confirmRecovery("gone@example.test", "  abcd1234  ")
 
             assertEquals(listOf("user-gone"), query.restored)
@@ -231,14 +233,14 @@ class AccountRecoveryApplicationServiceTest {
     fun `confirm invalidates the code and fails once attempts exceed the max`() =
         runBlocking {
             val query = FakeUserQueryPort(mapOf("gone@example.test" to "user-gone"))
-            // 이미 최대치(5)까지 시도된 상태 — 다음 시도는 6이 되어 초과.
+            // Already at the maximum (5) attempts; the next attempt makes 6, over the limit.
             val store = FakeRecoveryCodeStore(storedHash = RecoveryCode.hash("ABCD1234"))
             store.attempts = 5
             val email = RecordingEmailUseCase()
 
             val ex =
                 assertFailsWith<DomainException> {
-                    // 코드가 맞더라도 시도 초과면 무효화 후 실패해야 한다.
+                    // Even with the right code, too many attempts must invalidate and then fail.
                     service(query, store, email).confirmRecovery("gone@example.test", "ABCD1234")
                 }
 
@@ -252,13 +254,13 @@ class AccountRecoveryApplicationServiceTest {
         runBlocking {
             val query = FakeUserQueryPort(mapOf("gone@example.test" to "user-gone"))
 
-            // 만료(find null)
+            // Expired (find returns null)
             val expiredEx =
                 assertFailsWith<DomainException> {
                     service(query, FakeRecoveryCodeStore(storedHash = null), RecordingEmailUseCase())
                         .confirmRecovery("gone@example.test", "ANYCODE1")
                 }
-            // 오코드
+            // Wrong code
             val wrongEx =
                 assertFailsWith<DomainException> {
                     service(query, FakeRecoveryCodeStore(storedHash = RecoveryCode.hash("ABCD1234")), RecordingEmailUseCase())

@@ -17,10 +17,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 
 /**
- * CommentService.addComment 발행 보강 검증(인프라 없음, fake 포트).
+ * Checks the publish enrichment of CommentService.addComment (no infrastructure, fake ports).
  *
- * 발행되는 CommentCreatedEvent 에 postAuthorId(=게시글 작성자), postTitle, content 가 채워지는지,
- * 그리고 post 조회 + comment 저장 DB 호출 2건이 단일 tx 블록 안에서 수행되는지(원자성)를 검증한다.
+ * Verifies that the published CommentCreatedEvent carries postAuthorId (= the post author), postTitle and content,
+ * and that the two database calls, the post lookup and the comment save, run inside one tx block (atomicity).
  */
 class CommentServicePublishTest {
     private class CapturingEventPublisher : EventPublisher {
@@ -54,7 +54,7 @@ class CommentServicePublishTest {
     @Test
     fun `publishes enriched CommentCreatedEvent with post author, title, content`() =
         runBlocking {
-            val post = Post(postId = "p-1", userId = "author-1", title = "게시글 제목", content = "본문")
+            val post = Post(postId = "p-1", userId = "author-1", title = "Post title", content = "Body")
             val publisher = CapturingEventPublisher()
             val service =
                 CommentService(
@@ -64,7 +64,7 @@ class CommentServicePublishTest {
                     txExecutor = NoopTxExecutor(),
                 )
 
-            val saved = service.addComment(postId = "p-1", userId = "commenter-1", content = "새 댓글")
+            val saved = service.addComment(postId = "p-1", userId = "commenter-1", content = "New comment")
 
             assertEquals(UserEventTopic.COMMENT_CREATED, publisher.capturedTopic)
             val event = publisher.capturedData as CommentCreatedEvent
@@ -72,8 +72,8 @@ class CommentServicePublishTest {
             assertEquals("p-1", event.postId)
             assertEquals("commenter-1", event.userId)
             assertEquals("author-1", event.postAuthorId)
-            assertEquals("게시글 제목", event.postTitle)
-            assertEquals("새 댓글", event.content)
+            assertEquals("Post title", event.postTitle)
+            assertEquals("New comment", event.content)
         }
 
     @Test

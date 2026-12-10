@@ -17,10 +17,10 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
 /**
- * cascade 삭제가 어댑터에서 서비스 작업 단위로 이전됐음을 검증하는 단위 테스트.
- * PostService.delete 는 단일 tx 블록에서 postCommandPort.deleteById 와
- * commentCommandPort.deleteByPostId 를 함께 호출해야 하고(오케스트레이션),
- * 인가 실패(비소유자) 시에는 둘 다 호출되지 않아야 한다.
+ * Unit test checking that the cascade delete moved from the adapter to the service unit of work.
+ * PostService.delete must call postCommandPort.deleteById and
+ * commentCommandPort.deleteByPostId together in one tx block (orchestration),
+ * and neither may be called when authorization fails (not the owner).
  */
 class PostServiceCascadeDeleteTest {
     private class FakePostPorts(

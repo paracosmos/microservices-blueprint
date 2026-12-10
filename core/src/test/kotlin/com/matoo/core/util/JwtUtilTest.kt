@@ -11,14 +11,14 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * 순수 단위 테스트(Spring 미로딩): JwtUtil 의 생성↔검증 라운드트립과 방어 동작을 검증한다.
+ * Pure unit test (no Spring): checks JwtUtil's create/validate round trip and its defensive behaviour.
  *
- * ES256 키는 네트워크/파일 없이 런타임에 생성한다. JwtUtil.getPublicKeyFromString/
- * getPrivateKeyFromString 은 PEM 헤더와 공백을 제거 후 Base64 디코드하므로,
- * 헤더 없는 raw Base64(X509 public / PKCS8 private)를 그대로 넣어도 동작한다.
+ * ES256 keys are generated at runtime, with no network or files. JwtUtil.getPublicKeyFromString/
+ * getPrivateKeyFromString strip the PEM header and whitespace before Base64 decoding,
+ * so raw Base64 without a header (X509 public / PKCS8 private) works as is.
  */
 class JwtUtilTest {
-    private val ttl = 60 * 1000L // 1분
+    private val ttl = 60 * 1000L // 1 minute
 
     private fun generateKeyPair(): KeyPair =
         KeyPairGenerator
@@ -41,7 +41,7 @@ class JwtUtilTest {
     @Test
     fun `expired token is rejected`() {
         val kp = generateKeyPair()
-        // ttl 음수 → 이미 과거에 만료된 토큰
+        // Negative ttl -> a token that already expired
         val token = JwtUtil.generateToken(subject = "user-1", privateKeyString = kp.privatePem(), ttl = -1000L)
 
         assertFalse(JwtUtil.validateToken(token, kp.publicPem()))
@@ -64,7 +64,7 @@ class JwtUtilTest {
         val keyB = generateKeyPair()
         val token = JwtUtil.generateToken(subject = "user-1", privateKeyString = keyA.privatePem(), ttl = ttl)
 
-        // keyA 로 서명했으나 keyB 공개키로 검증 → 서명 불일치
+        // Signed with keyA but verified with keyB's public key -> signature mismatch
         assertFalse(JwtUtil.validateToken(token, keyB.publicPem()))
     }
 
@@ -90,9 +90,9 @@ class JwtUtilTest {
         val kp = generateKeyPair()
         val token = JwtUtil.generateToken(subject = "user-1", privateKeyString = kp.privatePem(), ttl = ttl)
 
-        // getPublicKeyFromString 은 잘못된 입력에서 예외를 전파한다(try/catch 없음).
+        // getPublicKeyFromString propagates the exception on bad input (no try/catch).
         assertFails { JwtUtil.getPublicKeyFromString("not-a-valid-base64-!!!") }
-        // validateToken 은 내부에서 파싱 예외를 잡아 false 를 반환한다.
+        // validateToken catches the parse exception internally and returns false.
         assertFalse(JwtUtil.validateToken(token, "not-a-valid-base64-!!!"))
     }
 }

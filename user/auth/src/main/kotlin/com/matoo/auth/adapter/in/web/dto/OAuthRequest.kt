@@ -5,7 +5,7 @@ import io.swagger.v3.oas.annotations.media.Schema
 
 data class OAuthRequest(
     @field:Schema(
-        description = "OAuth 제공자로부터 발급받은 인가 코드",
+        description = "Authorization code issued by the OAuth provider",
         example = "4/0AeaYSHA...",
         requiredMode = Schema.RequiredMode.REQUIRED,
     )
@@ -17,7 +17,7 @@ data class OAuthRequest(
     )
     val codeVerifier: String,
     @field:Schema(
-        description = "OAuth 제공자 종류",
+        description = "OAuth provider type",
         example = "GOOGLE",
         requiredMode = Schema.RequiredMode.REQUIRED,
     )

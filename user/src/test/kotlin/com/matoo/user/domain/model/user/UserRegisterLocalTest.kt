@@ -9,13 +9,13 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
- * 보안 회귀 테스트(결함 1): 재가입 시 비밀번호 덮어쓰기(계정 탈취) 방지.
+ * Security regression test (defect 1): no password overwrite (account takeover) on re-registration.
  *
- * 과거에는 registerLocal 이 기존 LOCAL 비밀번호를 무조건 덮어써, 익명 재가입 요청으로
- * 남의 계정 비밀번호를 재설정할 수 있었다. 수정 후 도메인 불변식은 LOCAL provider 가
- * 이미 있으면 registerLocal 을 거부하고 비밀번호를 절대 변경하지 않는다.
+ * registerLocal used to overwrite an existing LOCAL password unconditionally, so an anonymous re-registration
+ * could reset someone else's password. After the fix, the domain invariant rejects registerLocal when a LOCAL provider
+ * already exists and never changes the password.
  *
- * 외부 인프라가 필요 없는 순수 도메인 단위 테스트다.
+ * A pure domain unit test with no external infrastructure.
  */
 class UserRegisterLocalTest {
     @Test
@@ -39,13 +39,13 @@ class UserRegisterLocalTest {
             }
 
         assertEquals("local provider already registered", ex.message)
-        // 핵심: 두 번째 등록 시도가 실패해도 원래 비밀번호는 절대 바뀌지 않는다.
+        // Core: even when the second registration fails, the original password never changes.
         assertEquals("ENC_ORIGINAL", user.encodedPassword())
     }
 
     @Test
     fun `registerLocal on an account that already has a LOCAL provider keeps the stored password`() {
-        // retrieve 로 이미 LOCAL 비밀번호를 보유한 계정을 복원한다(계정 탈취 시나리오 재현).
+        // Restore an account that already has a LOCAL password with retrieve (reproduces the takeover scenario).
         val existingLocal =
             Provider(
                 providerId = "p-1",

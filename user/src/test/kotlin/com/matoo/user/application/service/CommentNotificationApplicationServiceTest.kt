@@ -18,10 +18,10 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * CommentNotificationApplicationService 단위 테스트(인프라 없음, fake 포트).
+ * CommentNotificationApplicationService unit test (no infrastructure, fake ports).
  *
- * ack 정책 검증이 핵심: 리스너에 재클레임 기구가 없어 false 는 PEL 누수이므로, 처리 불가(구 이벤트,
- * 수신자 미존재)·발송 실패도 모두 ack(true)여야 한다. 자기 댓글은 발송 없이 정상 no-op(ack true).
+ * The ack policy is the core: the listener has no reclaim, so false leaks the PEL. Unprocessable cases (old events,
+ * missing receiver) and send failures must all ack (true). An own comment is a normal no-op without sending (ack true).
  */
 class CommentNotificationApplicationServiceTest {
     private class FakeUserQueryPort(
@@ -119,8 +119,8 @@ class CommentNotificationApplicationServiceTest {
     private fun command(
         postAuthorId: String?,
         commenterId: String = "commenter-1",
-        postTitle: String? = "제목",
-        content: String? = "댓글 내용",
+        postTitle: String? = "Title",
+        content: String? = "Comment text",
     ) = CommentNotificationCommand(
         commentId = "c-1",
         postId = "p-1",
@@ -138,8 +138,8 @@ class CommentNotificationApplicationServiceTest {
             val query =
                 FakeUserQueryPort(
                     mapOf(
-                        "author-1" to user("author-1", "author@example.test", "글쓴이"),
-                        "commenter-1" to user("commenter-1", "commenter@example.test", "댓글러"),
+                        "author-1" to user("author-1", "author@example.test", "Author"),
+                        "commenter-1" to user("commenter-1", "commenter@example.test", "Commenter"),
                     ),
                 )
 
@@ -147,9 +147,9 @@ class CommentNotificationApplicationServiceTest {
 
             assertTrue(ack)
             assertEquals(listOf("author@example.test"), email.sentTo)
-            assertEquals("글쓴이", email.lastReceiverName)
-            assertEquals("댓글러", email.lastCommenterName)
-            assertEquals("제목", email.lastPostTitle)
+            assertEquals("Author", email.lastReceiverName)
+            assertEquals("Commenter", email.lastCommenterName)
+            assertEquals("Title", email.lastPostTitle)
             assertEquals("https://example.test/posts/p-1", email.lastPostUrl)
             assertEquals(listOf("author-1"), push.sentUserIds)
         }
@@ -161,7 +161,7 @@ class CommentNotificationApplicationServiceTest {
             val push = RecordingPushUseCase()
             val query =
                 FakeUserQueryPort(
-                    mapOf("author-1" to user("author-1", "author@example.test", "글쓴이")),
+                    mapOf("author-1" to user("author-1", "author@example.test", "Author")),
                 )
 
             val ack =
@@ -209,8 +209,8 @@ class CommentNotificationApplicationServiceTest {
             val query =
                 FakeUserQueryPort(
                     mapOf(
-                        "author-1" to user("author-1", "author@example.test", "글쓴이"),
-                        "commenter-1" to user("commenter-1", "commenter@example.test", "댓글러"),
+                        "author-1" to user("author-1", "author@example.test", "Author"),
+                        "commenter-1" to user("commenter-1", "commenter@example.test", "Commenter"),
                     ),
                 )
 
@@ -228,8 +228,8 @@ class CommentNotificationApplicationServiceTest {
             val query =
                 FakeUserQueryPort(
                     mapOf(
-                        "author-1" to user("author-1", "author@example.test", "글쓴이"),
-                        "commenter-1" to user("commenter-1", "commenter@example.test", "댓글러"),
+                        "author-1" to user("author-1", "author@example.test", "Author"),
+                        "commenter-1" to user("commenter-1", "commenter@example.test", "Commenter"),
                     ),
                 )
 

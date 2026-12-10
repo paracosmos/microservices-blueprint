@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestPart
 import org.springframework.web.bind.annotation.RestController
 
-@Tag(name = "Board File", description = "게시판 파일 업로드/삭제 API (인증 필요)")
+@Tag(name = "Board File", description = "Board file upload and delete API (authentication required)")
 @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 @Validated
 @RestController
@@ -32,7 +32,7 @@ import org.springframework.web.bind.annotation.RestController
 class BoardFileController(
     private val fileUseCase: FileUseCase,
 ) {
-    @Operation(summary = "파일 직접 업로드", description = "멀티파트 파일을 직접 업로드한다. local 프로파일에서만 노출된다.")
+    @Operation(summary = "Upload a file directly", description = "Uploads a multipart file directly. Exposed only in the local profile.")
     @Profile("local")
     @PostMapping
     suspend fun uploadFile(
@@ -43,7 +43,7 @@ class BoardFileController(
         return ResponseEntity.ok(file)
     }
 
-    @Operation(summary = "파일 삭제", description = "본인이 업로드한 파일을 삭제한다.")
+    @Operation(summary = "Delete a file", description = "Deletes a file the caller uploaded.")
     @DeleteMapping("/{fileId}")
     suspend fun uploadFile(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
@@ -53,7 +53,7 @@ class BoardFileController(
         return ResponseEntity.ok().build()
     }
 
-    @Operation(summary = "업로드 presign 발급", description = "클라이언트 직접 업로드용 presigned URL 을 발급하고 파일 메타를 선등록한다.")
+    @Operation(summary = "Issue an upload presign", description = "Presigns a URL for a direct client upload and pre-registers the file.")
     @PostMapping("/presign")
     suspend fun presign(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
@@ -64,7 +64,7 @@ class BoardFileController(
         return ResponseEntity.status(HttpStatus.CREATED).body(body)
     }
 
-    @Operation(summary = "presign 업로드 콜백", description = "presign 업로드 완료 후 파일 상태를 확정(ACTIVE)한다.")
+    @Operation(summary = "Presign upload callback", description = "Confirms the file state (ACTIVE) after a presigned upload completes.")
     @PostMapping("/presign/{fileId}/callback")
     suspend fun presignCallback(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,

@@ -8,17 +8,17 @@ import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.reactive.server.WebTestClient
 
 /**
- * 운영 기본 노출 매트릭스 검증(오프라인).
+ * Checks the default production exposure matrix (offline).
  *
- * board 는 WebFlux 앱이라 RANDOM_PORT 로 Netty 리액티브 서버가 기동되고,
- * Spring Boot 가 그 서버에 바인딩된 WebTestClient 를 자동 구성한다.
+ * board is a WebFlux app, so RANDOM_PORT starts a reactive Netty server,
+ * and Spring Boot auto-configures a WebTestClient bound to that server.
  *
- * application.yml 의 운영 기본값:
+ * The production defaults in application.yml are
  *   management.endpoints.web.exposure.include = health,info,prometheus
- * 이므로 health/prometheus 는 노출, env 등 그 밖의 엔드포인트는 미노출(404)이어야 한다.
+ * so health/prometheus must be exposed and other endpoints such as env must not be (404).
  *
- * 집계 /actuator/health 는 application-test.yml 에서 redis 헬스 인디케이터를
- * 비활성화(management.health.redis.enabled=false)했기 때문에 오프라인에서도 200(UP)이다.
+ * The aggregate /actuator/health is 200 (UP) offline because application-test.yml disables
+ * the redis health indicator (management.health.redis.enabled=false).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")

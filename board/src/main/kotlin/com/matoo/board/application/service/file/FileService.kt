@@ -93,12 +93,12 @@ class FileService(
         fileId: String,
     ): Boolean {
         val file = txExecutor.readTx { fileQueryPort.findById(fileId) } ?: return false
-        // 소유자만 삭제 가능(IDOR 방지). 소유자 미지정(null) 파일은 허용.
+        // Only the owner can delete (IDOR prevention). Files without an owner (null) are allowed.
         file.assertDeletableBy(userId)
-        // 스토리지를 먼저 삭제(S3 delete 는 멱등) → DB soft-delete 순서.
-        // 성공 응답은 실제 바이트 삭제를 보장한다(개인정보/보존 관점).
-        // 스토리지 삭제 실패 시 예외로 요청이 실패하고 아무것도 커밋되지 않아 재시도 안전.
-        // DB 삭제가 그 뒤 실패하면 행이 남아 재시도 가능하며, 재시도 시 스토리지 삭제는 멱등 no-op.
+        // Delete from storage first (S3 delete is idempotent), then soft-delete in the database.
+        // A success response guarantees the bytes are really deleted (privacy and retention).
+        // If the storage delete fails, the request fails with an exception and nothing is committed, so a retry is safe.
+        // If the database delete fails after that, the row remains for a retry, and the storage delete on retry is an idempotent no-op.
         storagePort.delete(file.storageKey)
         txExecutor.tx { fileCommandPort.deleteById(fileId) }
         return true
@@ -145,8 +145,8 @@ class FileService(
         fileId: String,
     ): FileInfo? {
         val file = txExecutor.readTx { fileQueryPort.findById(fileId) } ?: return null
-        // 소유자 검사를 ACTIVE 반환보다 먼저 수행해야 타인의 fileId 로 storageKey/fileName/mimeType 이 유출되지 않는다(IDOR 방지).
-        // 소유자 미지정(null) 파일은 계속 허용한다.
+        // Check the owner before returning ACTIVE, so another user's fileId cannot leak storageKey/fileName/mimeType (IDOR prevention).
+        // Files without an owner (null) are still allowed.
         if (!file.isReadableBy(userId)) return null
         if (file.status == FileStatus.ACTIVE) return file.toFileInfo()
 

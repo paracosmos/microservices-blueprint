@@ -19,15 +19,15 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
- * 보안 회귀 테스트(결함 1): signupLocal 은 이미 활성 계정이 존재하는 이메일을 CONFLICT 로 거부하고,
- * 그 과정에서 기존 계정의 비밀번호를 절대 저장/덮어쓰지 않아야 한다.
+ * Security regression test (defect 1): signupLocal must reject with CONFLICT an email that already has an active account,
+ * and must never save or overwrite the existing account's password on the way.
  *
- * port/out 을 손수 작성한 fake 로 대체한 application 서비스 단위 테스트다(외부 인프라 불필요).
- * 목킹 프레임워크 대신 fake 를 쓴 이유: suspend + withContext 경로를 결정론적으로 검증하고,
- * "save 가 호출되지 않았음"을 명시적으로 기록하기 위함.
+ * An application service unit test with port/out replaced by hand-written fakes (no external infrastructure).
+ * Fakes instead of a mocking framework: to check the suspend + withContext path deterministically
+ * and to record explicitly that "save was not called".
  */
 class UserApplicationServiceSignupLocalTest {
-    /** 요청 raw password 를 "enc:" 접두로 인코딩하는 결정론적 fake. */
+    /** Deterministic fake that encodes the raw request password with an "enc:" prefix. */
     private class FakePasswordEncoder : PasswordEncoder {
         override fun encode(rawPassword: CharSequence?): String = "enc:$rawPassword"
 
@@ -37,7 +37,7 @@ class UserApplicationServiceSignupLocalTest {
         ): Boolean = encodedPassword == "enc:$rawPassword"
     }
 
-    /** findByEmail 결과를 주입하고 save 호출을 기록하는 fake. */
+    /** Fake that injects the findByEmail result and records save calls. */
     private class FakePorts(
         private val existing: User?,
     ) : UserQueryPort,
@@ -85,7 +85,7 @@ class UserApplicationServiceSignupLocalTest {
 
         assertEquals(ErrorCode.CONFLICT, ex.errorCode)
         assertTrue(ex.message?.contains("EMAIL_ALREADY_REGISTERED") == true)
-        // 핵심: 충돌 시 어떤 저장도 발생하지 않아 기존 비밀번호가 보존된다.
+        // Core: on conflict nothing is saved, so the existing password is kept.
         assertTrue(ports.saved.isEmpty(), "save must not be called when the email already exists")
         assertEquals("enc:ORIGINAL", existing.encodedPassword())
     }

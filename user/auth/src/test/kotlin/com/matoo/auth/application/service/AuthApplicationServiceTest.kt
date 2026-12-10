@@ -18,9 +18,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 /**
- * fake 포트로 대체한 application 서비스 단위 테스트(외부 인프라 불필요).
- * 로컬 로그인/OAuth 토큰 발급 오케스트레이션을 검증한다: 하위 포트에 전달되는 인자,
- * claims 구성, 토큰 발급 subject, 반환 TokenPair, 그리고 포트 실패 전파.
+ * An application service unit test with fake ports (no external infrastructure).
+ * Checks the local sign-in / OAuth token orchestration: arguments passed to the lower ports,
+ * the claims, the token subject, the returned TokenPair, and propagation of port failures.
  */
 class AuthApplicationServiceTest {
     private class FakeUserClientPort(
@@ -91,13 +91,13 @@ class AuthApplicationServiceTest {
                 service(user, token = token).auth(AuthRequestModel(email = "login@example.com", password = "secret12!"))
             }
 
-        // signinLocal 에 EmailType/PasswordType 로 감싸 전달
+        // Passed to signinLocal wrapped in EmailType/PasswordType
         assertEquals("login@example.com", user.localRequest?.email?.value)
         assertEquals("secret12!", user.localRequest?.password?.value)
-        // 토큰 발급 subject = SigninResponse.userId, claims 에 email 포함
+        // Token subject = SigninResponse.userId, claims include email
         assertEquals("user-1", token.subject)
         assertEquals("login@example.com", token.claims?.get("email"))
-        // TokenPair 매핑
+        // TokenPair mapping
         assertEquals("access-tok", result.accessToken)
         assertEquals("refresh-tok", result.refreshToken)
     }
@@ -115,7 +115,7 @@ class AuthApplicationServiceTest {
                 )
             }
 
-        // 외부 유저정보 → signinOAuth 요청 매핑
+        // External user info -> signinOAuth request mapping
         assertEquals(oauth.info.email, user.oauthRequest?.email?.value)
         assertEquals(OAuthProvider.GOOGLE, user.oauthRequest?.oauthProvider)
         assertEquals(oauth.info.id, user.oauthRequest?.providerUid)

@@ -17,14 +17,14 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
-@Tag(name = "Push", description = "웹푸시 API (구독, 구독 해제, 테스트 발송)")
+@Tag(name = "Push", description = "Web push API (subscribe, unsubscribe, test send)")
 @SecurityRequirement(name = "bearerAuth")
 @RestController
 @RequestMapping("/api/v1/user/push")
 class PushController(
     private val pushUseCase: PushUseCase,
 ) {
-    @Operation(summary = "웹푸시 구독", description = "호출자(X-User-Id)의 웹푸시 구독 정보를 등록한다.")
+    @Operation(summary = "Subscribe to web push", description = "Registers the caller's (X-User-Id) web push subscription.")
     @PostMapping("/subscribe")
     suspend fun subscribe(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
@@ -41,7 +41,7 @@ class PushController(
         return ResponseEntity.status(HttpStatus.CREATED).build()
     }
 
-    @Operation(summary = "웹푸시 구독 해제", description = "지정한 endpoint 의 구독을 비활성화한다.")
+    @Operation(summary = "Unsubscribe from web push", description = "Deactivates the subscription for the given endpoint.")
     @DeleteMapping("/subscribe")
     suspend fun unsubscribe(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
@@ -51,7 +51,7 @@ class PushController(
         return ResponseEntity.noContent().build()
     }
 
-    @Operation(summary = "웹푸시 테스트 발송", description = "호출자(X-User-Id)에게 테스트 푸시 알림을 발송한다.")
+    @Operation(summary = "Send a test web push", description = "Sends a test push notification to the caller (X-User-Id).")
     @PostMapping("/test-send")
     suspend fun testSend(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,

@@ -13,15 +13,15 @@ class OpenApiConfig {
         const val BEARER_AUTH = "bearerAuth"
     }
 
-    // JWT Bearer 스킴만 컴포넌트로 등록하고, 실제 인증 요구는 각 핸들러의 @SecurityRequirement 로 지정한다.
-    // (전역 SecurityRequirement 를 걸면 공개 엔드포인트에도 잠금이 표시되므로 걸지 않는다.)
+    // Register only the JWT Bearer scheme as a component; each handler declares the actual requirement with @SecurityRequirement.
+    // (A global SecurityRequirement would show a lock on public endpoints too, so none is set.)
     @Bean
     fun openAPI(): OpenAPI =
         OpenAPI()
             .info(
                 Info()
                     .title("Board API")
-                    .description("게시판 서비스 API 문서")
+                    .description("Board service API documentation")
                     .version("v1"),
             ).components(
                 Components().addSecuritySchemes(

@@ -13,5 +13,5 @@ interface PushSubscriptionCommandPort {
         endpoint: String,
     )
 
-    fun deactivateByEndpointGlobal(endpoint: String) // 전송 실패 시 정리용
+    fun deactivateByEndpointGlobal(endpoint: String) // cleanup after a send failure
 }

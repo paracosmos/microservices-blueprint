@@ -17,7 +17,7 @@ class OpenApiConfig {
                 Info()
                     .title("User Service API")
                     .version("v1")
-                    .description("matoo-api 사용자 서비스. 회원가입/탈퇴/복구, 약관, 웹푸시 구독 엔드포인트를 제공한다."),
+                    .description("matoo-api user service: sign-up, withdrawal and recovery, terms, and web push subscriptions."),
             ).components(
                 Components().addSecuritySchemes(
                     bearerSchemeName,

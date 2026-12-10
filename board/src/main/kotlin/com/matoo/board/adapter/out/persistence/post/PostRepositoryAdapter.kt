@@ -22,8 +22,8 @@ class PostRepositoryAdapter(
     override fun findById(id: IdType): Post? = postJpaRepository.findByIdOrNull(id)?.let { postMapper.toDomain(it) }
 
     override fun deleteById(id: IdType) {
-        // post 만 soft-delete 한다. 동일 postId 댓글의 cascade 정리는 PostService.delete 의
-        // 단일 트랜잭션 블록(CommentCommandPort.deleteByPostId)에서 함께 원자화된다.
+        // Soft-deletes the post only. Cascading cleanup of the same postId's comments happens atomically in
+        // PostService.delete's single transaction block (CommentCommandPort.deleteByPostId).
         postJpaRepository.softDeleteById(id)
     }
 }
