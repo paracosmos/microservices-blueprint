@@ -188,7 +188,17 @@ static_resources:
                         - match: { path_separated_prefix: /api/v1/user }
                           route: { cluster: user, timeout: 30s }
                         - match: { path_separated_prefix: /api/v1/board }
-                          route: { cluster: board, timeout: @BOARD_TIMEOUT@ }
+                          route:
+                            cluster: board
+                            timeout: @BOARD_TIMEOUT@
+                            # board stops when idle. Until it listens again the
+                            # request that woke it gets 502 or a refused
+                            # connection; retry within the route timeout.
+                            retry_policy:
+                              retry_on: connect-failure,retriable-status-codes
+                              retriable_status_codes: [502, 503]
+                              num_retries: 20
+                              retry_back_off: { base_interval: 2s, max_interval: 10s }
                         - match: { prefix: / }
                           direct_response: *not_found
                       response_headers_to_add:

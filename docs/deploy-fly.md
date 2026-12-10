@@ -9,51 +9,59 @@
 | `matoo-board` | Private (Flycast `matoo-board.flycast`) | REST :80 | Stops when idle |
 
 - Region: `nrt` (Tokyo). fly has no Seoul region.
-- Machines: one `shared-cpu-1x` per app (`--ha=false`). The edge has 256MB, user and board have 512MB (see "Why not 256MB" below).
-- Images: user and board are GraalVM native images that share `deploy/docker/Dockerfile` through the `SERVICE` build argument. The edge uses `deploy/envoy/Dockerfile` (the official distroless Envoy image plus the rendered config). An image is built once, pushed to the registry, and that same image is deployed with `fly deploy --image` (see "Image build" below).
+- Machines: one `shared-cpu-1x` per app (`--ha=false`), 256MB each.
+- Images: user and board are GraalVM native images built from `deploy/docker/Dockerfile` (target `native`). The edge uses `deploy/envoy/Dockerfile` (the official distroless Envoy image plus the rendered config). The GitHub Actions workflow `fly` builds the images, tests them, and deploys those same images with `fly deploy --image` (see "Image build" below).
 - The layout matches local and K8s (Envoy + user + board).
 - Trade-off (cost): a single edge machine is a single point of failure. On K8s, Envoy Gateway can run replicas.
 
-## Why native images
+## Image mode: native only for fly
 
-On the JVM, user died of OOM while starting in a 256MB container. Even with a smaller heap, the non-heap memory (metaspace, code cache, thread stacks, Netty direct buffers) is about 220MB, so it does not fit in 256MB (measured 2026-12-09). So the services are built as Spring AOT + GraalVM native images. Measurements are under "Verification status" below.
-
-- Trade-off (build time): native compilation takes several minutes per service and needs 12GB of memory on the build machine (OOM confirmed at 8GB). CI is slower and heavier than with JVM jars.
-- Trade-off (reflection): a native image includes only the classes visible at build time. Reflection, proxies and resources must be registered by Spring AOT hints or the GraalVM reachability metadata repository. After adding a library, check again with a native build and the E2E run.
-
-## Why not 256MB
-
-In a local Docker 256MB limit, the native images start in 0.3 to 0.6 seconds and use 103 to 124MiB. On a fly 256MB VM, though, startup took 96 seconds. A fly machine's kernel shares the same 256MB, so the code pages of the binary (user 387MB, board 340MB) cannot all stay in memory and are read from disk again and again (measured 2026-12-10, board).
-
-| Attempt | board startup |
+| | |
 |---|---|
-| 256MB | 96 to 104 s |
-| 256MB + 512MB swap (`swap_size_mb`) | 96 s |
-| 256MB + 64MB heap (`-Xmx64m`) | 54 s |
-| 256MB + size-optimized build (`-Os`, binary about 20% smaller) | 78 s |
-| 512MB | 8 s |
+| Standard | Build once, test that artifact, deploy the same artifact |
+| This repository | Local builds (compose, minikube, Jenkins) are JVM images; fly gets GraalVM native images |
+| Why | GraalVM is used for one reason: the services fit 256MB fly machines (the JVM dies of OOM in 256MB). A native build needs about 10.5GB and 10 to 15 minutes, too heavy for every local build |
+| How the gap is covered | The fly workflow tests the native images it built (`scripts/e2e/images.sh`, 256MB limit, behind Envoy) and deploys exactly those images. A native-only fault (a missing reflection hint) fails there, before the deploy |
 
-- Trade-off (cost): user and board run with 512MB. board stops when idle and its first request waits for startup, so a startup of tens of seconds is not acceptable. 512MB costs about $1.30 more per machine per month than 256MB (estimate from the fly price list).
-- `-Os` can be turned on with `NATIVE_IMAGE_EXTRA=-Os` but is off by default: it did not make 256MB work, and it slows execution.
+`FLY_IMAGE_MODE` switches fly to the JVM in one place: the repository variable or the workflow input (`.env.fly` for a local deploy). It sets the Dockerfile target and the machine memory together:
+
+| `FLY_IMAGE_MODE` | Image | Machine memory | Telemetry |
+|---|---|---|---|
+| `native` (default) | GraalVM native, `-Os`, heap `-Xmx64m` | 256MB | direct (Alloy does not fit next to it) |
+| `jvm` | Spring Boot jar on a JRE | 512MB | Alloy sidecar |
+
+To drop GraalVM entirely, set the repository variable `FLY_IMAGE_MODE=jvm`. Nothing else changes; local builds are JVM already.
+
+## Startup in 256MB
+
+In a local Docker 256MB limit the native images start in under a second. On a fly 256MB machine they start in minutes: the machine's kernel shares the 256MB, so the code pages of the binary cannot all stay in memory and are read from disk again and again.
+
+| Measured on fly (shared-cpu-1x, nrt) | board | user |
+|---|---|---|
+| 256MB, default build (2026-12-10 morning) | 96 to 104 s | did not finish within 5 minutes |
+| 256MB, `-Os` build and `-Xmx64m` heap (2026-12-10 evening) | 50 s | 226 s |
+| 512MB (reference) | 8 s | |
+
+- Decision: 256MB native, startup time accepted. The services only need to serve once started. The health checks wait 180 s (`grace_period`), and `fly deploy` waits up to 10 minutes.
+- board stops when idle. The request that wakes it waits: the edge retries board for up to 150 s (`ENVOY_BOARD_TIMEOUT`, retry on 502/503 and refused connections).
+- Limit (trial account): fly stops every machine after 5 minutes on a trial account. user then serves for about 80 s per 5 minutes before it is stopped and starts again. Add a payment method to lift the limit; then user stays up.
+- With the Alloy sidecar in the same 256MB machine, board had not started after 5 minutes. Native mode therefore sends telemetry directly (`FLY_TELEMETRY` is overridden), and a machine left from sidecar mode is replaced on the next deploy.
 
 ## Image build
 
 GraalVM does not cross-compile. fly runs linux/amd64, so the build must run on an amd64 machine.
 
 - An emulated build on Apple Silicon fails. It spent 72% of 24 minutes in GC until the GraalVM watchdog stopped the build for "no progress" (2026-12-09).
-- fly's remote builder has about 4GB of memory, too little for a native build (up to about 10GB).
-- Decision (an exception to building locally): only the amd64 native image build runs on a GitHub Actions standard runner (amd64, 16GB). It is free for a public repository. The images stay as run artifacts (kept 7 days), and the deploy runs locally.
+- fly's remote builder has about 4GB of memory, too little for a native build (peak about 10.5GB with `-Os`; up to 14GB with a 12GB heap).
+- Decision (an exception to building locally): the fly images are built on a GitHub Actions standard runner (amd64, 16GB). It is free for a public repository.
 
-```sh
-gh workflow run native-images.yml          # or push an images-<name> tag
-gh run list -w native-images               # find the run id
-scripts/fly/load-images.sh <run-id>        # download and docker load
-TAG=<commit short sha> SKIP_BUILD=1 scripts/fly/deploy.sh
-```
+Workflow `.github/workflows/fly.yml` (Actions > fly > Run workflow):
 
-Build time (whole GitHub Actions job, 2026-12-09): user 11 to 14 minutes, board 12 to 13 minutes. The two services build in parallel. The native build heap is 12GB (`NATIVE_IMAGE_XMX=12g`); with an 8GB heap, board ran out of heap.
+1. build: user and board in parallel, `linux/amd64`, the image mode's Dockerfile target. Native: about 10 to 15 minutes each; JVM: about 3 minutes
+2. test: `scripts/e2e/images.sh` runs both images with the memory fly gives them (native 256m: user 83MiB, board 55MiB), behind Envoy, and runs the smoke test
+3. deploy (unless turned off): writes `.env.fly` from the `ENV_FLY` secret and runs `scripts/fly/deploy.sh` with `SKIP_BUILD=1`, then the smoke test against `https://<prefix>-edge.fly.dev`
 
-With an amd64 (Linux) machine, `scripts/fly/deploy.sh` builds and deploys locally. The build machine needs 12GB of memory or more.
+The images are kept as run artifacts for 7 days. To deploy them from your own machine instead: `scripts/fly/load-images.sh <run-id>`, then `TAG=<tag> SKIP_BUILD=1 scripts/fly/deploy.sh`.
 
 ## Prerequisites
 
@@ -68,7 +76,7 @@ With an amd64 (Linux) machine, `scripts/fly/deploy.sh` builds and deploys locall
 |---|---|
 | `USER_DATABASE_URL`, `BOARD_DATABASE_URL` (`postgres://`) | `APP__DATABASE__URL`, with `currentSchema=<prefix>_user` or `<prefix>_board` added |
 | `REDIS_URL` | `APP__EVENTS__REDIS__URL` |
-| (none, generated in `.keys/`) | `APP__AUTH__JWT__PRIVATE_KEY_PEM` (`scripts/gen-jwt-keys.sh`, the same script as Rust) |
+| `APP__AUTH__JWT__PRIVATE_KEY_PEM` (optional, one line with `\n`) | As it is. Empty: generated once in `.keys/` (`scripts/gen-jwt-keys.sh`, the same script as Rust). Set it for the workflow, where `.keys/` does not persist, or every deploy signs everyone out |
 | `APP__AUTH__OAUTH__GOOGLE__*`, `APP__AUTH__OAUTH__APPLE__*` | As they are (user) |
 | `OTLP_ENDPOINT`, `OTLP_AUTHORIZATION` | Sidecar: `GRAFANA_OTLP_*` for Alloy only. Direct: `APP__TELEMETRY__OTLP__*`. Sampling 1.0 |
 | `OPENSEARCH_URL` | `APP__TELEMETRY__LOG__OPENSEARCH__URL`, retention 3 days |
@@ -86,6 +94,8 @@ With an amd64 (Linux) machine, `scripts/fly/deploy.sh` builds and deploys locall
 
 ## Deploy
 
+The usual path is the workflow above. The script works from your own machine too (an amd64 machine with 12GB or more for a native build):
+
 ```sh
 scripts/fly/deploy.sh                          # amd64 build -> secrets -> deploy user, board, edge
 scripts/fly/deploy.sh edge                     # one app only
@@ -96,7 +106,7 @@ What the script does:
 
 1. `fly apps create` if the app does not exist. Images are pushed as `registry.fly.io/<app>:<tag>` and deployed with `fly deploy --image`
 2. Converts the `.env.fly` keys as in the table above and runs `fly secrets import --stage` per service (applied on the next deploy). Empty values are skipped
-3. user and board get private addresses only, with `--no-public-ips --flycast`. Flyway runs the database migrations when each service starts
+3. user and board get private addresses only, with `--no-public-ips --flycast`, and the machine memory of the image mode (`--vm-memory`). Flyway runs the database migrations when each service starts
 4. With `FLY_TELEMETRY=sidecar` (the default when `OTLP_ENDPOINT` is set), user and board run as multi-container Machines with Grafana Alloy (`deploy/fly/alloy/config.alloy`); see Observability
 5. The edge renders its Envoy config with `scripts/envoy/render.sh`. The upstreams are `<prefix>-user.flycast` and `<prefix>-board.flycast`, CORS comes from `CORS_ALLOWED_ORIGINS`. The config is baked into the image and deployed. user publishes the public key as JWKS, so the edge holds no secret
 
@@ -109,20 +119,20 @@ fly logs -a matoo-user
 
 ## Verification status
 
-2026-12-10: deployed the amd64 images built on GitHub Actions (commit bdd2788) as built, with the Rust names (`APP_PROFILE`, `APP__DATABASE__URL`, `APP__EVENTS__REDIS__URL`, RS256 `APP__AUTH__JWT__PRIVATE_KEY_PEM`) and `FLY_TELEMETRY=sidecar`.
+2026-12-10, through the workflow (native, 256MB, commit 3ecd4bd):
 
-- `EDGE=https://matoo-edge.fly.dev scripts/e2e/smoke.sh`: all 14 checks passed (sign-up, sign-in, posts, comments, RSA JWKS, refresh token refused, internal path blocking).
-- Alloy sidecar: its own metrics (`otelcol_exporter_sent_*` on 127.0.0.1:12345) showed the spans and log records it received from the service all sent to Grafana Cloud, none failed. Before Alloy is ready the service logs `Failed to export` to stdout; these stay out of Sentry.
-- user and board at 512MB with Alloy in the same Machine: no out-of-memory restarts.
-- Earlier (commit e8f5459, direct mode): Grafana Cloud showed the logs (Loki) and traces (Tempo), and Sentry the ERROR events.
+- build and test jobs passed: the native images ran in 256m behind Envoy and passed every smoke check (user 83MiB, board 55MiB).
+- On fly, user started in 226 s and board in 50 s; the JWKS and the board list answered through the edge. The full smoke test did not pass, because the trial account stopped user after 5 minutes (sign-up got 504 while it restarted).
+- JVM mode (512MB) through the workflow: build and test passed (user 430MiB, board 369MiB of 512MiB); on fly, board started in 19 s and user did not finish within the trial's 5 minutes.
+- Every machine was stopped after each run (`fly machine list`).
+- Earlier (commit bdd2788, native at 512MB with the Alloy sidecar): all 14 smoke checks passed, and Alloy's own metrics showed every span and log record sent to Grafana Cloud.
 - Database: the same Supabase projects as the Rust repository, with separate schemas (`matoo_user`, `matoo_board`).
-- Trial account limits: at most three machines, and machines stop automatically after 5 minutes. Add a payment method to keep them running.
 
 ## Observability
 
 The same telemetry modes as the Rust repository (`FLY_TELEMETRY` in `.env.fly`):
 
-- `sidecar` (default): Grafana Alloy runs in the same Machine as user and board (fly multi-container Machines, experimental). The service sends OTLP to `127.0.0.1:4318`; Alloy batches, retries and forwards to Grafana Cloud, and only Alloy holds the Grafana credentials. Alloy takes about 95 seconds to accept OTLP after a cold start; telemetry sent before that is dropped (stdout logs stay in `fly logs`).
+- `sidecar` (default, JVM mode only): Grafana Alloy runs in the same Machine as user and board (fly multi-container Machines, experimental). The service sends OTLP to `127.0.0.1:4318`; Alloy batches, retries and forwards to Grafana Cloud, and only Alloy holds the Grafana credentials. Alloy takes about 95 seconds to accept OTLP after a cold start; telemetry sent before that is dropped (stdout logs stay in `fly logs`).
 - `direct`: the service sends to Grafana Cloud itself.
 - Logs: stdout JSON (`LogstashEncoder`), read with `fly logs`. The otlp sink sends every log record to Grafana Cloud, linked to its trace by trace id; the opensearch sink ships them with the `_bulk` API to daily indices `logs-<service>-yyyy.MM.dd` (`core/.../telemetry/`).
 - Traces: with `OTLP_ENDPOINT` set, every request is traced (sampling 1.0) and sent over OTLP/HTTP.
@@ -132,5 +142,5 @@ The same telemetry modes as the Rust repository (`FLY_TELEMETRY` in `.env.fly`):
 
 - The free Redis Cloud plan has no TLS (a trade-off). Turn TLS on after moving to a paid plan or ElastiCache.
 - The Supabase connection uses `sslmode=require` (encrypted, certificate not verified).
-- board has a cold-start delay on the first request; as a native image, shorter than on the JVM.
-- The native binaries are large (270 to 390MB) and do not fit a fly 256MB machine. See "Why not 256MB" above.
+- board has a cold-start delay on the first request (about 50 s in 256MB); the edge waits for it.
+- In 256MB user takes about 4 minutes to start. See "Startup in 256MB" above.
