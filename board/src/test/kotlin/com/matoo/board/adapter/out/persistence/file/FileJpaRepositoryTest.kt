@@ -49,4 +49,16 @@ class FileJpaRepositoryTest {
         assertEquals(1, files.softDeletePendingById("f-2"))
         assertNull(files.findByIdOrNull("f-2"))
     }
+
+    @Test
+    fun `the adapter answers through the same conditions`() {
+        val adapter = FilePersistenceAdapter(files, FileMapper())
+        pending("f-4")
+        pending("f-5")
+
+        assertEquals(listOf("f-4", "f-5"), adapter.findStalePending(Instant.now().plusSeconds(1), 10).map { it.fileId })
+        assertEquals(true, adapter.markUploaded("f-4", "owner"))
+        assertEquals(false, adapter.deletePendingById("f-4"))
+        assertEquals(true, adapter.deletePendingById("f-5"))
+    }
 }

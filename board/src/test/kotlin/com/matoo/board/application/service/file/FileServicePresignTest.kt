@@ -106,7 +106,7 @@ class FileServicePresignTest {
 
     @Test
     fun `presign drops bidi format characters and caps the name in code points`() {
-        presign(name = "invoice‮fdp.exe")
+        presign(name = "invoice\u202Efdp.exe")
         presign(name = "😀".repeat(300))
 
         assertEquals("invoicefdp.exe", files.saved[0].fileName)
