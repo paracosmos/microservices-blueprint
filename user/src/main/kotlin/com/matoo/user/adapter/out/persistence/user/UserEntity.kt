@@ -18,7 +18,7 @@ import java.time.Instant
 @SQLRestriction("deleted_at IS NULL")
 open class UserEntity(
     @Id
-    @Column(name = "user_id", nullable = false, length = 26)
+    @Column(name = "user_id", nullable = false, length = 36)
     var userId: String,
     @Column(name = "email", nullable = false, length = 512)
     var email: String,

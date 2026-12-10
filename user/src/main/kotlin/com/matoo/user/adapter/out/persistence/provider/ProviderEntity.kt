@@ -23,7 +23,7 @@ import java.time.Instant
 )
 open class ProviderEntity(
     @Id
-    @Column(name = "provider_id", nullable = false, length = 26)
+    @Column(name = "provider_id", nullable = false, length = 36)
     var providerId: String,
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)
