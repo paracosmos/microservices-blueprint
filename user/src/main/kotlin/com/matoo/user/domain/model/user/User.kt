@@ -71,6 +71,13 @@ class User private constructor(
         require(matcher(raw, password!!)) { "invalid password" }
     }
 
+    /** Swaps the stored hash for a stronger one of the same password. */
+    fun replacePasswordHash(encodedPassword: String) {
+        requireNotNull(password) { "local account does not exist" }
+        password = encodedPassword
+        touch()
+    }
+
     private fun touch(): Boolean {
         updatedAt = Instant.now()
         return true

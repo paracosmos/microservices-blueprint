@@ -67,7 +67,7 @@ Tokens: `{accessToken, tokenType: "Bearer", expiresIn, refreshToken, refreshExpi
 
 Limits: Envoy allows 20 calls a minute to `/api/v1/auth/*` and to recovery, and 5 sign-ups a minute, per client address (`ENVOY_AUTH_RATE_PER_MINUTE`, `ENVOY_SIGN_UP_RATE_PER_MINUTE`; Helm `gateway.rateLimit`), then answers 429. user also locks an email for the rest of a 15-minute window after more than 5 sign-in attempts without a success (`APP__AUTH__SIGN_IN__*`). Passwords need 15 to 128 characters (NIST SP 800-63B-4). COMPROMISE: anyone who knows an email can keep it locked with wrong passwords; larger systems add per-device trust or a CAPTCHA.
 
-Redis keeps the sessions, so keep its eviction policy at `noeviction` (the Redis Cloud default).
+Redis keeps the sessions, so keep its eviction policy at `noeviction` (the Redis Cloud default) and use a single-node database, not Redis Cluster: the scripts build key names at run time. Each rotation leaves a small spent-token record for the refresh lifetime, so an active session holds about one key per refresh (roughly 1,300 over 14 days at one refresh every 15 minutes).
 
 Admin role: there is no API that grants it. Set it in the user database, then sign in again; the access token gets `"role":"admin"`.
 

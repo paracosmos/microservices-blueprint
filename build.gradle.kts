@@ -16,6 +16,7 @@ subprojects {
     apply(plugin = "org.jetbrains.kotlin.jvm")
     apply(plugin = "org.jlleitschuh.gradle.ktlint")
     apply(plugin = "io.gitlab.arturbosch.detekt")
+    apply(plugin = "jacoco")
 
     group = "com.matoo"
     version = "0.0.1-SNAPSHOT"
@@ -26,6 +27,12 @@ subprojects {
 
     tasks.withType<Test> {
         useJUnitPlatform()
+        finalizedBy("jacocoTestReport")
+    }
+
+    // XML coverage for SonarQube (sonar.coverage.jacoco.xmlReportPaths default location).
+    tasks.withType<JacocoReport>().configureEach {
+        reports { xml.required.set(true) }
     }
 
     // Pin the ktlint tool to a Kotlin 2.2-compatible release (bundled default aside),

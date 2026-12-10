@@ -5,5 +5,5 @@ data class LocalSignupCommand(
     val password: String,
     val name: String?,
 ) {
-    override fun toString(): String = "LocalSignupCommand(email=***, password=***, name=$name)"
+    override fun toString(): String = "LocalSignupCommand(masked, name=$name)"
 }

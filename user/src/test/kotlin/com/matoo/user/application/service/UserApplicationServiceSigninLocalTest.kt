@@ -21,12 +21,14 @@ class UserApplicationServiceSigninLocalTest {
 
         override fun encode(rawPassword: CharSequence?): String = "enc:$rawPassword"
 
+        override fun upgradeEncoding(encodedPassword: String?): Boolean = encodedPassword?.startsWith("old:") == true
+
         override fun matches(
             rawPassword: CharSequence?,
             encodedPassword: String?,
         ): Boolean {
             checks++
-            return encodedPassword == "enc:$rawPassword"
+            return encodedPassword == "enc:$rawPassword" || encodedPassword == "old:$rawPassword"
         }
     }
 
@@ -35,6 +37,7 @@ class UserApplicationServiceSigninLocalTest {
     ) : UserQueryPort,
         UserCommandPort {
         private val byEmail = users.associateBy { it.email }
+        val saved = mutableListOf<User>()
 
         override fun findByEmail(email: String): User? = byEmail[email]
 
@@ -46,7 +49,7 @@ class UserApplicationServiceSigninLocalTest {
 
         override fun findDeletedUserIdByEmail(email: String): IdType? = null
 
-        override fun save(data: User): User = data
+        override fun save(data: User): User = data.also { saved += it }
 
         override fun deleteById(id: IdType) {}
     }
@@ -67,12 +70,14 @@ class UserApplicationServiceSigninLocalTest {
     )
 
     private val encoder = CountingEncoder()
+    private val commands = Ports()
     private val service =
         UserApplicationService(
-            Ports(),
+            commands,
             Ports(
                 user("u-1", "kim@example.com", "enc:long-enough-passphrase", role = "admin"),
                 user("u-2", "oauth@example.com", null),
+                user("u-3", "legacy@example.com", "old:long-enough-passphrase"),
             ),
             encoder,
             NoopTxExecutor(),
@@ -101,5 +106,13 @@ class UserApplicationServiceSigninLocalTest {
             assertNull(signIn(email, password))
             assertEquals(before + 1, encoder.checks, email)
         }
+    }
+
+    @Test
+    fun `a legacy hash is replaced after a successful sign-in`() {
+        assertEquals("u-3", signIn("legacy@example.com", "long-enough-passphrase")?.userId)
+        assertEquals("enc:long-enough-passphrase", commands.saved.single().encodedPassword())
+        signIn("kim@example.com", "long-enough-passphrase")
+        assertEquals(1, commands.saved.size, "a current hash is not rewritten")
     }
 }
