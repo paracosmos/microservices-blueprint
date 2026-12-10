@@ -12,7 +12,7 @@ set -eu
 
 edge=${EDGE:-http://localhost:8080}
 email="smoke-$(date +%s)-$$@example.com"
-password='smoke-pass-1!'
+password='smoke-passphrase-1'
 fails=0
 
 check() { # name expected actual
@@ -28,14 +28,22 @@ check "members-only path without token" 401 \
   "$(status -X POST "$edge/api/v1/board/posts" -H 'content-type: application/json' -d '{"title":"t","content":"c"}')"
 check "public board list without token" 200 "$(status "$edge/api/v1/board/public")"
 
-signup=$(jq -cn --arg e "$email" --arg p "$password" '{email: $e, password: $p, name: "smoke"}')
+signup=$(jq -cn --arg e "$email" --arg p "$password" '{email: $e, password: $p, nickname: "smoke"}')
 login=$(jq -cn --arg e "$email" --arg p "$password" '{email: $e, password: $p}')
-check "sign up" 201 "$(status -X POST "$edge/api/v1/user/signup/local" -H 'content-type: application/json' -d "$signup")"
+check "short password rejected" 400 "$(status -X POST "$edge/api/v1/users" -H 'content-type: application/json' \
+  -d "$(jq -cn --arg e "x$email" '{email: $e, password: "short", nickname: "s"}')")"
+check "sign up" 201 "$(status -X POST "$edge/api/v1/users" -H 'content-type: application/json' -d "$signup")"
+check "unknown email and wrong password: same 401" "401 401" \
+  "$(status -X POST "$edge/api/v1/auth/signin" -H 'content-type: application/json' -d '{"email":"nobody@example.com","password":"whatever"}') $(status -X POST "$edge/api/v1/auth/signin" -H 'content-type: application/json' -d "$(jq -cn --arg e "$email" '{email: $e, password: "wrong"}')")"
 
-tokens=$(curl -s -X POST "$edge/api/v1/auth/login" -H 'content-type: application/json' -d "$login")
+headers=$(mktemp)
+tokens=$(curl -s -D "$headers" -X POST "$edge/api/v1/auth/signin" -H 'content-type: application/json' -d "$login")
 access=$(printf '%s' "$tokens" | jq -r '.accessToken')
 refresh=$(printf '%s' "$tokens" | jq -r '.refreshToken')
-check "login returns a token" yes "$([ -n "$access" ] && [ "$access" != null ] && echo yes || echo no)"
+check "sign-in returns a token" yes "$([ -n "$access" ] && [ "$access" != null ] && echo yes || echo no)"
+check "token type" Bearer "$(printf '%s' "$tokens" | jq -r '.tokenType')"
+check "token response not cached" yes "$(grep -qi '^cache-control: no-store' "$headers" && echo yes || echo no)"
+rm -f "$headers"
 # base64url without padding: add the "=" that base64 -d needs.
 payload=$(printf '%s' "$access" | cut -d. -f2 | tr '_-' '/+')
 while [ $(( ${#payload} % 4 )) -ne 0 ]; do payload="$payload="; done
@@ -52,8 +60,15 @@ check "comment on the post" 200 \
 check "public post shows the comment" 1 \
   "$(curl -s "$edge/api/v1/board/public/$post_id" | jq '.comments | length')"
 
-# Same key, audience <aud>-refresh: Envoy answers 403 for a wrong audience.
-check "refresh token is not an access token" 403 \
+check "own profile" "$email" "$(curl -s "$edge/api/v1/users/me" -H "authorization: Bearer $access" | jq -r '.email')"
+
+body=$(jq -cn --arg r "$refresh" '{refreshToken: $r}')
+rotated=$(curl -s -X POST "$edge/api/v1/auth/refresh" -H 'content-type: application/json' -d "$body")
+check "refresh rotates" yes "$(printf '%s' "$rotated" | jq -r --arg r "$refresh" 'if .refreshToken != null and .refreshToken != $r then "yes" else "no" end')"
+next=$(jq -cn --arg r "$(printf '%s' "$rotated" | jq -r '.refreshToken')" '{refreshToken: $r}')
+check "sign out" 204 "$(status -X POST "$edge/api/v1/auth/signout" -H 'content-type: application/json' -d "$next")"
+check "refresh after sign-out" 401 "$(status -X POST "$edge/api/v1/auth/refresh" -H 'content-type: application/json' -d "$next")"
+check "opaque refresh token is not an access token" 401 \
   "$(status -X POST "$edge/api/v1/board/posts" -H "authorization: Bearer $refresh" -H 'content-type: application/json' -d '{"title":"t","content":"c"}')"
 check "garbage token" 401 "$(status "$edge/api/v1/user/terms/latest" -H 'authorization: Bearer abc.def.ghi')"
 

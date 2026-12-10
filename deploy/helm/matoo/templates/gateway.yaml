@@ -45,6 +45,12 @@ spec:
   headers:
     earlyRequestHeaders:
       remove: [x-user-id]
+  {{- if gt (int $gw.xffNumTrustedHops) 0 }}
+  clientIPDetection:
+    xForwardedFor:
+      numTrustedHops: {{ $gw.xffNumTrustedHops }}
+  {{- end }}
+{{- $limited := list (dict "name" "auth" "path" (dict "type" "PathPrefix" "value" "/api/v1/auth") "perMinute" $gw.rateLimit.authPerMinute) (dict "name" "sign-up" "path" (dict "type" "Exact" "value" "/api/v1/users") "method" "POST" "perMinute" $gw.rateLimit.signUpPerMinute) (dict "name" "recovery" "path" (dict "type" "PathPrefix" "value" "/api/v1/user/recovery") "perMinute" $gw.rateLimit.authPerMinute) }}
 {{- range $route := list "public" "members" }}
 ---
 # JWT check and CORS for the {{ $route }} route.
@@ -62,6 +68,13 @@ spec:
     - group: gateway.networking.k8s.io
       kind: HTTPRoute
       name: {{ $.Release.Name }}-{{ $route }}
+    {{- if eq $route "public" }}
+    {{- range $limited }}
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: {{ $.Release.Name }}-{{ .name }}
+    {{- end }}
+    {{- end }}
   jwt:
     optional: {{ eq $route "public" }}
     providers:
@@ -169,6 +182,7 @@ spec:
     - name: {{ .Release.Name }}
   rules:
     - matches:
+        - path: { type: PathPrefix, value: /api/v1/users }
         - path: { type: PathPrefix, value: /api/v1/user }
       backendRefs:
         - name: user
@@ -182,4 +196,53 @@ spec:
           port: {{ $board }}
       timeouts:
         request: 30s
+{{- range $l := $limited }}
+---
+# Brute force and sign-up abuse: a bucket per client address on each Envoy
+# replica (local, not shared). user also locks an email after repeated
+# failures, whatever the address.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ $.Release.Name }}-{{ $l.name }}
+  labels:
+    {{- include "matoo.labels" $ctx | nindent 4 }}
+spec:
+  parentRefs:
+    - name: {{ $.Release.Name }}
+  rules:
+    - matches:
+        - path: {{ toJson $l.path }}
+          {{- with $l.method }}
+          method: {{ . }}
+          {{- end }}
+      backendRefs:
+        - name: user
+          port: {{ $user }}
+      timeouts:
+        request: 30s
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: {{ $.Release.Name }}-{{ $l.name }}
+  labels:
+    {{- include "matoo.labels" $ctx | nindent 4 }}
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: {{ $.Release.Name }}-{{ $l.name }}
+  rateLimit:
+    type: Local
+    local:
+      # COMPROMISE: Distinct counts each address, so an IPv6 client can spread
+      # over its /64; the fly Envoy config groups IPv6 by /64 instead.
+      rules:
+        {{- range $cidr := list "0.0.0.0/0" "::/0" }}
+        - clientSelectors:
+            - sourceCIDR: { type: Distinct, value: {{ $cidr | quote }} }
+          limit: { requests: {{ $l.perMinute }}, unit: Minute }
+        {{- end }}
+{{- end }}
 {{- end }}

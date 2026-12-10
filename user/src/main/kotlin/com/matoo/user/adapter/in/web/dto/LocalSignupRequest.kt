@@ -4,18 +4,23 @@ import com.matoo.core.constant.EmailType
 import com.matoo.core.constant.PasswordType
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.Valid
+import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.Size
 
+/** Body of POST /api/v1/users. */
 data class LocalSignupRequest(
     @field:Valid
-    @Schema(description = "Sign-up email", example = "user@matoo.com", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(description = "Sign-up email", example = "user@example.com", requiredMode = Schema.RequiredMode.REQUIRED)
     val email: EmailType,
     @field:Valid
     @Schema(
-        description = "Password. At least 8 characters, with at least one digit or special character.",
-        example = "pass1234!",
+        description = "Password, 15 to 128 characters (NIST SP 800-63B-4)",
+        example = "correct horse battery staple",
         requiredMode = Schema.RequiredMode.REQUIRED,
     )
     val password: PasswordType,
-    @Schema(description = "Display name (optional)", example = "Jane Doe", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
-    val name: String?,
+    @field:NotBlank
+    @field:Size(max = 50)
+    @Schema(description = "Display name, 1 to 50 characters", example = "kim", requiredMode = Schema.RequiredMode.REQUIRED)
+    val nickname: String,
 )

@@ -38,6 +38,7 @@ class UserMapper {
             password = entity.password,
             name = entity.name,
             createdAt = entity.createdAt,
+            role = entity.role,
             providers =
                 entity.providers
                     .map { ProviderMapper.toDomain(it) }

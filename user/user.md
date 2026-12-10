@@ -3,8 +3,6 @@ com.matoo.user
 │
 ├─ adapter
 │   ├─ in
-│   │   ├─ api
-│   │   │   └─ EmailInternalController.kt
 │   │   ├─ auth
 │   │   │   └─ AuthMemberAdapter.kt
 │   │   ├─ event

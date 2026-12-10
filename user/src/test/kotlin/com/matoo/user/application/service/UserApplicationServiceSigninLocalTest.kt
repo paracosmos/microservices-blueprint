@@ -1,0 +1,105 @@
+package com.matoo.user.application.service
+
+import com.matoo.core.constant.IdType
+import com.matoo.user.application.model.LocalSigninCommand
+import com.matoo.user.application.port.out.UserCommandPort
+import com.matoo.user.application.port.out.UserQueryPort
+import com.matoo.user.domain.model.user.User
+import com.matoo.user.support.NoopTxExecutor
+import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.Test
+import org.springframework.security.crypto.password.PasswordEncoder
+import java.time.Instant
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+/** Sign-in answers the same way for an unknown email, a wrong password and an OAuth-only account. */
+class UserApplicationServiceSigninLocalTest {
+    /** Counts hash checks, so an unknown email can be shown to cost one too. */
+    private class CountingEncoder : PasswordEncoder {
+        var checks = 0
+
+        override fun encode(rawPassword: CharSequence?): String = "enc:$rawPassword"
+
+        override fun matches(
+            rawPassword: CharSequence?,
+            encodedPassword: String?,
+        ): Boolean {
+            checks++
+            return encodedPassword == "enc:$rawPassword"
+        }
+    }
+
+    private class Ports(
+        vararg users: User,
+    ) : UserQueryPort,
+        UserCommandPort {
+        private val byEmail = users.associateBy { it.email }
+
+        override fun findByEmail(email: String): User? = byEmail[email]
+
+        override fun findById(id: IdType): User? = byEmail.values.firstOrNull { it.userId == id }
+
+        override fun existsByEmail(email: String): Boolean = email in byEmail
+
+        override fun restoreByUserId(userId: IdType): Int = 0
+
+        override fun findDeletedUserIdByEmail(email: String): IdType? = null
+
+        override fun save(data: User): User = data
+
+        override fun deleteById(id: IdType) {}
+    }
+
+    private fun user(
+        id: String,
+        email: String,
+        password: String?,
+        role: String? = null,
+    ) = User.retrieve(
+        userId = id,
+        email = email,
+        password = password,
+        name = "kim",
+        createdAt = Instant.now(),
+        providers = emptySet(),
+        role = role,
+    )
+
+    private val encoder = CountingEncoder()
+    private val service =
+        UserApplicationService(
+            Ports(),
+            Ports(
+                user("u-1", "kim@example.com", "enc:long-enough-passphrase", role = "admin"),
+                user("u-2", "oauth@example.com", null),
+            ),
+            encoder,
+            NoopTxExecutor(),
+        )
+
+    private fun signIn(
+        email: String,
+        password: String,
+    ) = runBlocking { service.signinLocal(LocalSigninCommand(email, password)) }
+
+    @Test
+    fun `the right password signs in with the role, after trimming and lowercasing the email`() {
+        val member = signIn(" Kim@Example.com ", "long-enough-passphrase")
+        assertEquals("u-1", member?.userId)
+        assertEquals("admin", member?.role)
+    }
+
+    @Test
+    fun `unknown email, wrong password and an OAuth-only account all give null after one hash check`() {
+        for ((email, password) in listOf(
+            "nobody@example.com" to "long-enough-passphrase",
+            "kim@example.com" to "wrong",
+            "oauth@example.com" to "long-enough-passphrase",
+        )) {
+            val before = encoder.checks
+            assertNull(signIn(email, password))
+            assertEquals(before + 1, encoder.checks, email)
+        }
+    }
+}

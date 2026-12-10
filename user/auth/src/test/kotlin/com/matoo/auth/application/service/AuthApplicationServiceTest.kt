@@ -1,140 +1,159 @@
 package com.matoo.auth.application.service
 
-import com.matoo.auth.application.model.AuthRequestModel
 import com.matoo.auth.application.model.OAuthRequestModel
+import com.matoo.auth.application.port.out.MemberPort
 import com.matoo.auth.application.port.out.OAuthClientPort
+import com.matoo.auth.application.port.out.RefreshTokenPort
+import com.matoo.auth.application.port.out.SignInThrottlePort
 import com.matoo.auth.application.port.out.TokenProviderPort
-import com.matoo.auth.application.port.out.UserClientPort
+import com.matoo.auth.domain.model.IssuedToken
+import com.matoo.auth.domain.model.Member
 import com.matoo.auth.domain.model.OAuthUserInfo
-import com.matoo.auth.domain.model.TokenPair
+import com.matoo.auth.domain.model.RotateResult
 import com.matoo.auth.domain.service.AuthDomainService
 import com.matoo.core.dto.OAuthProvider
-import com.matoo.core.dto.user.LocalSigninRequest
 import com.matoo.core.dto.user.OAuthSigninRequest
-import com.matoo.core.dto.user.SigninResponse
+import com.matoo.core.support.exception.DomainException
+import com.matoo.core.support.exception.ErrorCode
+import com.matoo.core.support.exception.TooManyRequestsException
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
 
-/**
- * An application service unit test with fake ports (no external infrastructure).
- * Checks the local sign-in / OAuth token orchestration: arguments passed to the lower ports,
- * the claims, the token subject, the returned TokenPair, and propagation of port failures.
- */
+/** Sign-in, refresh, sign-out and OAuth orchestration against in-memory fakes. */
 class AuthApplicationServiceTest {
-    private class FakeUserClientPort(
-        private val response: SigninResponse = SigninResponse("user-1", "res@example.com"),
-        private val failLocal: Boolean = false,
-    ) : UserClientPort {
-        var localRequest: LocalSigninRequest? = null
+    private class Members : MemberPort {
+        val byId = mutableMapOf("m-1" to Member("m-1"), "admin-1" to Member("admin-1", "admin"))
         var oauthRequest: OAuthSigninRequest? = null
 
-        override suspend fun signinLocal(body: LocalSigninRequest): SigninResponse {
-            localRequest = body
-            if (failLocal) error("downstream user service down")
-            return response
-        }
+        override suspend fun verify(
+            email: String,
+            password: String,
+        ): Member? =
+            when {
+                email == "kim@example.com" && password == "long-enough-passphrase" -> byId["m-1"]
+                email == "admin@example.com" && password == "long-enough-passphrase" -> byId["admin-1"]
+                else -> null
+            }
 
-        override suspend fun signinOAuth(body: OAuthSigninRequest): SigninResponse {
+        override suspend fun signinOAuth(body: OAuthSigninRequest): Member {
             oauthRequest = body
-            return response
+            return byId.getValue("m-1")
+        }
+
+        override suspend fun active(memberId: String): Member? = byId[memberId]
+    }
+
+    /** Spent tokens are remembered; no grace window. */
+    private class MemoryStore :
+        RefreshTokenPort,
+        SignInThrottlePort {
+        private var next = 0
+        val live = mutableMapOf<String, String>()
+        val used = mutableSetOf<String>()
+        val attempts = mutableMapOf<String, Int>()
+
+        override suspend fun issue(memberId: String): IssuedToken {
+            val token = "rt-${next++}"
+            live[token] = memberId
+            return IssuedToken(token, 60)
+        }
+
+        override suspend fun rotate(token: String): RotateResult {
+            val memberId = live.remove(token) ?: return if (token in used) RotateResult.Reused else RotateResult.Invalid
+            used += token
+            return RotateResult.Rotated(memberId, issue(memberId))
+        }
+
+        override suspend fun revoke(token: String) {
+            live.remove(token)
+        }
+
+        override suspend fun attempt(email: String): Long? {
+            val n = attempts.merge(email, 1, Int::plus)!!
+            return if (n > 3) 60 else null
+        }
+
+        override suspend fun reset(email: String) {
+            attempts.remove(email)
         }
     }
 
-    private class FakeOAuthClientPort(
-        val info: OAuthUserInfo =
-            OAuthUserInfo(
-                id = "ext-99",
-                email = "oauth@example.com",
-                provider = OAuthProvider.GOOGLE,
-                name = "kim",
-                picture = "http://pic",
-            ),
-    ) : OAuthClientPort {
-        override suspend fun getExternalUserInfo(
-            code: String,
-            codeVerifier: String,
-            provider: OAuthProvider,
-        ): OAuthUserInfo = info
-    }
+    private val tokens = TokenProviderPort { member -> IssuedToken("access:${member.id}:${member.role}", 900) }
 
-    private class FakeTokenProviderPort(
-        private val pair: TokenPair = TokenPair("access-tok", "refresh-tok"),
-    ) : TokenProviderPort {
-        var subject: String? = null
-        var claims: Map<String, Any>? = null
+    private val oauthClient =
+        OAuthClientPort { _, _, provider -> OAuthUserInfo(id = "ext-99", email = "oauth@example.com", provider = provider) }
 
-        override fun generate(
-            userId: String,
-            claims: Map<String, Any>?,
-        ): TokenPair {
-            this.subject = userId
-            this.claims = claims
-            return pair
+    private val members = Members()
+    private val store = MemoryStore()
+    private val service = AuthApplicationService(AuthDomainService(), tokens, members, oauthClient, store, store)
+
+    @Test
+    fun `sign-in issues an access token with the role and a refresh token`() =
+        runBlocking {
+            val session = service.signIn("admin@example.com", "long-enough-passphrase")
+            assertEquals("access:admin-1:admin", session.access.token)
+            assertEquals(900, session.access.expiresIn)
+            assertEquals("admin-1", store.live[session.refresh.token])
+        }
+
+    @Test
+    fun `unknown email and wrong password get the same 401`() {
+        for ((email, password) in listOf("nobody@example.com" to "long-enough-passphrase", "kim@example.com" to "wrong")) {
+            val e = assertFailsWith<DomainException> { runBlocking { service.signIn(email, password) } }
+            assertEquals(ErrorCode.UNAUTHORIZED, e.errorCode)
         }
     }
 
-    private fun service(
-        user: FakeUserClientPort,
-        oauth: FakeOAuthClientPort = FakeOAuthClientPort(),
-        token: FakeTokenProviderPort = FakeTokenProviderPort(),
-    ) = AuthApplicationService(AuthDomainService(), token, user, oauth)
-
     @Test
-    fun `auth signs in locally and issues token with email claim`() {
-        val user = FakeUserClientPort(SigninResponse("user-1", "res@example.com"))
-        val token = FakeTokenProviderPort()
-
-        val result =
-            runBlocking {
-                service(user, token = token).auth(AuthRequestModel(email = "login@example.com", password = "secret12!"))
-            }
-
-        // Passed to signinLocal wrapped in EmailType/PasswordType
-        assertEquals("login@example.com", user.localRequest?.email?.value)
-        assertEquals("secret12!", user.localRequest?.password?.value)
-        // Token subject = SigninResponse.userId, claims include email
-        assertEquals("user-1", token.subject)
-        assertEquals("login@example.com", token.claims?.get("email"))
-        // TokenPair mapping
-        assertEquals("access-tok", result.accessToken)
-        assertEquals("refresh-tok", result.refreshToken)
+    fun `too many attempts lock the email even for the right password, and success resets the count`() {
+        runBlocking { service.signIn("kim@example.com", "long-enough-passphrase") }
+        repeat(3) { assertFailsWith<DomainException> { runBlocking { service.signIn("kim@example.com", "nope") } } }
+        val e = assertFailsWith<TooManyRequestsException> { runBlocking { service.signIn("kim@example.com", "long-enough-passphrase") } }
+        assertEquals(60, e.retryAfterSecs)
     }
 
     @Test
-    fun `oauth fetches external info then signs in and issues token with email and provider claims`() {
-        val user = FakeUserClientPort(SigninResponse("user-1", "res@example.com"))
-        val oauth = FakeOAuthClientPort()
-        val token = FakeTokenProviderPort()
-
-        val result =
-            runBlocking {
-                service(user, oauth, token).oauth(
-                    OAuthRequestModel(code = "auth-code", codeVerifier = "verifier", provider = OAuthProvider.GOOGLE),
-                )
-            }
-
-        // External user info -> signinOAuth request mapping
-        assertEquals(oauth.info.email, user.oauthRequest?.email?.value)
-        assertEquals(OAuthProvider.GOOGLE, user.oauthRequest?.oauthProvider)
-        assertEquals(oauth.info.id, user.oauthRequest?.providerUid)
-        // subject = SigninResponse.userId, claims = {email, provider}
-        assertEquals("user-1", token.subject)
-        assertEquals(oauth.info.email, token.claims?.get("email"))
-        assertEquals(OAuthProvider.GOOGLE.name, token.claims?.get("provider"))
-        assertEquals("access-tok", result.accessToken)
-        assertEquals("refresh-tok", result.refreshToken)
-    }
-
-    @Test
-    fun `auth propagates downstream port failure`() {
-        val user = FakeUserClientPort(failLocal = true)
-
-        assertFailsWith<IllegalStateException> {
-            runBlocking {
-                service(user).auth(AuthRequestModel(email = "login@example.com", password = "secret12!"))
-            }
+    fun `refresh rotates, and a spent token is rejected`() =
+        runBlocking {
+            val first = service.signIn("kim@example.com", "long-enough-passphrase").refresh.token
+            val second = service.refresh(first)
+            assertNotEquals(first, second.refresh.token)
+            assertEquals("access:m-1:null", second.access.token)
+            val e = assertFailsWith<DomainException> { service.refresh(first) }
+            assertEquals(ErrorCode.UNAUTHORIZED, e.errorCode)
         }
+
+    @Test
+    fun `refresh for a withdrawn member is 401 and ends the session`() =
+        runBlocking {
+            val first = service.signIn("kim@example.com", "long-enough-passphrase").refresh.token
+            members.byId.remove("m-1")
+            assertFailsWith<DomainException> { service.refresh(first) }
+            assertEquals(emptyMap(), store.live)
+        }
+
+    @Test
+    fun `sign-out revokes the refresh token`() =
+        runBlocking {
+            val token = service.signIn("kim@example.com", "long-enough-passphrase").refresh.token
+            service.signOut(token)
+            assertFailsWith<DomainException> { service.refresh(token) }
+            service.signOut("never-issued")
+        }
+
+    @Test
+    fun `oauth needs an RFC 7636 verifier and passes the provider identity on`() {
+        val bad = OAuthRequestModel(code = "c", codeVerifier = "short", provider = OAuthProvider.GOOGLE)
+        val e = assertFailsWith<DomainException> { runBlocking { service.oauth(bad) } }
+        assertEquals(ErrorCode.BAD_REQUEST, e.errorCode)
+
+        val ok = bad.copy(codeVerifier = "a".repeat(43), name = "Kim")
+        val session = runBlocking { service.oauth(ok) }
+        assertEquals("access:m-1:null", session.access.token)
+        assertEquals("ext-99", members.oauthRequest?.providerUid)
+        assertEquals("Kim", members.oauthRequest?.providerName)
     }
 }

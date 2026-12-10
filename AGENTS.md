@@ -17,7 +17,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 The edge is Envoy, not an application: `deploy/envoy` (local and fly.io) and Envoy Gateway through Gateway API resources on Kubernetes (`deploy/helm/matoo/templates/gateway.yaml`). There is no service discovery server: services reach each other by platform DNS (Kubernetes Service, fly Flycast, compose service name).
 
-`auth` stays a separate module so it can be split out again: it depends only on `core` and the `UserClientPort` out-port, which `user` implements in-process (`user/.../adapter/in/auth/AuthMemberAdapter`). To make it a service again, give it a `@SpringBootApplication`, implement `UserClientPort` with an HTTP client, and route `/api/v1/auth` and the JWKS to it.
+`auth` stays a separate module so it can be split out again: it depends only on `core`, Redis and the `MemberPort` out-port, which `user` implements in-process (`user/.../adapter/in/auth/AuthMemberAdapter`). To make it a service again, give it a `@SpringBootApplication`, implement `MemberPort` with an HTTP client, and route `/api/v1/auth` and the JWKS to it.
 
 ## Commands
 
@@ -90,8 +90,8 @@ Dependency direction: `adapter` → `application` (ports) → `domain`. Adapters
 
 ### Authentication & request context (important cross-cutting concern)
 
-- JWT is **RS256** from one PKCS#8 PEM key (`APP__AUTH__JWT__PRIVATE_KEY_PEM`, as in the Rust repository), issuer `matoo-auth`, audience `matoo`, key id `k1`. `auth` (inside `user`) holds the key, issues tokens and publishes the public key at `GET /.well-known/jwks.json`. Refresh tokens use the audience `matoo-refresh`, so the edge rejects them as access tokens.
-- The edge (Envoy `jwt_authn`) verifies the `Authorization: Bearer` token against that JWKS, removes any client-sent `x-user-id`, then sets `x-user-id` from the `sub` claim. Public paths (`/api/v1/auth/**`, `/api/v1/board/public/**`, sign-up and recovery) accept a missing token but reject an invalid one; other `/api/**` paths require a token. Keep `deploy/envoy/envoy.yaml.tmpl` and `deploy/helm/matoo` (`gateway.publicPaths`) in step.
+- JWT is **RS256** from one PKCS#8 PEM key (`APP__AUTH__JWT__PRIVATE_KEY_PEM`, as in the Rust repository), issuer `blueprint-auth`, audience `blueprint`, key id `k1`, 15-minute access tokens with `role` only for admins (the same contract as the Rust repository). `auth` (inside `user`) holds the key, issues tokens and publishes the public key at `GET /.well-known/jwks.json`. Refresh tokens are opaque and live in Redis as SHA-256 hashes, rotated on every use (`RedisSessionStoreAdapter`, same keys and Lua scripts as the Rust services). Sign-in locks an email after more than `auth.sign-in.max-failures` attempts in `window-secs`.
+- The edge (Envoy `jwt_authn`) verifies the `Authorization: Bearer` token against that JWKS, removes any client-sent `x-user-id`, then sets `x-user-id` from the `sub` claim. Public paths (`/api/v1/auth/**`, `/api/v1/board/public/**`, `POST /api/v1/users` and recovery) accept a missing token but reject an invalid one; other `/api/**` paths require a token. Sign-in, sign-up and recovery are also rate limited per client address. Keep `deploy/envoy/envoy.yaml.tmpl` and `deploy/helm/matoo` (`gateway.publicPaths`, `gateway.rateLimit`) in step.
 - **Downstream services trust these headers** — they do not re-validate the JWT, so they must be reachable only through the edge (NetworkPolicy on Kubernetes, Flycast without public IPs on fly). `core`'s `ReactiveContextFilter` reads `X-User-Id` and propagates it into both the reactive `Context` and SLF4J `MDC`. Header and context key names live in `core/constant/TraceConstants`.
 - All routes are prefixed `/api/v1`. The edge returns 404 for any path with an `internal` segment, so internal-only controllers aren't reachable from outside.
 

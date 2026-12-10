@@ -4,6 +4,8 @@ import com.matoo.auth.application.port.out.OAuthClientPort
 import com.matoo.auth.application.port.out.OAuthStrategyPort
 import com.matoo.auth.domain.model.OAuthUserInfo
 import com.matoo.core.dto.OAuthProvider
+import com.matoo.core.support.exception.DomainException
+import com.matoo.core.support.exception.ErrorCode
 import org.springframework.stereotype.Component
 
 @Component
@@ -20,7 +22,7 @@ class OAuthClientAdapter(
     ): OAuthUserInfo {
         val strategy =
             strategyMap[provider]
-                ?: throw IllegalArgumentException("Unsupported OAuth provider: $provider")
+                ?: throw DomainException(ErrorCode.NOT_FOUND, "OAuth provider not enabled")
         return strategy.fetchUserInfo(code, codeVerifier)
     }
 }
