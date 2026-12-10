@@ -54,7 +54,7 @@ bin/
 logs/
 **/sandbox/
 docker-compose.override.yml
-# application-local.yml
+**/application-local.yml
 fluent-bit.conf
 parsers.conf
 *.pem

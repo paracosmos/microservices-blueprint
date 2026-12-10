@@ -105,8 +105,9 @@ fly logs -a matoo-user
 
 ## Verification status
 
-2026-12-10: deployed the amd64 images built on GitHub Actions (commit 8ad9d83) as built.
+2026-12-10: deployed the amd64 images built on GitHub Actions (commit e8f5459) as built, with `.env.fly` in the Rust repository's key layout.
 
+- Grafana Cloud: the user and board log records (Loki, by `service_name`) and request traces (Tempo) arrived. Sentry: ERROR events from both services arrived. No exporter errors in `fly logs`.
 - `EDGE=https://matoo-edge.fly.dev scripts/e2e/smoke.sh`: all 14 checks passed (sign-up, sign-in, posts, comments, JWT checks, internal path blocking).
 - Database: the same Supabase projects as the Rust repository, with separate schemas (`matoo_user`, `matoo_board`).
 - Startup: board 8 seconds with user and board at 512MB. Locally (arm64, Docker 256MB limit), user starts in 0.56 seconds and board in 0.3 seconds, using 103 to 124MiB (user) and 107MiB (board).
