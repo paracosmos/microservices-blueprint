@@ -1,7 +1,9 @@
 package com.matoo.user.infrastructure.config.redis
 
 import com.matoo.core.constant.TraceConstants
+import com.matoo.core.event.RejectedEventException
 import com.matoo.core.event.dto.EventDto
+import com.matoo.core.event.dto.EventStreams
 import com.matoo.user.adapter.`in`.cli.Command
 import jakarta.annotation.PostConstruct
 import kotlinx.coroutines.CoroutineScope
@@ -17,10 +19,13 @@ import kotlinx.coroutines.reactive.asFlow
 import kotlinx.coroutines.reactor.awaitSingleOrNull
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.DisposableBean
+import org.springframework.data.redis.connection.RedisStreamCommands.TrimOptions
+import org.springframework.data.redis.connection.RedisStreamCommands.XAddOptions
 import org.springframework.data.redis.connection.stream.Consumer
 import org.springframework.data.redis.connection.stream.MapRecord
 import org.springframework.data.redis.connection.stream.ReadOffset
 import org.springframework.data.redis.connection.stream.StreamOffset
+import org.springframework.data.redis.connection.stream.StreamRecords
 import org.springframework.data.redis.core.ReactiveRedisTemplate
 import org.springframework.data.redis.stream.StreamReceiver
 import reactor.core.publisher.Mono
@@ -40,6 +45,18 @@ abstract class AbstractRedisEventListener<T : EventDto>(
 
     companion object {
         private const val MAX_BACKOFF_SECONDS = 30L
+        private val deadLetterOptions =
+            XAddOptions.trim(TrimOptions.maxLen(EventStreams.DEAD_LETTER_MAX_LEN).approximate())
+
+        /** The dead-letter entry: the original event field, when present, and why it was rejected. */
+        internal fun deadLetterRecord(
+            streamKey: String,
+            fields: Map<String, String>,
+            e: RejectedEventException,
+        ): MapRecord<String, String, String> {
+            val entry = fields.filterKeys { it == EventStreams.FIELD } + (EventStreams.ERROR_FIELD to (e.message ?: "rejected"))
+            return StreamRecords.newRecord().ofMap(entry).withStreamKey(EventStreams.deadLetter(streamKey))
+        }
     }
 
     protected abstract suspend fun handleMessage(
@@ -47,10 +64,8 @@ abstract class AbstractRedisEventListener<T : EventDto>(
         fields: Map<String, String>,
     ): Boolean
 
-    // Single cohesive consumer loop: group creation, resilient re-subscription, merged collection,
-    // and per-message ack. The spread(merge(*flows)) and broad per-message catch (isolate one bad
-    // record from killing the consumer) are intentional; splitting would obscure the flow.
-    @Suppress("LongMethod", "SpreadOperator", "TooGenericExceptionCaught")
+    // Group creation, resilient re-subscription and merged collection; the spread(merge(*flows)) is intentional.
+    @Suppress("LongMethod", "SpreadOperator")
     @PostConstruct
     fun consumeStream() {
         // A one-shot command must not take stream entries it would leave pending.
@@ -98,38 +113,41 @@ abstract class AbstractRedisEventListener<T : EventDto>(
                         ).asFlow()
                 }
 
-            val ops = redisTemplate.opsForStream<String, String>()
-
             merge(*flows.toTypedArray()).collect { message ->
-                if (!currentCoroutineContext().isActive) return@collect
-
-                val streamKey = message.stream
-                if (streamKey == null) {
-                    logger.warn("Skipping record with null stream key: {}", message.id)
-                    return@collect
-                }
-                val fields: Map<String, String> = message.value
-                val recordId = message.id
-
-                try {
-                    val success = handleMessage(streamKey, fields)
-                    if (success) {
-                        ops
-                            .acknowledge(streamKey, group, recordId)
-                            .onErrorResume { Mono.empty() }
-                            .awaitSingleOrNull()
-
-                        ops
-                            .delete(streamKey, recordId)
-                            .onErrorResume { Mono.empty() }
-                            .awaitSingleOrNull()
-                    }
-                    // On failure, do not ack, so it stays pending (allows a reprocess/retry policy)
-                } catch (e: Exception) {
-                    logger.error("Failed to handle stream message {} on {}", recordId, streamKey, e)
-                    // On an exception too, do not ack, so it stays pending
-                }
+                if (currentCoroutineContext().isActive) process(message)
             }
+        }
+    }
+
+    // The broad catch isolates one bad record from killing the consumer.
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun process(message: MapRecord<String, String, String>) {
+        val streamKey = message.stream
+        if (streamKey == null) {
+            logger.warn("Skipping record with null stream key: {}", message.id)
+            return
+        }
+        val ops = redisTemplate.opsForStream<String, String>()
+        val recordId = message.id
+        try {
+            // On false, do not ack, so it stays pending.
+            if (handleMessage(streamKey, message.value)) {
+                ops
+                    .acknowledge(streamKey, group, recordId)
+                    .onErrorResume { Mono.empty() }
+                    .awaitSingleOrNull()
+            }
+        } catch (e: RejectedEventException) {
+            // Never processable: keep it in the dead-letter stream and move on.
+            logger.error("Event {} on {} moved to the dead-letter stream", recordId, streamKey, e)
+            ops
+                .add(deadLetterRecord(streamKey, message.value, e), deadLetterOptions)
+                .then(ops.acknowledge(streamKey, group, recordId))
+                .onErrorResume { Mono.empty() }
+                .awaitSingleOrNull()
+        } catch (e: Exception) {
+            // Not acked, so it stays pending.
+            logger.error("Failed to handle stream message {} on {}", recordId, streamKey, e)
         }
     }
 

@@ -11,7 +11,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class OutboxRelayServiceTest {
-    private fun event(id: String) = OutboxEvent(id = id, eventType = "comment.created", body = """{"eventId":"$id"}""")
+    private fun event(id: String) = OutboxEvent(id = id, eventType = "board.comment.created", body = """{"eventId":"$id"}""")
 
     @Test
     fun `publishes pending events once, in order`() =

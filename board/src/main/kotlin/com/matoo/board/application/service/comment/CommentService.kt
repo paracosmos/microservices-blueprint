@@ -47,21 +47,27 @@ class CommentService(
             val envelope =
                 EventSerde.toEnvelope(
                     UserEventTopic.COMMENT_CREATED,
+                    SOURCE,
                     CommentCreatedEvent(
-                        commentId = saved.commentId,
                         postId = saved.postId,
-                        userId = saved.userId,
+                        commentId = saved.commentId,
                         postAuthorId = post.userId,
+                        commenterId = saved.userId,
                     ),
                 )
             outboxPort.append(
                 OutboxEvent(
                     id = envelope.eventId,
-                    eventType = envelope.type,
+                    eventType = envelope.eventType,
                     body = EventSerde.serialize(envelope),
                 ),
             )
             saved
         }
+    }
+
+    private companion object {
+        /** The envelope's source: the service that publishes. */
+        const val SOURCE = "board"
     }
 }

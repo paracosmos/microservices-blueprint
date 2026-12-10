@@ -53,7 +53,7 @@ class RedisEventPublisherTest {
                     .range(stream, Range.unbounded())
                     .collectList()
                     .awaitSingle()
-            assertEquals("""{"eventId":"e1"}""", records.single().value["payload"])
+            assertEquals("""{"eventId":"e1"}""", records.single().value["event"])
             redis.delete(stream).awaitSingle()
         }
 

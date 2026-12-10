@@ -1,8 +1,7 @@
 package com.matoo.user.adapter.`in`.event.redis
 
-import com.matoo.core.constant.RemoteService
+import com.matoo.core.event.dto.EventStreams
 import com.matoo.core.event.dto.UserEventDto
-import com.matoo.core.event.dto.UserEventTopic
 import com.matoo.user.adapter.`in`.event.UserEventDispatcher
 import com.matoo.user.infrastructure.config.redis.AbstractRedisEventListener
 import org.springframework.data.redis.connection.stream.MapRecord
@@ -16,11 +15,16 @@ class UserRedisRedisEventListener(
     redisTemplate: ReactiveRedisTemplate<String, String>,
     private val userEventDispatcher: UserEventDispatcher,
 ) : AbstractRedisEventListener<UserEventDto>(streamReceiver, redisTemplate) {
-    override val streamKeys: List<String> = UserEventTopic.entries.map { it.value }
-    override val group: String = RemoteService.USER.name
+    companion object {
+        /** The consumer group, shared by every user instance. */
+        const val GROUP = "user-service"
+    }
+
+    override val streamKeys: List<String> = listOf(EventStreams.BOARD_EVENTS)
+    override val group: String = GROUP
 
     override suspend fun handleMessage(
         streamKey: String,
         fields: Map<String, String>,
-    ): Boolean = userEventDispatcher.dispatch(streamKey, fields)
+    ): Boolean = userEventDispatcher.dispatch(fields)
 }

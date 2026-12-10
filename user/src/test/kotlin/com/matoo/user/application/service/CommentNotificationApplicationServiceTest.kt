@@ -125,7 +125,7 @@ class CommentNotificationApplicationServiceTest {
     )
 
     private fun command(
-        postAuthorId: String?,
+        postAuthorId: String,
         commenterId: String = "commenter-1",
     ) = CommentNotificationCommand(
         commentId = "c-1",
@@ -189,20 +189,6 @@ class CommentNotificationApplicationServiceTest {
             val ack =
                 service(query, email, push)
                     .notify(command(postAuthorId = "author-1", commenterId = "author-1"))
-
-            assertTrue(ack)
-            assertTrue(email.sentTo.isEmpty())
-            assertTrue(push.sentUserIds.isEmpty())
-        }
-
-    @Test
-    fun `legacy event without postAuthorId is skipped and acked`() =
-        runBlocking {
-            val email = RecordingEmailUseCase()
-            val push = RecordingPushUseCase()
-            val query = FakeUserQueryPort()
-
-            val ack = service(query, email, push).notify(command(postAuthorId = null))
 
             assertTrue(ack)
             assertTrue(email.sentTo.isEmpty())

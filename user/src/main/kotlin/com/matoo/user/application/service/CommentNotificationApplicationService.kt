@@ -49,22 +49,11 @@ class CommentNotificationApplicationService(
             true
         }
 
-    // The guard early returns (schema / own comment / missing receiver) and the broad catch that isolates send failures
+    // The guard early returns (own comment / missing receiver) and the broad catch that isolates send failures
     // are this use case's ack policy itself (true on every path), so the style is intended.
     @Suppress("TooGenericExceptionCaught", "ReturnCount", "LongMethod")
     override suspend fun notify(command: CommentNotificationCommand): Boolean {
         val postAuthorId = command.postAuthorId
-        // Old-schema event (missing fields): the receiver can never be determined (no way to query board again).
-        // No retry can process it -> WARN, then ack.
-        if (postAuthorId == null) {
-            logger.warn(
-                "Skipping comment notification: legacy event without postAuthorId. commentId={}, postId={}",
-                command.commentId,
-                command.postId,
-            )
-            return true
-        }
-
         // A comment on your own post is not a notification target (normal no-op).
         if (postAuthorId == command.commenterId) {
             return true

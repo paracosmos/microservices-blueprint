@@ -60,10 +60,10 @@ class CommentServiceOutboxTest {
 
             assertTrue(outbox.appendedInsideTx)
             val row = outbox.events.single()
-            assertEquals("comment.created", row.eventType)
+            assertEquals("board.comment.created", row.eventType)
             val envelope = EventSerde.deserializeEnvelope(row.body, CommentCreatedEvent::class.java)
             assertEquals(row.id, envelope.eventId)
-            assertEquals(CommentCreatedEvent(saved.commentId, "p-1", "commenter-1", "author-1"), envelope.data)
+            assertEquals(CommentCreatedEvent("p-1", saved.commentId, "author-1", "commenter-1"), envelope.payload)
             assertTrue("Post title" !in row.body && "New comment" !in row.body)
         }
 

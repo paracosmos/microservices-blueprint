@@ -2,6 +2,7 @@ package com.matoo.board.adapter.out.event.redis
 
 import com.matoo.board.application.port.out.EventStreamPort
 import com.matoo.board.infrastructure.config.OutboxProperties
+import com.matoo.core.event.dto.EventStreams
 import kotlinx.coroutines.reactor.awaitSingle
 import org.slf4j.LoggerFactory
 import org.springframework.data.redis.connection.RedisStreamCommands.TrimOptions
@@ -27,7 +28,7 @@ class RedisEventPublisher(
     ): Boolean =
         redisTemplate
             .opsForStream<String, String>()
-            .add(StreamRecords.newRecord().ofMap(mapOf("payload" to envelopeJson)).withStreamKey(stream), addOptions)
+            .add(StreamRecords.newRecord().ofMap(mapOf(EventStreams.FIELD to envelopeJson)).withStreamKey(stream), addOptions)
             .thenReturn(true)
             .doOnError { e -> logger.warn("Failed to publish event to Redis stream. stream={}", stream, e) }
             .onErrorReturn(false)

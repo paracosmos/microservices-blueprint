@@ -28,17 +28,23 @@ object EventSerde {
 
     fun <T : EventDto> toEnvelope(
         topic: EventTopic,
-        data: T,
+        source: String,
+        payload: T,
     ): EventEnvelope<T> =
         EventEnvelope(
-            type = topic.value,
-            data = data,
+            eventType = topic.value,
+            source = source,
+            payload = payload,
         )
 
     fun <T : EventDto> serializeEnvelope(
         topic: EventTopic,
-        data: T,
-    ): String = serialize(value = toEnvelope(topic, data))
+        source: String,
+        payload: T,
+    ): String = serialize(value = toEnvelope(topic, source, payload))
+
+    /** The event type of an envelope, or null when the JSON is not one. */
+    fun eventType(json: String): String? = runCatching { mapper.readTree(json).get("eventType")?.asString() }.getOrNull()
 
     fun <T : EventDto> deserializeEnvelope(
         json: String,
