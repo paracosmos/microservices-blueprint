@@ -51,7 +51,7 @@ class PushController(
     suspend fun subscribe(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
         @RequestBody req: PushSubscribeRequest,
-    ): ResponseEntity<Void> {
+    ): ResponseEntity<Unit> {
         pushUseCase.subscribe(userId, PushSubscribeCommand.of(req.endpoint, req.keys.p256dh, req.keys.auth))
         return ResponseEntity.status(HttpStatus.CREATED).build()
     }
@@ -64,7 +64,7 @@ class PushController(
     suspend fun unsubscribe(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
         @RequestParam endpoint: String,
-    ): ResponseEntity<Void> {
+    ): ResponseEntity<Unit> {
         pushUseCase.unsubscribe(userId, endpoint)
         return ResponseEntity.noContent().build()
     }
@@ -78,7 +78,7 @@ class PushController(
     @PostMapping("/test")
     suspend fun testSend(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
-    ): ResponseEntity<Void> {
+    ): ResponseEntity<Unit> {
         if (!pending.tryAcquire()) {
             log.warn("Too many push tests in flight; one dropped")
             return ResponseEntity.accepted().build()

@@ -115,8 +115,12 @@ class WebPushClientAdapter(
                 payloadJson.toByteArray(),
                 TTL_SECONDS,
             )
-        val post = service.preparePost(notification, Encoding.AES128GCM)
-        val future = client.execute(post, null)
+        return deliver(service.preparePost(notification, Encoding.AES128GCM))
+    }
+
+    /** Sends a prepared request without following redirects and maps the answer. */
+    internal suspend fun deliver(request: HttpUriRequest): PushDelivery {
+        val future = client.execute(request, null)
         return try {
             runInterruptible(Dispatchers.IO) {
                 delivery(future.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).statusLine.statusCode)
