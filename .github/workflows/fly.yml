@@ -1,0 +1,110 @@
+# Builds the user and board images for fly.io (linux/amd64), tests them, then
+# deploys them as tested (scripts/fly/deploy.sh, `fly deploy --image`).
+#
+# Works in a fork with one repository secret, ENV_FLY: the whole .env.fly
+# (.env.fly.sample), FLY_API_TOKEN included. A separate FLY_API_TOKEN secret
+# is also accepted. Run it from the Actions tab (docs/runbook.md, "fly.io").
+#
+# Image mode: GraalVM native is used only so user and board fit 256 MB fly
+# machines; local builds are always JVM. To drop GraalVM, set the repository
+# variable FLY_IMAGE_MODE=jvm (or pick jvm when running): the JVM image then
+# runs on 512 MB machines (it dies of OOM in 256 MB). Nothing else changes.
+name: fly
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: image mode (repository variable FLY_IMAGE_MODE, else native)
+        type: choice
+        options: [default, native, jvm]
+        default: default
+      deploy:
+        description: deploy after the test (off = build and test only)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fly
+
+env:
+  MODE: ${{ (inputs.mode != 'default' && inputs.mode) || vars.FLY_IMAGE_MODE || 'native' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest   # amd64, 16 GB: a native build peaks at about 10.5 GB
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        service: [user, board]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          tag=$(git rev-parse --short HEAD)-$MODE
+          IMAGE_MODE=$MODE REGISTRY=ci IMAGE_PREFIX=matoo PLATFORM=linux/amd64 NATIVE_IMAGE_XMX=12g \
+            scripts/ci/build-images.sh "$tag" "${{ matrix.service }}"
+          docker save "ci/matoo-${{ matrix.service }}:$tag" | gzip -1 > "image-${{ matrix.service }}.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-${{ matrix.service }}
+          path: image-${{ matrix.service }}.tar.gz
+          retention-days: 7
+          compression-level: 0
+
+  # The same images, with the memory fly gives them, behind Envoy: catches
+  # what only breaks in a native image (missing reflection hints) before a deploy.
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+      - name: Load
+        run: for f in image-*/image-*.tar.gz; do gunzip -c "$f" | docker load; done
+      - name: Smoke test
+        run: |
+          tag=$(git rev-parse --short HEAD)-$MODE
+          memory=$([ "$MODE" = native ] && echo 256m || echo 512m)
+          scripts/e2e/images.sh "ci/matoo-user:$tag" "ci/matoo-board:$tag" "$memory"
+
+  deploy:
+    needs: test
+    if: inputs.deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - name: Write .env.fly
+        env:
+          ENV_FLY: ${{ secrets.ENV_FLY }}
+        run: |
+          [ -n "$ENV_FLY" ] || { echo "::error::Add the repository secret ENV_FLY (docs/runbook.md)"; exit 1; }
+          printf '%s\n' "$ENV_FLY" > .env.fly
+      - name: Deploy
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          tag=$(git rev-parse --short HEAD)-$MODE
+          prefix=$(grep -E '^FLY_APP_PREFIX=' .env.fly | cut -d= -f2-)
+          prefix=${prefix:-matoo}
+          for f in image-*/image-*.tar.gz; do gunzip -c "$f" | docker load; done
+          for s in user board; do docker tag "ci/matoo-$s:$tag" "registry.fly.io/$prefix-$s:$tag"; done
+          FLY_IMAGE_MODE=$MODE TAG=$tag SKIP_BUILD=1 scripts/fly/deploy.sh
+          echo "PREFIX=$prefix" >> "$GITHUB_ENV"
+      - name: Smoke test on fly
+        run: |
+          edge=https://$PREFIX-edge.fly.dev
+          # user may still be starting (about 100 s for a native image in 256 MB).
+          for i in $(seq 1 40); do
+            [ "$(curl -s -o /dev/null -w '%{http_code}' "$edge/.well-known/jwks.json")" = 200 ] && break
+            sleep 5
+          done
+          EDGE=$edge scripts/e2e/smoke.sh
+          echo "Deployed ($MODE): $edge" >> "$GITHUB_STEP_SUMMARY"

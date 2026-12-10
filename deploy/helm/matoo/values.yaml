@@ -82,8 +82,8 @@ services:
     public: true
     existingSecret: user-secrets
     resources:
-      requests: { cpu: 50m, memory: 96Mi }
-      limits: { memory: 256Mi }
+      requests: { cpu: 50m, memory: 320Mi }
+      limits: { memory: 512Mi }
 
   board:
     enabled: true
@@ -93,8 +93,8 @@ services:
     public: true
     existingSecret: board-secrets
     resources:
-      requests: { cpu: 50m, memory: 96Mi }
-      limits: { memory: 256Mi }
+      requests: { cpu: 50m, memory: 320Mi }
+      limits: { memory: 512Mi }
 
 # Edge proxy: Gateway API resources for Envoy Gateway (templates/gateway.yaml).
 # Install Envoy Gateway and the GatewayClass first (docs/deploy-k8s.md).
