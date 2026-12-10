@@ -22,7 +22,7 @@ import kotlin.test.assertNull
  * 롤백되고 정상 종료되면 커밋됨을 H2 로 증명한다. 이로써 user 컨텍스트에서도
  * 트랜잭션 경계가 서비스(프로그래매틱 tx)에서 실제로 작동함이 확인된다.
  *
- * DB 는 공용 test 프로파일(application-test.yml, H2 PostgreSQL 모드, Flyway/Eureka off,
+ * DB 는 공용 test 프로파일(application-test.yml, H2 PostgreSQL 모드, Flyway off,
  * ddl-auto create-drop)을 재사용한다(msa-testing 오프라인 규약).
  */
 @SpringBootTest

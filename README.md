@@ -16,7 +16,7 @@ mark it as a compromise.
 native images, minikube, fly.io and CI/CD, with a command to check each step.
 
 For the contributor guide see [AGENTS.md](./AGENTS.md). Each module keeps a
-package tree in its own `*.md` (`auth/auth.md`, `user/user.md`, `board/board.md`).
+package tree in its own `*.md` (`user/auth/auth.md`, `user/user.md`, `board/board.md`).
 
 ## Layout
 

@@ -10,7 +10,7 @@ import org.springframework.transaction.PlatformTransactionManager
  * Import this explicitly from a service's `*ModuleConfig` (`@Import(TxSupportConfig::class)`).
  * It is intentionally not `@Component`-scanned: services only scan their own base package,
  * and core beans are wired through ModuleConfig `@Import`. DB-less contexts
- * (gateway/eureka/auth) must not import this — they have no [PlatformTransactionManager].
+ * (auth) must not import this — they have no [PlatformTransactionManager].
  */
 @Configuration
 class TxSupportConfig {

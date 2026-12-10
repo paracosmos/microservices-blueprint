@@ -19,6 +19,9 @@ plugins {
 
 include(":core")
 include(":auth")
+// auth is part of the user service (it issues the tokens user serves); it is
+// a separate module only to keep its dependencies apart.
+project(":auth").projectDir = file("user/auth")
 include(":user")
 include(":board")
 
