@@ -7,15 +7,14 @@ import kotlin.test.assertFailsWith
 
 class LogSinksTest {
     @Test
-    fun `default is stdout, plus otlp when an endpoint is set`() {
-        assertEquals(setOf("stdout"), TelemetryAppenders.sinks("", ""))
-        assertEquals(setOf("stdout", "otlp"), TelemetryAppenders.sinks("", "http://127.0.0.1:4318"))
+    fun `default is stdout`() {
+        assertEquals(setOf("stdout"), TelemetryAppenders.sinks(""))
     }
 
     @Test
     fun `named sinks are read as in Rust`() {
-        assertEquals(setOf("stdout", "opensearch"), TelemetryAppenders.sinks(" stdout, Elasticsearch ", ""))
-        assertFailsWith<IllegalArgumentException> { TelemetryAppenders.sinks("stdout,kafka", "") }
+        assertEquals(setOf("stdout", "opensearch"), TelemetryAppenders.sinks(" stdout, Elasticsearch "))
+        assertFailsWith<IllegalArgumentException> { TelemetryAppenders.sinks("stdout,kafka") }
     }
 
     @Test

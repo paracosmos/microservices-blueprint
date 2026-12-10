@@ -10,7 +10,7 @@ kill_timeout = "30s"
 # Reached through matoo-board.flycast. Board consumes no stream, so it stops
 # when idle and Fly Proxy starts it on the next request.
 # COMPROMISE (cost): the first request after idle waits for a cold start
-# (short for a native image).
+# (about 50 s for the 256 MB native image).
 [[services]]
   internal_port = 8083
   protocol = "tcp"

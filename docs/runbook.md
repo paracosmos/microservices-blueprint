@@ -28,7 +28,7 @@ After changing dependencies, rewrite the verification metadata.
 
 | Profile | Where | What |
 |---|---|---|
-| `local` | Your machine | Values exported from `.env`. Human-readable logs, trace sampling 1.0, Swagger |
+| `local` | Your machine | Values exported from `.env`. Human-readable logs, trace sampling 1.0 when `APP__TELEMETRY__OTLP__ENDPOINT` is set, Swagger |
 | `k8s` | Kubernetes | JSON logs. Values come from Secrets as environment variables |
 | `fly` | fly.io | JSON logs, IPv6 binding (`::`, for Flycast). Values come from fly secrets as environment variables |
 

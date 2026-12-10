@@ -17,6 +17,8 @@ import java.nio.charset.StandardCharsets
  * - `APP__DATABASE__URL` (`postgres://user:password@host:port/db?query`): the datasource. A
  *   `currentSchema` query parameter also sets the Flyway and Hibernate schema.
  * - `APP__EVENTS__REDIS__URL` (`redis://` or `rediss://`): Spring Data Redis.
+ * - `APP__TELEMETRY__OTLP__ENDPOINT` unset in the environment: trace sampling 0, as Rust exports no
+ *   traces then.
  *
  * Runs before the config files are read, so the profile picks application-<profile>.yml.
  * [ProfileRequired] stops a start without any profile.
@@ -36,6 +38,7 @@ class AppEnvironment :
         }
         environment.getProperty(DATABASE_URL)?.takeIf { it.isNotBlank() }?.let { props.putAll(datasource(it)) }
         environment.getProperty(REDIS_URL)?.takeIf { it.isNotBlank() }?.let { props["spring.data.redis.url"] = it }
+        if (environment.getProperty(OTLP_ENDPOINT).isNullOrBlank()) props[SAMPLING] = "0.0"
         if (props.isNotEmpty()) {
             environment.propertySources.addFirst(MapPropertySource(SOURCE_NAME, props))
         }
@@ -45,6 +48,8 @@ class AppEnvironment :
         const val PROFILE = "APP_PROFILE"
         const val DATABASE_URL = "APP__DATABASE__URL"
         const val REDIS_URL = "APP__EVENTS__REDIS__URL"
+        const val OTLP_ENDPOINT = "APP__TELEMETRY__OTLP__ENDPOINT"
+        const val SAMPLING = "management.tracing.sampling.probability"
         private const val SOURCE_NAME = "appEnvironment"
         private const val ORDER_OFFSET = 5
         private const val DEFAULT_PORT = 5432

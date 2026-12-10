@@ -52,7 +52,6 @@ shared_env() {
       echo "GRAFANA_OTLP_AUTH=$(val OTLP_AUTHORIZATION)"
       ;;
   esac
-  [ -z "$endpoint" ] || echo "TRACING_SAMPLE_RATE=${TRACING_SAMPLE_RATE:-1.0}"
   echo "APP__TELEMETRY__SENTRY__DSN=$(val SENTRY_DSN)"
 }
 

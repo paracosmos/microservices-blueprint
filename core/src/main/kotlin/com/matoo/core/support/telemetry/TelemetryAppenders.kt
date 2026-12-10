@@ -17,8 +17,8 @@ import org.springframework.beans.factory.annotation.Value
 
 /**
  * Sets the log sinks at startup from the Rust services' keys. `APP__TELEMETRY__LOG__SINK` names
- * any of stdout, otlp and opensearch (default: stdout, plus otlp when
- * `APP__TELEMETRY__OTLP__ENDPOINT` is set). OpenSearch needs `APP__TELEMETRY__LOG__OPENSEARCH__URL`.
+ * any of stdout, otlp and opensearch (default stdout); otlp needs `APP__TELEMETRY__OTLP__ENDPOINT`.
+ * OpenSearch needs `APP__TELEMETRY__LOG__OPENSEARCH__URL`.
  * Sentry gets ERROR events when `APP__TELEMETRY__SENTRY__DSN` is set. The checks run here, not as
  * bean conditions, because a native image fixes bean conditions at build time.
  */
@@ -36,7 +36,7 @@ class TelemetryAppenders(
     override fun afterPropertiesSet() {
         val context = LoggerFactory.getILoggerFactory() as LoggerContext
         val root = context.getLogger(Logger.ROOT_LOGGER_NAME)
-        val sinks = sinks(sink, otlpEndpoint)
+        val sinks = sinks(sink)
         if ("stdout" !in sinks) root.detachAppender("CONSOLE")
         if ("opensearch" in sinks) {
             check(openSearchUrl.isNotBlank()) {
@@ -77,11 +77,8 @@ class TelemetryAppenders(
         private val KNOWN = setOf("stdout", "otlp", "opensearch")
 
         /** The log sinks to use; an unknown name stops the service, as in Rust. */
-        fun sinks(
-            sink: String,
-            otlpEndpoint: String,
-        ): Set<String> {
-            if (sink.isBlank()) return if (otlpEndpoint.isBlank()) setOf("stdout") else setOf("stdout", "otlp")
+        fun sinks(sink: String): Set<String> {
+            if (sink.isBlank()) return setOf("stdout")
             val names =
                 sink
                     .split(",")
