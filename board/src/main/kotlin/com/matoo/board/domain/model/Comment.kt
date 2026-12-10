@@ -10,4 +10,15 @@ data class Comment(
     val content: String,
     val createdAt: Instant? = null,
     val updatedAt: Instant? = null,
-)
+) {
+    companion object {
+        /** A new comment with its text checked by [BoardText]. */
+        fun create(
+            commentId: IdType,
+            postId: IdType,
+            userId: IdType,
+            content: String,
+            createdAt: Instant,
+        ) = Comment(commentId, postId, userId, BoardText.comment(content), createdAt)
+    }
+}

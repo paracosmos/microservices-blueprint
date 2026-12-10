@@ -13,7 +13,7 @@ import org.junit.jupiter.api.assertThrows
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** Paging rules match the Rust service: size 0 means 20, size <= 100, page <= 1000. */
+/** Paging rules: size 0 means 20, size <= 100, page <= 1000. */
 class BoardQueryServiceTest {
     private val tx =
         object : TxExecutor {
@@ -68,6 +68,16 @@ class BoardQueryServiceTest {
             assertEquals(ErrorCode.BAD_REQUEST, e.errorCode)
         }
     }
+
+    @Test
+    fun `the largest size and page are accepted`() =
+        runBlocking {
+            val reads = Reads(post)
+
+            BoardQueryService(reads, tx).listPosts(page = 1_000, size = 100, createdAt = null)
+
+            assertEquals(listOf(100 to 100_000L), reads.calls)
+        }
 
     @Test
     fun `comments of a missing post are 404, a missing post is 404`() {

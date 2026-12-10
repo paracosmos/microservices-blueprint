@@ -15,7 +15,6 @@ class BoardQueryService(
     private val postReadPort: PostReadPort,
     private val txExecutor: TxExecutor,
 ) : BoardQueryUseCase {
-    // Rows and total come from one read transaction, so they agree.
     override suspend fun listPosts(
         page: Int,
         size: Int,

@@ -1,5 +1,6 @@
 package com.matoo.core.support.exception
 
+import com.matoo.core.constant.TraceConstants
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
@@ -10,12 +11,21 @@ import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.support.WebExchangeBindException
 import org.springframework.web.reactive.function.client.WebClientRequestException
 import org.springframework.web.reactive.function.client.WebClientResponseException
+import org.springframework.web.server.MissingRequestValueException
 import org.springframework.web.server.ResponseStatusException
 import org.springframework.web.server.ServerWebInputException
 
 @ControllerAdvice
 class GlobalExceptionHandler {
     private val logger = LoggerFactory.getLogger(this::class.java)
+
+    // The edge sets x-user-id only for a verified token, so its absence means the caller is not signed in.
+    @ExceptionHandler(MissingRequestValueException::class)
+    fun handleMissingRequestValue(e: MissingRequestValueException): ResponseEntity<ProblemDetail> {
+        val status =
+            if (e.name.equals(TraceConstants.HEADER_USER_ID, ignoreCase = true)) HttpStatus.UNAUTHORIZED else HttpStatus.BAD_REQUEST
+        return ResponseEntity.status(status).body(ProblemDetail.forStatus(status))
+    }
 
     @ExceptionHandler(ServerWebInputException::class)
     fun handleServerWebInputException(e: ServerWebInputException): ResponseEntity<ProblemDetail> {

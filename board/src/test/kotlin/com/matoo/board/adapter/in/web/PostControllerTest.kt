@@ -1,30 +1,28 @@
 package com.matoo.board.adapter.`in`.web
 
-import com.matoo.board.adapter.`in`.web.dto.CommentCreateRequest
-import com.matoo.board.adapter.`in`.web.dto.PostCreateRequest
 import com.matoo.board.application.model.Page
 import com.matoo.board.application.port.`in`.BoardQueryUseCase
 import com.matoo.board.application.port.`in`.CommentUseCase
 import com.matoo.board.application.port.`in`.PostUseCase
 import com.matoo.board.domain.model.Comment
 import com.matoo.board.domain.model.Post
-import com.matoo.core.support.exception.DomainException
-import com.matoo.core.support.exception.ErrorCode
+import com.matoo.core.constant.TraceConstants
+import com.matoo.core.support.exception.GlobalExceptionHandler
 import com.matoo.core.support.query.DateRange
-import kotlinx.coroutines.runBlocking
-import org.junit.jupiter.api.assertThrows
-import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
+import org.springframework.test.web.reactive.server.WebTestClient
 import java.time.Instant
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-/** The HTTP shape follows the Rust board: 201 on create, 204 on delete, 401 without a member, epoch-ms times. */
+/** HTTP shape of the posts API: status codes, JSON field names and epoch-ms times. */
 class PostControllerTest {
     private val at = Instant.ofEpochMilli(1_700_000_000_000)
     private val post = Post(postId = "p-1", userId = "u-1", title = "t", content = "c", createdAt = at)
     private var lastRange: DateRange? = null
+    private var deleted: Pair<String, String>? = null
 
     private val queries =
         object : BoardQueryUseCase {
@@ -32,7 +30,7 @@ class PostControllerTest {
                 page: Int,
                 size: Int,
                 createdAt: DateRange?,
-            ): Page<Post> = Page(listOf(post), page, 20, 1).also { lastRange = createdAt }
+            ): Page<Post> = Page(listOf(post), page, Page.sizeFor(page, size), 1).also { lastRange = createdAt }
 
             override suspend fun getPost(postId: String): Post = post
 
@@ -40,7 +38,7 @@ class PostControllerTest {
                 postId: String,
                 page: Int,
                 size: Int,
-            ): Page<Comment> = Page(emptyList(), page, 20, 0)
+            ): Page<Comment> = Page(listOf(Comment("c-1", postId, "u-2", "nice", at)), page, 20, 1)
         }
 
     private val posts =
@@ -49,7 +47,7 @@ class PostControllerTest {
                 userId: String,
                 title: String,
                 content: String,
-            ) = post.copy(userId = userId)
+            ) = post.copy(userId = userId, title = title)
 
             override suspend fun update(
                 postId: String,
@@ -61,55 +59,168 @@ class PostControllerTest {
             override suspend fun delete(
                 postId: String,
                 userId: String,
-            ) = Unit
+            ) {
+                deleted = postId to userId
+            }
         }
 
     private val comments =
-        CommentUseCase { postId, userId, content -> Comment("c-1", postId, userId, content, at) }
+        CommentUseCase { postId, userId, content -> Comment("c-9", postId, userId, content, at) }
 
-    private val controller = PostController(queries, posts, comments)
-
-    @Test
-    fun `reads map to the Rust response shape`() =
-        runBlocking {
-            val list = controller.list(0, 0, null, null)
-            assertEquals(1L, list.totalElements)
-            assertEquals("u-1", list.items.single().authorId)
-            assertEquals(1_700_000_000_000, list.items.single().createdAt)
-            assertNull(lastRange)
-
-            controller.list(0, 0, LocalDate.of(2026, 1, 1), null)
-            assertEquals(LocalDate.of(2026, 1, 1), lastRange?.from)
-
-            assertEquals("p-1", controller.get("p-1").id)
-            assertEquals(0L, controller.comments("p-1", 0, 0).totalElements)
-        }
+    private val client =
+        WebTestClient
+            .bindToController(PostController(queries, posts, comments))
+            .controllerAdvice(GlobalExceptionHandler())
+            .build()
 
     @Test
-    fun `writes return 201, 200 and 204 for a member`() =
-        runBlocking {
-            val created = controller.create("u-2", PostCreateRequest("t", "c"))
-            assertEquals(HttpStatus.CREATED, created.statusCode)
-            assertEquals("u-2", created.body?.authorId)
+    fun `list is a page of posts with author and epoch-ms time`() {
+        client
+            .get()
+            .uri("/api/v1/posts")
+            .exchange()
+            .expectStatus()
+            .isOk
+            .expectBody()
+            .jsonPath("$.items[0].id")
+            .isEqualTo("p-1")
+            .jsonPath("$.items[0].authorId")
+            .isEqualTo("u-1")
+            .jsonPath("$.items[0].createdAt")
+            .isEqualTo(1_700_000_000_000)
+            .jsonPath("$.page")
+            .isEqualTo(0)
+            .jsonPath("$.size")
+            .isEqualTo(20)
+            .jsonPath("$.totalElements")
+            .isEqualTo(1)
+        assertNull(lastRange)
+    }
 
-            assertEquals("new", controller.update("u-1", "p-1", PostCreateRequest("new", "c")).title)
-            assertEquals(HttpStatus.NO_CONTENT, controller.delete("u-1", "p-1").statusCode)
+    @Test
+    fun `dates become a range and bad paging is 400`() {
+        client
+            .get()
+            .uri("/api/v1/posts?from=2026-01-01")
+            .exchange()
+            .expectStatus()
+            .isOk
+        assertEquals(LocalDate.of(2026, 1, 1), lastRange?.from)
 
-            val comment = controller.addComment("u-2", "p-1", CommentCreateRequest("nice"))
-            assertEquals(HttpStatus.CREATED, comment.statusCode)
-            assertEquals("nice", comment.body?.body)
-        }
+        client
+            .get()
+            .uri("/api/v1/posts?size=101")
+            .exchange()
+            .expectStatus()
+            .isBadRequest
+        client
+            .get()
+            .uri("/api/v1/posts?size=abc")
+            .exchange()
+            .expectStatus()
+            .isBadRequest
+        client
+            .get()
+            .uri("/api/v1/posts?from=2026-02-01&to=2026-01-01")
+            .exchange()
+            .expectStatus()
+            .isBadRequest
+    }
+
+    @Test
+    fun `a post and its comments are public`() {
+        client
+            .get()
+            .uri("/api/v1/posts/p-1")
+            .exchange()
+            .expectStatus()
+            .isOk
+            .expectBody()
+            .jsonPath("$.title")
+            .isEqualTo("t")
+        client
+            .get()
+            .uri("/api/v1/posts/p-1/comments")
+            .exchange()
+            .expectStatus()
+            .isOk
+            .expectBody()
+            .jsonPath("$.items[0].body")
+            .isEqualTo("nice")
+            .jsonPath("$.items[0].authorId")
+            .isEqualTo("u-2")
+    }
+
+    @Test
+    fun `a member creates a post with 201`() {
+        client
+            .post()
+            .uri("/api/v1/posts")
+            .header(TraceConstants.HEADER_USER_ID, "u-2")
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue("""{"title":"hello","content":"c"}""")
+            .exchange()
+            .expectStatus()
+            .isCreated
+            .expectBody()
+            .jsonPath("$.authorId")
+            .isEqualTo("u-2")
+            .jsonPath("$.title")
+            .isEqualTo("hello")
+    }
+
+    @Test
+    fun `a member comments with 201 and deletes with 204`() {
+        client
+            .post()
+            .uri("/api/v1/posts/p-1/comments")
+            .header(TraceConstants.HEADER_USER_ID, "u-2")
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue("""{"body":"nice"}""")
+            .exchange()
+            .expectStatus()
+            .isCreated
+            .expectBody()
+            .jsonPath("$.body")
+            .isEqualTo("nice")
+
+        client
+            .delete()
+            .uri("/api/v1/posts/p-1")
+            .header(TraceConstants.HEADER_USER_ID, "u-1")
+            .exchange()
+            .expectStatus()
+            .isNoContent
+            .expectBody()
+            .isEmpty
+        assertEquals("p-1" to "u-1", deleted)
+    }
 
     @Test
     fun `writes without a member are 401`() {
-        listOf<suspend () -> Any>(
-            { controller.create(null, PostCreateRequest("t", "c")) },
-            { controller.update(" ", "p-1", PostCreateRequest("t", "c")) },
-            { controller.delete(null, "p-1") },
-            { controller.addComment(null, "p-1", CommentCreateRequest("x")) },
-        ).forEach { call ->
-            val e = assertThrows<DomainException> { runBlocking { call() } }
-            assertEquals(ErrorCode.UNAUTHORIZED, e.errorCode)
-        }
+        client
+            .post()
+            .uri("/api/v1/posts")
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue("""{"title":"t","content":"c"}""")
+            .exchange()
+            .expectStatus()
+            .isUnauthorized
+        client
+            .delete()
+            .uri("/api/v1/posts/p-1")
+            .exchange()
+            .expectStatus()
+            .isUnauthorized
+        client
+            .put()
+            .uri("/api/v1/posts/p-1")
+            .header(TraceConstants.HEADER_USER_ID, " ")
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue("""{"title":"t","content":"c"}""")
+            .exchange()
+            .expectStatus()
+            .isUnauthorized
+        assertNull(deleted)
     }
 }
