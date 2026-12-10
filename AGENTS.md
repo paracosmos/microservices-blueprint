@@ -129,4 +129,4 @@ Transaction boundaries live in the **application service**, never in adapters/re
 ## Repo conventions
 
 - Do **not** add the `Co-Authored-By: Claude ...` footer to commit messages (per `.local/rule.md`).
-- Each service has a `*.md` file (`user/user.md`, `board/board.md`, `auth/auth.md`) containing an up-to-date package tree — a quick reference for where a given class lives.
+- Each service has a `*.md` file (`user/user.md`, `board/board.md`, `user/auth/auth.md`) containing an up-to-date package tree — a quick reference for where a given class lives.

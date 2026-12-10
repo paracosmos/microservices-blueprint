@@ -23,7 +23,7 @@ import kotlin.test.assertNotNull
  * cascade 가 실패하면 tx 헬퍼가 롤백을 구동해 post soft-delete 도 되돌려져야 한다 —
  * 즉 SpringTxExecutor.tx 가 커밋/롤백을 실제로 구동함을 증명한다.
  *
- * DB 는 공용 `test` 프로파일(application-test.yml, H2 PostgreSQL 모드, Flyway/Eureka off,
+ * DB 는 공용 `test` 프로파일(application-test.yml, H2 PostgreSQL 모드, Flyway off,
  * ddl-auto create-drop)을 재사용한다.
  */
 @SpringBootTest
