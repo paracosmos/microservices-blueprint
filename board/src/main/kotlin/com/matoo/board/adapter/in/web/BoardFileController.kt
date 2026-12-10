@@ -6,6 +6,9 @@ import com.matoo.board.application.model.PresignResult
 import com.matoo.board.application.port.`in`.FileUseCase
 import com.matoo.board.infrastructure.config.OpenApiConfig
 import com.matoo.core.constant.TraceConstants
+import com.matoo.core.support.exception.DomainException
+import com.matoo.core.support.exception.ErrorCode
+import com.matoo.core.support.exception.orNotFound
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import io.swagger.v3.oas.annotations.tags.Tag
@@ -21,7 +24,7 @@ import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 
-@Tag(name = "Board File", description = "Board file upload and delete API (authentication required)")
+@Tag(name = "Board File", description = "Board file presign, confirm and delete API (authentication required)")
 @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 @Validated
 @RestController
@@ -29,17 +32,23 @@ import org.springframework.web.bind.annotation.RestController
 class BoardFileController(
     private val fileUseCase: FileUseCase,
 ) {
-    @Operation(summary = "Delete a file", description = "Deletes a file the caller uploaded.")
+    @Operation(
+        summary = "Delete a file",
+        description = "Deletes a file the caller uploaded: 204, or 404 for a missing or someone else's file.",
+    )
     @DeleteMapping("/{fileId}")
-    suspend fun uploadFile(
+    suspend fun deleteFile(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
         @PathVariable fileId: String,
     ): ResponseEntity<Unit> {
-        fileUseCase.delete(userId, fileId)
-        return ResponseEntity.ok().build()
+        if (!fileUseCase.delete(userId, fileId)) throw DomainException(ErrorCode.NOT_FOUND, "Not Found")
+        return ResponseEntity.noContent().build()
     }
 
-    @Operation(summary = "Issue an upload presign", description = "Presigns a URL for a direct client upload and pre-registers the file.")
+    @Operation(
+        summary = "Issue an upload presign",
+        description = "Pre-registers the file and returns how to upload it: send the bytes with `method` to `uploadUrl` with `headers`.",
+    )
     @PostMapping("/presign")
     suspend fun presign(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
@@ -50,13 +59,18 @@ class BoardFileController(
         return ResponseEntity.status(HttpStatus.CREATED).body(body)
     }
 
-    @Operation(summary = "Presign upload callback", description = "Confirms the file state (ACTIVE) after a presigned upload completes.")
+    @Operation(
+        summary = "Presign upload callback",
+        description =
+            "Checks the uploaded bytes and activates the file: " +
+                "404 when the file or its object is missing, 413/415 on a mismatch.",
+    )
     @PostMapping("/presign/{fileId}/callback")
     suspend fun presignCallback(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
         @PathVariable fileId: String,
     ): ResponseEntity<FileInfo> {
-        val body = fileUseCase.presignCallback(userId, fileId)
-        return ResponseEntity.ok().body(body)
+        val body = fileUseCase.presignCallback(userId, fileId).orNotFound()
+        return ResponseEntity.ok(body)
     }
 }

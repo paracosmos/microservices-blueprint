@@ -78,5 +78,5 @@ env_user() {
 env_board() {
   shared_env
   echo "APP__DATABASE__URL=$(with_schema "$(val BOARD_DATABASE_URL)" "${prefix}_board")"
-  pass 'APP__STORAGE__ENABLED|AWS_S3_[A-Z_]+|SUPABASE_[A-Z_]+'
+  pass 'APP__STORAGE__[A-Z_]+'
 }

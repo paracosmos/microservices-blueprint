@@ -9,7 +9,6 @@ com.matoo.board
 │   │   └─ web
 │   │       ├─ AdminPostController.kt
 │   │       ├─ BoardFileController.kt
-│   │       ├─ BoardLocalFileController.kt
 │   │       ├─ PostController.kt
 │   │       └─ dto
 │   │           ├─ BoardResponses.kt
@@ -59,7 +58,6 @@ com.matoo.board
 │   │   ├─ Page.kt
 │   │   ├─ PresignCommand.kt
 │   │   ├─ PresignResult.kt
-│   │   ├─ StoredFile.kt
 │   │   ├─ StoredObjectHead.kt
 │   │   └─ UploadInstructions.kt
 │   ├─ port
@@ -110,7 +108,6 @@ com.matoo.board
 │   ├─ OutboxProperties.kt
 │   └─ QueryDslConfig.kt
 └─ storage
-    ├─ S3ClientConfig.kt
     ├─ StorageConfig.kt
-    ├─ StorageProperties.kt
-    └─ SupabaseClientConfig.kt
+    ├─ StorageOffFilter.kt
+    └─ StorageProperties.kt

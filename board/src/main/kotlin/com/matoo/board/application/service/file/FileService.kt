@@ -4,7 +4,6 @@ import com.matoo.board.application.model.FileInfo
 import com.matoo.board.application.model.PresignCommand
 import com.matoo.board.application.model.PresignResult
 import com.matoo.board.application.model.StoredObjectHead
-import com.matoo.board.application.model.toFileInfo
 import com.matoo.board.application.port.`in`.FileUseCase
 import com.matoo.board.application.port.out.file.FileCommandPort
 import com.matoo.board.application.port.out.file.FileQueryPort
@@ -16,11 +15,12 @@ import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.transaction.TxExecutor
 import com.matoo.core.util.CoreUtil
-import kotlinx.coroutines.reactor.awaitSingle
-import org.springframework.core.io.buffer.DataBufferLimitException
-import org.springframework.core.io.buffer.DataBufferUtils
-import org.springframework.http.codec.multipart.FilePart
+import kotlinx.coroutines.CancellationException
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import java.time.Duration
+import java.time.Instant
 
 @Service
 class FileService(
@@ -31,68 +31,14 @@ class FileService(
 ) : FileUseCase {
     private val storage = storagePort.provider()
 
-    override suspend fun upload(
-        userId: String,
-        filePart: FilePart,
-    ): FileInfo {
-        val fileId = CoreUtil.generateId()
-        val bytes = readAllBytesWithLimit(filePart)
-        val type = FileType.detect(bytes)
-        val fileName = displayName(filePart.filename())
-        val stored =
-            storagePort.upload(
-                key = storageKey(fileId, type),
-                inputStream = bytes.inputStream(),
-                contentType = type.mimeType,
-            )
-        txExecutor.tx {
-            fileCommandPort.save(
-                File(
-                    fileId = fileId,
-                    userId = userId,
-                    storageKey = stored.key,
-                    storage = storage,
-                    fileName = fileName,
-                    mimeType = type.mimeType,
-                    fileSize = bytes.size.toLong(),
-                    status = FileStatus.ACTIVE,
-                ),
-            )
-        }
-        return FileInfo(
-            fileId = fileId,
-            userId = userId,
-            storageKey = stored.key,
-            url = stored.url,
-            fileName = fileName,
-            mimeType = type.mimeType,
-            fileSize = bytes.size.toLong(),
-        )
-    }
-
-    // Stops reading past the limit, so an oversized upload is never held in memory whole.
-    private suspend fun readAllBytesWithLimit(filePart: FilePart): ByteArray {
-        val dataBuffer =
-            try {
-                DataBufferUtils.join(filePart.content(), File.MAX_BYTES.toInt()).awaitSingle()
-            } catch (e: DataBufferLimitException) {
-                throw DomainException(ErrorCode.PAYLOAD_TOO_LARGE, "Payload Too Large", e)
-            }
-        return try {
-            ByteArray(dataBuffer.readableByteCount()).also { dataBuffer.read(it) }
-        } finally {
-            DataBufferUtils.release(dataBuffer)
-        }
-    }
-
     override suspend fun delete(
         userId: String,
         fileId: String,
     ): Boolean {
         val file = txExecutor.readTx { fileQueryPort.findById(fileId) } ?: return false
-        // Only the owner can delete (IDOR prevention); a file without an owner is refused.
-        file.assertDeletableBy(userId)
-        // Delete from storage first (S3 delete is idempotent), then soft-delete in the database.
+        // Someone else's file reads as missing, so a file id reveals nothing (IDOR prevention).
+        if (!file.isOwnedBy(userId)) return false
+        // Delete from storage first (a missing object is not an error), then soft-delete in the database.
         // A success response guarantees the bytes are really deleted (privacy and retention).
         // If the storage delete fails, the request fails with an exception and nothing is committed, so a retry is safe.
         // If the database delete fails after that, the row remains for a retry, and the storage delete on retry is an idempotent no-op.
@@ -106,12 +52,14 @@ class FileService(
         command: PresignCommand,
     ): PresignResult {
         val type = FileType.declared(command.contentType)
+        if (command.size <= 0) throw DomainException(ErrorCode.BAD_REQUEST, "size must be positive")
         File.requireWithinSizeLimit(command.size)
         val fileId = CoreUtil.generateId()
+        val key = storageKey(fileId, type)
         // The signed upload is not trusted to bind type or size: the callback checks the stored bytes.
         val presigned =
             storagePort.signUpload(
-                key = storageKey(fileId, type),
+                key = key,
                 contentType = type.mimeType,
                 size = command.size,
             )
@@ -120,7 +68,7 @@ class FileService(
                 File(
                     fileId = fileId,
                     userId = userId,
-                    storageKey = presigned.key,
+                    storageKey = key,
                     storage = storage,
                     fileName = displayName(command.fileName),
                     mimeType = type.mimeType,
@@ -129,10 +77,12 @@ class FileService(
             )
         }
         return PresignResult(
-            uploadUrl = presigned.uploadUrl,
             fileId = fileId,
-            expiresInSec = presigned.expiresInSec,
-            url = presigned.url,
+            uploadUrl = presigned.uploadUrl,
+            method = presigned.method,
+            headers = presigned.headers,
+            expiresIn = presigned.expiresIn,
+            url = storagePort.publicUrl(key),
         )
     }
 
@@ -145,34 +95,75 @@ class FileService(
     ): FileInfo? {
         val file = txExecutor.readTx { fileQueryPort.findById(fileId) } ?: return null
         // Check the owner before returning ACTIVE, so another user's fileId cannot leak storageKey/fileName/mimeType (IDOR prevention).
-        if (!file.isReadableBy(userId)) return null
-        if (file.status == FileStatus.ACTIVE) return file.toFileInfo()
+        if (!file.isOwnedBy(userId)) return null
+        if (file.status == FileStatus.ACTIVE) return info(file)
 
         val head = storagePort.readHead(file.storageKey, FileType.SIGNATURE_LENGTH) ?: return null
         rejectUnlessMatches(file, head)
 
-        txExecutor.tx { fileCommandPort.markUploaded(fileId, userId) }
-        return file.toFileInfo()
+        if (txExecutor.tx { fileCommandPort.markUploaded(fileId, userId) }) return info(file)
+        // Another callback activated it first, or a delete won the race.
+        return txExecutor
+            .readTx { fileQueryPort.findById(fileId) }
+            ?.takeIf { it.isOwnedBy(userId) && it.status == FileStatus.ACTIVE }
+            ?.let { info(it) }
     }
 
-    // A stored object whose real size or content differs from what was signed is removed, then refused (413 or 415).
+    override suspend fun sweepStalePending(now: Instant): Int {
+        val stale = txExecutor.readTx { fileQueryPort.findStalePending(now.minus(PENDING_TTL), SWEEP_BATCH) }
+        return stale.count { sweep(it) }
+    }
+
+    // Claimed first and only while pending, so a late callback that activated it wins.
+    // The row goes only after its object, so a failed delete is retried on the next pass.
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun sweep(file: File): Boolean {
+        if (!txExecutor.tx { fileCommandPort.claimPending(file.fileId) }) return false
+        return try {
+            storagePort.delete(file.storageKey)
+            txExecutor.tx { fileCommandPort.purge(file.fileId) }
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.error("could not remove the unconfirmed object {}", file.storageKey, e)
+            false
+        }
+    }
+
+    private fun info(file: File) =
+        FileInfo(
+            fileId = file.fileId,
+            fileName = file.fileName,
+            mimeType = file.mimeType,
+            size = file.fileSize,
+            url = storagePort.publicUrl(file.storageKey),
+        )
+
+    // A stored object that differs from what was signed is removed, then refused (400, 413 or 415).
+    // The record stays pending, so the sweep removes a re-upload to the still valid URL as well.
     private suspend fun rejectUnlessMatches(
         file: File,
         head: StoredObjectHead,
     ) {
         val failure = runCatching { verifyStoredObject(file, head) }.exceptionOrNull() ?: return
         storagePort.delete(file.storageKey)
-        txExecutor.tx { fileCommandPort.deleteById(file.fileId) }
         throw failure
     }
 
-    // An unknown size (negative) counts as too large.
+    // An unknown size (negative) counts as too large; the stored Content-Type is what the store serves.
     private fun verifyStoredObject(
         file: File,
         head: StoredObjectHead,
     ) {
         File.requireWithinSizeLimit(if (head.size < 0) Long.MAX_VALUE else head.size)
-        if (FileType.detect(head.prefix).mimeType != file.mimeType) {
+        if (head.size != file.fileSize) throw DomainException(ErrorCode.BAD_REQUEST, "size differs from the presign")
+        val served =
+            head.contentType
+                ?.substringBefore(';')
+                ?.trim()
+                ?.lowercase()
+        if (served != file.mimeType || FileType.detect(head.prefix).mimeType != file.mimeType) {
             throw DomainException(ErrorCode.UNSUPPORTED_MEDIA_TYPE, "Unsupported Media Type")
         }
     }
@@ -193,6 +184,11 @@ class FileService(
             .ifBlank { "file" }
 
     private companion object {
+        val logger: Logger = LoggerFactory.getLogger(FileService::class.java)
         const val MAX_NAME_LENGTH = 255
+        const val SWEEP_BATCH = 100
+
+        // Longer than the longest signed upload URL (2 hours), so no upload can land after the sweep.
+        val PENDING_TTL: Duration = Duration.ofHours(3)
     }
 }

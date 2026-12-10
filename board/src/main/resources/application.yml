@@ -25,12 +25,6 @@ spring:
     baseline-on-migrate: true
     locations: classpath:db/migration/board/postgres
 
-  webflux:
-    multipart:
-      # Parts spooled to disk are capped too, not only what the service reads (10 MB, the file size limit).
-      max-disk-usage-per-part: 10MB
-      max-parts: 4
-
   jpa:
     open-in-view: false
     show-sql: true
@@ -58,28 +52,22 @@ springdoc:
   swagger-ui:
     enabled: false
 
-# File uploads. Off by default (APP__STORAGE__ENABLED): the file endpoints answer 503.
-# The provider is fixed at build time (native image).
+# File uploads: the client uploads straight to the store with a presigned URL.
+# Off by default (APP__STORAGE__ENABLED): the file endpoints answer 503.
+# The provider (supabase|s3) is read at startup; on with a needed value empty, startup fails.
 storage:
   enabled: ${APP__STORAGE__ENABLED:false}
-  provider: SUPABASE
-
-cloud:
-  aws:
-    credentials:
-      access-key: ${AWS_S3_ACCESS_KEY:}
-      secret-key: ${AWS_S3_SECRET_KEY:}
-    region:
-      static: ${AWS_S3_REGION:ap-northeast-2}
-    s3:
-      bucket: "lp-test-file-s3"
-      cdn-url: "https://d2852js64u96av.cloudfront.net"
-
+  provider: ${APP__STORAGE__PROVIDER:supabase}
+  bucket: ${APP__STORAGE__BUCKET:}
+  public-base-url: ${APP__STORAGE__PUBLIC_BASE_URL:}
   supabase:
-    storage:
-      url: "https://bslqqhqazltmfngmmznr.supabase.co"
-      bucket: "test-file-supabase"
-      service-role-key: ${SUPABASE_SERVICE_ROLE:}
+    url: ${APP__STORAGE__SUPABASE__URL:}
+    secret-key: ${APP__STORAGE__SUPABASE__SECRET_KEY:}
+  s3:
+    region: ${APP__STORAGE__S3__REGION:ap-northeast-2}
+    endpoint: ${APP__STORAGE__S3__ENDPOINT:}
+    access-key-id: ${APP__STORAGE__S3__ACCESS_KEY_ID:}
+    secret-access-key: ${APP__STORAGE__S3__SECRET_ACCESS_KEY:}
 
 # Observability (safe operational defaults). local profile widens exposure.
 management:

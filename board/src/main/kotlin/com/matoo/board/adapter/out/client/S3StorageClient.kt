@@ -3,87 +3,27 @@ package com.matoo.board.adapter.out.client
 import com.matoo.board.application.model.StoredObjectHead
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.future.await
 import kotlinx.coroutines.withContext
-import org.springframework.beans.factory.annotation.Value
-import org.springframework.stereotype.Component
-import software.amazon.awssdk.core.async.AsyncRequestBody
-import software.amazon.awssdk.core.sync.RequestBody
-import software.amazon.awssdk.services.s3.S3AsyncClient
+import org.springframework.web.util.UriUtils
 import software.amazon.awssdk.services.s3.S3Client
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest
 import software.amazon.awssdk.services.s3.model.GetObjectRequest
-import software.amazon.awssdk.services.s3.model.HeadObjectRequest
 import software.amazon.awssdk.services.s3.model.PutObjectRequest
 import software.amazon.awssdk.services.s3.model.S3Exception
 import software.amazon.awssdk.services.s3.presigner.S3Presigner
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest
-import java.io.InputStream
+import java.nio.charset.StandardCharsets
 import java.time.Duration
-import java.time.Instant
 
-@Component
+/** S3 (or an S3-compatible store) for one bucket: presigned PUT, ranged head read, delete. */
 class S3StorageClient(
     private val s3Client: S3Client,
-    private val s3AsyncClient: S3AsyncClient,
     private val s3Presigner: S3Presigner,
-    @Value("\${cloud.aws.s3.bucket}") private val bucketName: String,
-    @Value("\${cloud.aws.s3.cdn-url}") private val cdnUrl: String,
+    private val bucketName: String,
+    private val publicBaseUrl: String,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    companion object {
-        private const val HTTP_NOT_FOUND = 404
-        private const val DEFAULT_PRESIGN_EXPIRY_MINUTES = 5L
-    }
-
-    fun publicUrl(key: String): String = "$cdnUrl/$key"
-
-    suspend fun putObject(
-        key: String,
-        inputStream: InputStream,
-        contentType: String,
-    ) {
-        val request =
-            PutObjectRequest
-                .builder()
-                .bucket(bucketName)
-                .key(key)
-                .contentType(contentType)
-                .build()
-        withContext(ioDispatcher) {
-            val bytes = inputStream.readAllBytes()
-            s3Client.putObject(request, RequestBody.fromBytes(bytes))
-        }
-    }
-
-    suspend fun putObjectAsync(
-        key: String,
-        inputStream: InputStream,
-        contentType: String,
-    ) {
-        val bytes = withContext(ioDispatcher) { inputStream.readAllBytes() }
-        val request =
-            PutObjectRequest
-                .builder()
-                .bucket(bucketName)
-                .key(key)
-                .contentType(contentType)
-                .build()
-        s3AsyncClient.putObject(request, AsyncRequestBody.fromBytes(bytes)).await()
-    }
-
-    suspend fun getObjectBytes(key: String): ByteArray {
-        val request =
-            GetObjectRequest
-                .builder()
-                .bucket(bucketName)
-                .key(key)
-                .build()
-
-        return withContext(ioDispatcher) {
-            s3Client.getObject(request).use { it.readAllBytes() }
-        }
-    }
+    fun publicUrl(key: String): String = "$publicBaseUrl/${UriUtils.encodePath(key, StandardCharsets.UTF_8)}"
 
     suspend fun deleteObject(key: String) {
         val request =
@@ -93,25 +33,6 @@ class S3StorageClient(
                 .key(key)
                 .build()
         withContext(ioDispatcher) { s3Client.deleteObject(request) }
-    }
-
-    suspend fun headObjectExists(key: String): Boolean {
-        val request =
-            HeadObjectRequest
-                .builder()
-                .bucket(bucketName)
-                .key(key)
-                .build()
-
-        return withContext(ioDispatcher) {
-            try {
-                s3Client.headObject(request)
-                true
-            } catch (e: S3Exception) {
-                if (e.statusCode() != HTTP_NOT_FOUND) throw e
-                false
-            }
-        }
     }
 
     suspend fun readHead(
@@ -134,7 +55,11 @@ class S3StorageClient(
                             .contentRange()
                             ?.substringAfterLast('/')
                             ?.toLongOrNull()
-                    StoredObjectHead(size = size ?: stream.response().contentLength(), prefix = stream.readNBytes(length))
+                    StoredObjectHead(
+                        size = size ?: stream.response().contentLength(),
+                        prefix = stream.readNBytes(length),
+                        contentType = stream.response().contentType(),
+                    )
                 }
             } catch (e: S3Exception) {
                 if (e.statusCode() != HTTP_NOT_FOUND) throw e
@@ -143,12 +68,12 @@ class S3StorageClient(
         }
     }
 
-    suspend fun presignPutObject(
+    /** A PUT URL signed for this key, type and length; the client must send the same Content-Type. */
+    fun presignPutObject(
         key: String,
         contentType: String,
         size: Long,
-        expires: Duration = Duration.ofMinutes(DEFAULT_PRESIGN_EXPIRY_MINUTES),
-    ): PresignedPutInternal {
+    ): PresignedPut {
         val putReq =
             PutObjectRequest
                 .builder()
@@ -156,30 +81,28 @@ class S3StorageClient(
                 .key(key)
                 .contentType(contentType)
                 .contentLength(size)
+                .contentDisposition(CONTENT_DISPOSITION)
+                .ifNoneMatch("*")
                 .build()
-
         val presignReq =
             PutObjectPresignRequest
                 .builder()
-                .signatureDuration(expires)
+                .signatureDuration(PRESIGN_EXPIRY)
                 .putObjectRequest(putReq)
                 .build()
-
         val presigned = s3Presigner.presignPutObject(presignReq)
-        val expiresInSec = presigned.expiration().epochSecond - Instant.now().epochSecond
-
-        return PresignedPutInternal(
-            uploadUrl = presigned.url().toString(),
-            key = key,
-            expiresInSec = expiresInSec,
-            publicUrl = publicUrl(key),
-        )
+        return PresignedPut(uploadUrl = presigned.url().toString(), expiresIn = PRESIGN_EXPIRY.seconds)
     }
 
-    data class PresignedPutInternal(
+    data class PresignedPut(
         val uploadUrl: String,
-        val key: String,
-        val expiresInSec: Long,
-        val publicUrl: String,
+        val expiresIn: Long,
     )
+
+    companion object {
+        /** Served with every uploaded object, so an uploader cannot pick a download name. */
+        const val CONTENT_DISPOSITION = "inline"
+        private const val HTTP_NOT_FOUND = 404
+        private val PRESIGN_EXPIRY: Duration = Duration.ofMinutes(5)
+    }
 }

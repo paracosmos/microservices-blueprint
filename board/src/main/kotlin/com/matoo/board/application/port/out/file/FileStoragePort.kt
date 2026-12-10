@@ -1,25 +1,15 @@
 package com.matoo.board.application.port.out.file
 
-import com.matoo.board.application.model.StoredFile
 import com.matoo.board.application.model.StoredObjectHead
 import com.matoo.board.application.model.UploadInstructions
 import com.matoo.board.domain.model.StorageProvider
-import java.io.InputStream
 
+/** Object storage for uploaded files; the client uploads the bytes itself with [signUpload]. */
 interface FileStoragePort {
     fun provider(): StorageProvider
 
-    suspend fun upload(
-        key: String,
-        inputStream: InputStream,
-        contentType: String,
-    ): StoredFile
-
-    suspend fun download(key: String): ByteArray
-
+    /** Removes the object; removing a missing object is not an error. */
     suspend fun delete(key: String)
-
-    suspend fun exists(key: String): Boolean
 
     /** Size and first [length] bytes of the object, or null when it does not exist. */
     suspend fun readHead(

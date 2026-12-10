@@ -6,7 +6,6 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import software.amazon.awssdk.core.ResponseInputStream
 import software.amazon.awssdk.http.AbortableInputStream
-import software.amazon.awssdk.services.s3.S3AsyncClient
 import software.amazon.awssdk.services.s3.S3Client
 import software.amazon.awssdk.services.s3.model.GetObjectRequest
 import software.amazon.awssdk.services.s3.model.GetObjectResponse
@@ -21,7 +20,7 @@ import kotlin.test.assertNull
 class S3StorageClientReadHeadTest {
     private val s3: S3Client = mock(S3Client::class.java)
     private val client =
-        S3StorageClient(s3, mock(S3AsyncClient::class.java), mock(S3Presigner::class.java), "bucket", "https://cdn.example")
+        S3StorageClient(s3, mock(S3Presigner::class.java), "bucket", "https://cdn.example")
 
     private fun stream(
         response: GetObjectResponse,

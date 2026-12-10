@@ -50,7 +50,6 @@ dependencies {
     // aws
     implementation("software.amazon.awssdk:s3")
     implementation("software.amazon.awssdk:apache-client")
-    implementation("software.amazon.awssdk:netty-nio-client")
 
     // observability: Prometheus scrape endpoint (registry autoconfigured at runtime)
     runtimeOnly(libs.micrometer.registry.prometheus)
