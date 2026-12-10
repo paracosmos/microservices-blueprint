@@ -30,7 +30,9 @@ org=$(grep -E '^FLY_ORG=' .env.fly | cut -d= -f2-)
 org=${org:-personal}
 # Deploy with this repository's own fly account when .env.fly has a token
 # (`fly tokens create org`); otherwise the account `fly auth login` chose.
-token=$(grep -E '^FLY_API_TOKEN=' .env.fly | cut -d= -f2- || true)
+# The token has a space ("FlyV1 ..."); quotes around it are allowed, so the
+# Rust repository's script can source the same file.
+token=$(grep -E '^FLY_API_TOKEN=' .env.fly | cut -d= -f2- | sed 's/^"\(.*\)"$/\1/' || true)
 if [ -n "$token" ]; then export FLY_API_TOKEN="$token"; fi
 only=${1:-all}
 tag=${TAG:-$(git rev-parse --short HEAD)}
