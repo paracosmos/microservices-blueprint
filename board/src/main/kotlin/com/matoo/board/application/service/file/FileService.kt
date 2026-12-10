@@ -3,6 +3,7 @@ package com.matoo.board.application.service.file
 import com.matoo.board.application.model.FileInfo
 import com.matoo.board.application.model.PresignCommand
 import com.matoo.board.application.model.PresignResult
+import com.matoo.board.application.model.StoredObjectHead
 import com.matoo.board.application.model.toFileInfo
 import com.matoo.board.application.port.`in`.FileUseCase
 import com.matoo.board.application.port.out.file.FileCommandPort
@@ -89,7 +90,7 @@ class FileService(
         fileId: String,
     ): Boolean {
         val file = txExecutor.readTx { fileQueryPort.findById(fileId) } ?: return false
-        // Only the owner can delete (IDOR prevention). Files without an owner (null) are allowed.
+        // Only the owner can delete (IDOR prevention); a file without an owner is refused.
         file.assertDeletableBy(userId)
         // Delete from storage first (S3 delete is idempotent), then soft-delete in the database.
         // A success response guarantees the bytes are really deleted (privacy and retention).
@@ -107,7 +108,7 @@ class FileService(
         val type = FileType.declared(command.contentType)
         File.requireWithinSizeLimit(command.size)
         val fileId = CoreUtil.generateId()
-        // The signed upload binds this Content-Type, so the stored object is served as the accepted type.
+        // The signed upload is not trusted to bind type or size: the callback checks the stored bytes.
         val presigned =
             storagePort.signUpload(
                 key = storageKey(fileId, type),
@@ -144,16 +145,36 @@ class FileService(
     ): FileInfo? {
         val file = txExecutor.readTx { fileQueryPort.findById(fileId) } ?: return null
         // Check the owner before returning ACTIVE, so another user's fileId cannot leak storageKey/fileName/mimeType (IDOR prevention).
-        // Files without an owner (null) are still allowed.
         if (!file.isReadableBy(userId)) return null
         if (file.status == FileStatus.ACTIVE) return file.toFileInfo()
 
-        if (!storagePort.exists(file.storageKey)) {
-            return null
-        }
+        val head = storagePort.readHead(file.storageKey, FileType.SIGNATURE_LENGTH) ?: return null
+        rejectUnlessMatches(file, head)
 
         txExecutor.tx { fileCommandPort.markUploaded(fileId, userId) }
         return file.toFileInfo()
+    }
+
+    // A stored object whose real size or content differs from what was signed is removed, then refused (413 or 415).
+    private suspend fun rejectUnlessMatches(
+        file: File,
+        head: StoredObjectHead,
+    ) {
+        val failure = runCatching { verifyStoredObject(file, head) }.exceptionOrNull() ?: return
+        storagePort.delete(file.storageKey)
+        txExecutor.tx { fileCommandPort.deleteById(file.fileId) }
+        throw failure
+    }
+
+    // An unknown size (negative) counts as too large.
+    private fun verifyStoredObject(
+        file: File,
+        head: StoredObjectHead,
+    ) {
+        File.requireWithinSizeLimit(if (head.size < 0) Long.MAX_VALUE else head.size)
+        if (FileType.detect(head.prefix).mimeType != file.mimeType) {
+            throw DomainException(ErrorCode.UNSUPPORTED_MEDIA_TYPE, "Unsupported Media Type")
+        }
     }
 
     // The key is the server's id and the detected type only; the client's name never reaches storage.
@@ -162,13 +183,13 @@ class FileService(
         type: FileType,
     ): String = "files/$fileId.${type.extension}"
 
-    // The client's name is kept for display only: path parts and control characters dropped, length capped.
+    // The client's name is kept for display only: path parts, control and bidi format characters dropped, capped in code points.
     private fun displayName(name: String): String =
         name
             .substringAfterLast('/')
             .substringAfterLast('\\')
-            .filterNot { it.isISOControl() }
-            .take(MAX_NAME_LENGTH)
+            .filterNot { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }
+            .let { it.take(it.offsetByCodePoints(0, minOf(MAX_NAME_LENGTH, it.codePointCount(0, it.length)))) }
             .ifBlank { "file" }
 
     private companion object {

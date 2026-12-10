@@ -4,6 +4,7 @@ import com.matoo.user.application.port.out.RecoveryCodeStorePort
 import com.matoo.user.infrastructure.config.recovery.RecoveryProperties
 import kotlinx.coroutines.reactor.awaitSingleOrNull
 import org.springframework.data.redis.core.ReactiveRedisTemplate
+import org.springframework.data.redis.core.script.RedisScript
 import org.springframework.stereotype.Repository
 import java.time.Duration
 
@@ -31,13 +32,11 @@ class RecoveryCodeRedisAdapter(
     override suspend fun find(email: String): String? = redisTemplate.opsForValue().get(codeKey(email)).awaitSingleOrNull()
 
     override suspend fun incrementAttempts(email: String): Long {
-        val key = attemptsKey(email)
-        val count = redisTemplate.opsForValue().increment(key).awaitSingleOrNull() ?: 0L
-        if (count == 1L) {
-            // Set the code's TTL on the first attempt (so the counter never outlives the code).
-            redisTemplate.expire(key, ttl).awaitSingleOrNull()
-        }
-        return count
+        // One script, so the counter can never be left without the code's TTL.
+        return redisTemplate
+            .execute(INCREMENT_WITH_TTL, listOf(attemptsKey(email)), listOf(ttl.seconds.toString()))
+            .next()
+            .awaitSingleOrNull() ?: 0L
     }
 
     override suspend fun invalidate(email: String) {
@@ -55,5 +54,11 @@ class RecoveryCodeRedisAdapter(
     companion object {
         private const val CODE_KEY_PREFIX = "recovery:code:"
         private const val ATTEMPTS_KEY_PREFIX = "recovery:attempts:"
+        private val INCREMENT_WITH_TTL =
+            RedisScript.of(
+                "local c = redis.call('INCR', KEYS[1]) " +
+                    "if redis.call('TTL', KEYS[1]) < 0 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end return c",
+                Long::class.java,
+            )
     }
 }

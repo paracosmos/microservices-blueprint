@@ -2,6 +2,7 @@ package com.matoo.board.application.service.file
 
 import com.matoo.board.application.model.PresignCommand
 import com.matoo.board.application.model.StoredFile
+import com.matoo.board.application.model.StoredObjectHead
 import com.matoo.board.application.model.UploadInstructions
 import com.matoo.board.application.port.out.file.FileCommandPort
 import com.matoo.board.application.port.out.file.FileQueryPort
@@ -51,6 +52,11 @@ class FileServiceUploadTest {
         override suspend fun delete(key: String) = Unit
 
         override suspend fun exists(key: String): Boolean = true
+
+        override suspend fun readHead(
+            key: String,
+            length: Int,
+        ): StoredObjectHead? = null
 
         override suspend fun signUpload(
             key: String,
@@ -119,6 +125,18 @@ class FileServiceUploadTest {
         assertEquals("image/png", type)
         assertEquals("image/png", info.mimeType)
         assertEquals("evil.html", files.saved.single().fileName)
+    }
+
+    @Test
+    fun `drops bidi format characters and caps the name in code points`() {
+        val longName = "\uD83D\uDE00".repeat(300)
+        runBlocking { service.upload("u-1", FakeFilePart("invoice\u202Efdp.exe", MediaType.IMAGE_PNG, listOf(png))) }
+        runBlocking { service.upload("u-1", FakeFilePart(longName, MediaType.IMAGE_PNG, listOf(png))) }
+
+        assertEquals("invoicefdp.exe", files.saved[0].fileName)
+        val capped = checkNotNull(files.saved[1].fileName)
+        assertEquals(255, capped.codePointCount(0, capped.length))
+        assertTrue(!Character.isHighSurrogate(capped.last()))
     }
 
     @Test

@@ -23,7 +23,7 @@ class OutboxPersistenceAdapter(
 
     override fun pending(limit: Int): List<OutboxEvent> =
         repository.findPending(PageRequest.of(0, limit)).map {
-            OutboxEvent(id = it.id, eventType = it.eventType, body = it.body, createdAt = it.createdAt)
+            OutboxEvent(id = it.getId(), eventType = it.eventType, body = it.body, createdAt = it.createdAt)
         }
 
     override fun markPublished(

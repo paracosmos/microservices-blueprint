@@ -8,14 +8,17 @@ import com.matoo.board.application.port.out.PostQueryPort
 import com.matoo.board.domain.model.Comment
 import com.matoo.core.event.EventSerde
 import com.matoo.core.event.dto.CommentCreatedEvent
+import com.matoo.core.event.dto.EventEnvelope
 import com.matoo.core.event.dto.UserEventTopic
 import com.matoo.core.support.exception.orNotFound
 import com.matoo.core.support.transaction.TxExecutor
 import com.matoo.core.util.CoreUtil
+import org.springframework.aot.hint.annotation.RegisterReflectionForBinding
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.stereotype.Service
 
-/** Comments; a new comment and its event are committed together (Transactional Outbox). */
+/** Comments; a new comment and its event are committed together (Transactional Outbox; the event types carry native reflection hints). */
+@RegisterReflectionForBinding(EventEnvelope::class, CommentCreatedEvent::class)
 @Service
 class CommentService(
     private val commentCommandPort: CommentCommandPort,

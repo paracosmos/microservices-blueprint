@@ -13,6 +13,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
+import org.springframework.boot.web.server.context.WebServerApplicationContext
 import org.springframework.context.SmartLifecycle
 import org.springframework.stereotype.Component
 import java.time.Duration
@@ -37,12 +38,13 @@ class OutboxRelayRunner(
             scope.launch {
                 var nextPurge = Instant.now()
                 while (isActive) {
-                    pass()
+                    val sent = pass()
                     if (!Instant.now().isBefore(nextPurge)) {
                         purge()
                         nextPurge = Instant.now().plus(PURGE_EVERY)
                     }
-                    delay(properties.relayIntervalMs)
+                    // A full batch means a backlog: go again at once.
+                    if (sent < OutboxRelayService.BATCH_SIZE) delay(properties.relayIntervalMs)
                 }
             }
     }
@@ -58,16 +60,19 @@ class OutboxRelayRunner(
 
     override fun isRunning(): Boolean = loop?.isActive == true
 
+    // Stops after the web server has drained requests and before the Redis connection factory (phase 0).
+    override fun getPhase(): Int = WebServerApplicationContext.START_STOP_LIFECYCLE_PHASE - 1
+
     @Suppress("TooGenericExceptionCaught")
-    private suspend fun pass() {
+    private suspend fun pass(): Int =
         try {
             relay.relayOnce()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             logger.warn("Outbox relay failed, will retry", e)
+            0
         }
-    }
 
     @Suppress("TooGenericExceptionCaught")
     private suspend fun purge() {

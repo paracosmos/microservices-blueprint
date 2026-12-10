@@ -2,6 +2,7 @@ package com.matoo.board.adapter.out.storage
 
 import com.matoo.board.adapter.out.client.SupabaseStorageClient
 import com.matoo.board.application.model.StoredFile
+import com.matoo.board.application.model.StoredObjectHead
 import com.matoo.board.application.model.UploadInstructions
 import com.matoo.board.application.port.out.file.FileStoragePort
 import com.matoo.board.domain.model.StorageProvider
@@ -33,6 +34,11 @@ class SupabaseStorageAdapter(
     }
 
     override suspend fun exists(key: String): Boolean = supabaseStorageClient.objectExists(key)
+
+    override suspend fun readHead(
+        key: String,
+        length: Int,
+    ): StoredObjectHead? = supabaseStorageClient.readHead(key, length)
 
     override fun publicUrl(key: String): String = supabaseStorageClient.publicUrl(key)
 
