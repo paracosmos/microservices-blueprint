@@ -62,9 +62,12 @@ pass() { grep -E "^($1)=" "$envfile" || true; }
 env_user() {
   shared_env
   echo "APP__DATABASE__URL=$(with_schema "$(val USER_DATABASE_URL)" "${prefix}_user")"
-  # The JWT key is made once in .keys/ and reused, so tokens survive a
-  # redeploy. printf, not echo: some sh builtins expand the literal \n.
-  eval "$("$root/scripts/gen-jwt-keys.sh" "$root/.keys")"
+  # The JWT key comes from the env file when it has one (the fly workflow,
+  # where .keys/ does not persist), else is made once in .keys/ and reused,
+  # so tokens survive a redeploy. printf, not echo: some sh builtins expand
+  # the literal \n.
+  APP__AUTH__JWT__PRIVATE_KEY_PEM=$(val APP__AUTH__JWT__PRIVATE_KEY_PEM)
+  [ -n "$APP__AUTH__JWT__PRIVATE_KEY_PEM" ] || eval "$("$root/scripts/gen-jwt-keys.sh" "$root/.keys")"
   printf '%s\n' "APP__AUTH__JWT__PRIVATE_KEY_PEM=$APP__AUTH__JWT__PRIVATE_KEY_PEM"
   pass 'APP__AUTH__OAUTH__[A-Z_]+'
   pass 'APP__MAIL__ENABLED|GMAIL_[A-Z_]+|SES_FROM|AWS_SES_[A-Z_]+'

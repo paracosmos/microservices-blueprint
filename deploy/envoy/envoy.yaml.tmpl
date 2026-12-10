@@ -188,7 +188,7 @@ static_resources:
                         - match: { path_separated_prefix: /api/v1/user }
                           route: { cluster: user, timeout: 30s }
                         - match: { path_separated_prefix: /api/v1/board }
-                          route: { cluster: board, timeout: 30s }
+                          route: { cluster: board, timeout: @BOARD_TIMEOUT@ }
                         - match: { prefix: / }
                           direct_response: *not_found
                       response_headers_to_add:

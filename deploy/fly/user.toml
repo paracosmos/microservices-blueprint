@@ -28,12 +28,13 @@ kill_timeout = "30s"
     method = "get"
     protocol = "http"
     interval = "15s"
-    timeout = "2s"
-    grace_period = "30s"
+    timeout = "5s"
+    # A native image takes about 100 s to start in 256 MB; until then the
+    # check must not count as failed, or fly replaces the machine.
+    grace_period = "180s"
 
-# 512 MB, not 256: the native binary is 270-390 MB and in a 256 MB VM its
-# code pages thrash; startup took 96 s at 256 MB and 8 s at 512 MB
-# (docs/deploy-fly.md, measured 2026-12-10).
+# Memory is not set here: scripts/fly/deploy.sh passes --vm-memory from
+# FLY_IMAGE_MODE (native 256 MB, jvm 512 MB). GraalVM native is used only so
+# the services fit 256 MB; to drop it, set FLY_IMAGE_MODE=jvm (512 MB).
 [[vm]]
   size = "shared-cpu-1x"
-  memory = "512mb"

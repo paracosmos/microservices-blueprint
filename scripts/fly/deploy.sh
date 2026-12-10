@@ -16,8 +16,14 @@
 #   scripts/fly/deploy.sh user                     # one app only (user | board | edge)
 #   TAG=<tag> SKIP_BUILD=1 scripts/fly/deploy.sh   # deploy images built earlier
 #
-# To test the images before deploying, build them first (docs/deploy-fly.md):
-#   REGISTRY=registry.fly.io PLATFORM=linux/amd64 scripts/ci/build-images.sh <tag>
+# The usual path is the GitHub Actions workflow .github/workflows/fly.yml,
+# which builds, tests and then runs this script with SKIP_BUILD=1.
+#
+# Image mode (FLY_IMAGE_MODE, default native) sets the Dockerfile target and
+# the machine memory together:
+#   native  GraalVM native image, 256 MB machines (starts in about 100 s)
+#   jvm     Spring Boot jar on a JRE, 512 MB machines (the JVM dies of OOM in
+#           256 MB). Switch here or with the workflow input; nothing else changes.
 #
 # Telemetry (FLY_TELEMETRY in .env.fly), as in the Rust repository:
 #   sidecar (default)  Grafana Alloy runs next to user and board in the same
@@ -31,8 +37,16 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root"
 [ -f .env.fly ] || { echo ".env.fly not found; copy .env.fly.sample" >&2; exit 1; }
 
-prefix=$(grep -E '^FLY_APP_PREFIX=' .env.fly | cut -d= -f2-)
+prefix=${FLY_APP_PREFIX:-$(grep -E '^FLY_APP_PREFIX=' .env.fly | cut -d= -f2-)}
 prefix=${prefix:-matoo}
+mode=${FLY_IMAGE_MODE:-$(grep -E '^FLY_IMAGE_MODE=' .env.fly | cut -d= -f2-)}
+mode=${mode:-native}
+case "$mode" in
+  # board stops when idle; the request that wakes it waits for its start.
+  native) vm_memory=256 board_timeout=150s ;;
+  jvm) vm_memory=512 board_timeout=60s ;;
+  *) echo "FLY_IMAGE_MODE must be native or jvm" >&2; exit 1 ;;
+esac
 org=$(grep -E '^FLY_ORG=' .env.fly | cut -d= -f2-)
 org=${org:-personal}
 # Deploy with this repository's own fly account when .env.fly has a token
@@ -43,7 +57,7 @@ token=$(grep -E '^FLY_API_TOKEN=' .env.fly | cut -d= -f2- | sed 's/^"\(.*\)"$/\1
 if [ -n "$token" ]; then export FLY_API_TOKEN="$token"; fi
 envfile=.env.fly
 only=${1:-all}
-tag=${TAG:-$(git rev-parse --short HEAD)}
+tag=${TAG:-$(git rev-parse --short HEAD)-$mode}
 registry=registry.fly.io
 ALLOY_VERSION=v1.22.0
 
@@ -139,7 +153,9 @@ deploy_image() {
       config="$tmp/fly.toml"
       ;;
   esac
-  fly deploy -c "$config" -a "$app" --image "$registry/$app:$tag" --ha=false "$@"
+  # A native image needs about 100 s to start in 256 MB; wait well past it.
+  fly deploy -c "$config" -a "$app" --image "$registry/$app:$tag" --ha=false \
+    --wait-timeout 10m "$@"
   [ -z "$tmp" ] || rm -rf "$tmp"
 }
 
@@ -151,7 +167,7 @@ if [ "$only" = all ] || [ "$only" = user ]; then services="$services user"; fi
 if [ "$only" = all ] || [ "$only" = board ]; then services="$services board"; fi
 if [ -n "$services" ] && [ "${SKIP_BUILD:-}" != 1 ]; then
   # shellcheck disable=SC2086 # the service list is meant to split
-  REGISTRY=$registry IMAGE_PREFIX=$prefix PLATFORM=linux/amd64 \
+  REGISTRY=$registry IMAGE_PREFIX=$prefix PLATFORM=linux/amd64 IMAGE_MODE=$mode \
     "$root/scripts/ci/build-images.sh" "$tag" $services
 fi
 
@@ -159,14 +175,14 @@ if [ "$only" = all ] || [ "$only" = user ]; then
   ensure_app "$prefix-user"
   env_user > "$secrets_file"
   stage_secrets "$prefix-user" < "$secrets_file"
-  deploy_image "$prefix-user" deploy/fly/user.toml --no-public-ips --flycast
+  deploy_image "$prefix-user" deploy/fly/user.toml --no-public-ips --flycast --vm-memory "$vm_memory"
 fi
 
 if [ "$only" = all ] || [ "$only" = board ]; then
   ensure_app "$prefix-board"
   env_board > "$secrets_file"
   stage_secrets "$prefix-board" < "$secrets_file"
-  deploy_image "$prefix-board" deploy/fly/board.toml --no-public-ips --flycast
+  deploy_image "$prefix-board" deploy/fly/board.toml --no-public-ips --flycast --vm-memory "$vm_memory"
 fi
 
 if [ "$only" = all ] || [ "$only" = edge ]; then
@@ -180,6 +196,7 @@ if [ "$only" = all ] || [ "$only" = edge ]; then
   ENVOY_USER_HOST="$prefix-user.flycast" ENVOY_USER_PORT=80 \
   ENVOY_BOARD_HOST="$prefix-board.flycast" ENVOY_BOARD_PORT=80 \
   ENVOY_XFF_TRUSTED_HOPS=1 ENVOY_CORS_ORIGINS="$cors" \
+  ENVOY_BOARD_TIMEOUT="$board_timeout" \
     "$root/scripts/envoy/render.sh" > "$build/envoy.yaml"
   docker build --platform linux/amd64 -t "$registry/$app:$tag" "$build"
   rm -rf "$build"

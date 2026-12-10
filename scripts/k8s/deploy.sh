@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Builds the native images, pushes them to the minikube registry addon,
+# Builds the JVM images, pushes them to the minikube registry addon,
 # creates the Secrets, then installs the Helm chart.
 #
 # Needs: minikube started with a NetworkPolicy-enforcing CNI

@@ -1,25 +1,29 @@
 # syntax=docker/dockerfile:1
 #
-# One Dockerfile for every service: a GraalVM native image on distroless.
+# One Dockerfile for every service, with two final targets:
+#
+#   jvm     (default, the last stage)  Spring Boot jar on a JRE. Local use:
+#           compose, minikube, Jenkins. Builds in about a minute with ~2 GB.
+#   native  GraalVM native image on distroless. Only for fly.io, where it
+#           fits a 256 MB machine; needs ~10.5 GB and 10-20 minutes to build.
 #
 #   docker build -f deploy/docker/Dockerfile --build-arg SERVICE=user -t matoo-user .
+#   docker build -f deploy/docker/Dockerfile --build-arg SERVICE=user --target native -t matoo-user .
 #
 # SERVICE is the Gradle module: user or board. The edge proxy is Envoy and has
-# its own image (deploy/envoy).
+# its own image (deploy/envoy). scripts/ci/build-images.sh picks the target
+# with IMAGE_MODE.
 #
-# Native compilation needs more than 8 GB of memory for the builder (12 GB
-# recommended) and takes several minutes.
 # A native image is a binary for one OS and CPU: build with --platform for
-# the target (linux/amd64 for fly.io; emulated and slower on Apple Silicon),
-# test that image, then deploy it as built (scripts/ci/build-images.sh).
-# `./gradlew :<service>:bootBuildImage` (Paketo) is the local alternative.
+# the target (linux/amd64 for fly.io), test that image, then deploy it as
+# built.
 
 ARG GRAALVM_VERSION=25
 
 # GraalVM CE runs native-image. Gradle itself runs on JDK 21 (the wrapper's
 # Gradle does not run on Java 25), which is also the Kotlin toolchain; the
 # native build tools find native-image through GRAALVM_HOME.
-FROM ghcr.io/graalvm/native-image-community:${GRAALVM_VERSION} AS builder
+FROM ghcr.io/graalvm/native-image-community:${GRAALVM_VERSION} AS native-builder
 ARG SERVICE
 RUN microdnf install -y findutils && microdnf clean all
 COPY --from=eclipse-temurin:21-jdk /opt/java/openjdk /opt/jdk21
@@ -45,9 +49,27 @@ RUN --mount=type=cache,target=/root/.gradle \
  && cp "${SERVICE}/build/native/nativeCompile/${SERVICE}" /server
 
 # distroless/cc: glibc, libgcc and CA certificates, no shell, non-root user.
-FROM gcr.io/distroless/cc-debian13:nonroot
-COPY --from=builder /server /usr/local/bin/server
+FROM gcr.io/distroless/cc-debian13:nonroot AS native
+COPY --from=native-builder /server /usr/local/bin/server
 # Numeric UID so Kubernetes runAsNonRoot can verify it (65532 = nonroot).
 USER 65532:65532
 # APP_PROFILE has no default on purpose: the platform must set it.
 ENTRYPOINT ["/usr/local/bin/server"]
+
+FROM eclipse-temurin:21-jdk AS jvm-builder
+ARG SERVICE
+WORKDIR /src
+COPY . .
+RUN --mount=type=cache,target=/root/.gradle \
+    ./gradlew --no-daemon -Dorg.gradle.jvmargs=-Xmx1g \
+      -Pkotlin.compiler.execution.strategy=in-process ":${SERVICE}:bootJar" -x test \
+ && find "${SERVICE}/build/libs" -name '*.jar' ! -name '*-plain.jar' -exec cp {} /app.jar \;
+
+# distroless/java21: a JRE, CA certificates, no shell, non-root user.
+FROM gcr.io/distroless/java21-debian12:nonroot AS jvm
+COPY --from=jvm-builder /app.jar /app/app.jar
+USER 65532:65532
+# The heap takes 70% of the container limit; the rest is metaspace, code
+# cache, threads and direct buffers. SerialGC: one or two CPUs per pod.
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=70 -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError"
+ENTRYPOINT ["/usr/bin/java", "-jar", "/app/app.jar"]
