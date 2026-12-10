@@ -60,7 +60,7 @@ object JwtUtil {
             .apply { keyId?.let { header().keyId(it) } }
             .subject(subject.trim())
             .apply { issuer?.let { issuer(it) } }
-            .apply { audience?.let { audience().add(it) } }
+            .apply { audience?.let { audience().single(it) } }
             .issuedAt(now)
             .expiration(Date(now.time + ttl))
             .apply { claims?.forEach { (key, value) -> claim(key, value) } }

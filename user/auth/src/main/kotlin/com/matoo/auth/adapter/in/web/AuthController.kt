@@ -1,21 +1,29 @@
 package com.matoo.auth.adapter.`in`.web
 
-import com.matoo.auth.adapter.`in`.web.dto.AuthResponse
 import com.matoo.auth.adapter.`in`.web.dto.OAuthRequest
-import com.matoo.auth.application.model.AuthRequestModel
+import com.matoo.auth.adapter.`in`.web.dto.RefreshRequest
+import com.matoo.auth.adapter.`in`.web.dto.SignInRequest
+import com.matoo.auth.adapter.`in`.web.dto.TokenResponse
 import com.matoo.auth.application.model.OAuthRequestModel
 import com.matoo.auth.application.port.`in`.AuthUseCase
-import com.matoo.core.dto.user.LocalSigninRequest
+import com.matoo.auth.domain.model.SessionTokens
+import com.matoo.core.dto.OAuthProvider
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
+import org.springframework.http.CacheControl
+import org.springframework.http.HttpHeaders
+import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
 import org.springframework.validation.annotation.Validated
+import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.server.ResponseStatusException
 
-@Tag(name = "Auth", description = "Authentication API (local sign-in, OAuth sign-in)")
+@Tag(name = "Auth", description = "Sign-in, refresh, sign-out and OAuth sign-in")
 @Validated
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -23,46 +31,65 @@ class AuthController(
     private val authUseCase: AuthUseCase,
 ) {
     @Operation(
-        summary = "Local sign-in",
-        description = "Authenticates with email and password and issues access/refresh tokens. Callable without authentication.",
+        summary = "Sign in",
+        description =
+            "Checks email and password and starts a session. An unknown email and a wrong password get the same 401. " +
+                "Too many attempts for one email get 429 with Retry-After.",
     )
-    @PostMapping("/login")
-    suspend fun login(
-        @Valid
-        @RequestBody request: LocalSigninRequest,
-    ): AuthResponse {
-        val response =
-            authUseCase.auth(
-                AuthRequestModel(
-                    email = request.email.value,
-                    password = request.password.value,
-                ),
-            )
-        return AuthResponse(
-            accessToken = response.accessToken,
-            refreshToken = response.refreshToken,
-        )
+    @PostMapping("/signin")
+    suspend fun signIn(
+        @Valid @RequestBody request: SignInRequest,
+    ): ResponseEntity<TokenResponse> = tokens(authUseCase.signIn(request.email, request.password))
+
+    @Operation(
+        summary = "Refresh",
+        description =
+            "Spends a refresh token and returns a new pair. A spent token presented again after the grace window " +
+                "revokes the session (RFC 9700 4.14.2).",
+    )
+    @PostMapping("/refresh")
+    suspend fun refresh(
+        @Valid @RequestBody request: RefreshRequest,
+    ): ResponseEntity<TokenResponse> = tokens(authUseCase.refresh(request.refreshToken))
+
+    @Operation(summary = "Sign out", description = "Ends the session of the refresh token. 204, also for an unknown token.")
+    @PostMapping("/signout")
+    suspend fun signOut(
+        @Valid @RequestBody request: RefreshRequest,
+    ): ResponseEntity<Void> {
+        authUseCase.signOut(request.refreshToken)
+        return ResponseEntity.noContent().build()
     }
 
     @Operation(
         summary = "OAuth sign-in",
-        description = "Signs in with an OAuth (Google, Apple) authorization code and issues access/refresh tokens. No auth needed.",
+        description = "Exchanges a Google or Apple authorization code (with its PKCE verifier) and starts a session.",
     )
-    @PostMapping("/oauth")
+    @PostMapping("/oauth/{provider}")
     suspend fun oauth(
+        @PathVariable provider: String,
         @RequestBody request: OAuthRequest,
-    ): AuthResponse {
-        val response =
+    ): ResponseEntity<TokenResponse> {
+        val oauthProvider =
+            OAuthProvider.entries.firstOrNull { it.name.equals(provider, ignoreCase = true) }
+                ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
+        return tokens(
             authUseCase.oauth(
                 OAuthRequestModel(
                     code = request.code,
                     codeVerifier = request.codeVerifier,
-                    provider = request.provider,
+                    provider = oauthProvider,
+                    name = request.name,
                 ),
-            )
-        return AuthResponse(
-            accessToken = response.accessToken,
-            refreshToken = response.refreshToken,
+            ),
         )
     }
+
+    // RFC 6749 section 5.1: responses with tokens must not be cached.
+    private fun tokens(tokens: SessionTokens): ResponseEntity<TokenResponse> =
+        ResponseEntity
+            .ok()
+            .cacheControl(CacheControl.noStore())
+            .header(HttpHeaders.PRAGMA, "no-cache")
+            .body(TokenResponse.of(tokens))
 }

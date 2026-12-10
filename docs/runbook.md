@@ -51,6 +51,32 @@ The services read only environment variables, never a `.env` file, with the Rust
 
 Each service creates its schema with Flyway at startup. Call the services through Envoy. Called directly (8082, 8083), there is no JWT check and anyone can set `x-user-id`.
 
+### 3-1. Sign-in, refresh and limits
+
+The auth API is the same as in the Rust repository, so one front end works with both.
+
+| Call | Body | Answer |
+|---|---|---|
+| `POST /api/v1/users` | `{email, password, nickname}` | 201 `{id, email, nickname}`; 409 for a registered email |
+| `POST /api/v1/auth/signin` | `{email, password}` | 200 tokens; the same 401 for an unknown email and a wrong password |
+| `POST /api/v1/auth/refresh` | `{refreshToken}` | 200 new tokens; 401 for a spent, revoked or unknown token |
+| `POST /api/v1/auth/signout` | `{refreshToken}` | 204 |
+| `GET` / `DELETE /api/v1/users/me` | | profile / 204 (withdraw) |
+
+Tokens: `{accessToken, tokenType: "Bearer", expiresIn, refreshToken, refreshExpiresIn}` with `Cache-Control: no-store`. The access token lasts 15 minutes; the refresh token is opaque, lasts 14 days and is replaced on every use. A spent refresh token used again after 10 seconds ends the whole session (RFC 9700 section 4.14.2).
+
+Limits: Envoy allows 20 calls a minute to `/api/v1/auth/*` and to recovery, and 5 sign-ups a minute, per client address (`ENVOY_AUTH_RATE_PER_MINUTE`, `ENVOY_SIGN_UP_RATE_PER_MINUTE`; Helm `gateway.rateLimit`), then answers 429. user also locks an email for the rest of a 15-minute window after more than 5 sign-in attempts without a success (`APP__AUTH__SIGN_IN__*`). Passwords need 15 to 128 characters (NIST SP 800-63B-4). COMPROMISE: anyone who knows an email can keep it locked with wrong passwords; larger systems add per-device trust or a CAPTCHA.
+
+Redis keeps the sessions, so keep its eviction policy at `noeviction` (the Redis Cloud default).
+
+Admin role: there is no API that grants it. Set it in the user database, then sign in again; the access token gets `"role":"admin"`.
+
+```sh
+psql "postgres://user:user@localhost:5432/user" -c "UPDATE users SET role = 'admin' WHERE email = 'alice@example.com'"
+```
+
+Passwords are hashed with Argon2id in the same format as the Rust services. Hashes made with bcrypt by earlier versions still verify.
+
 Clean up:
 
 ```sh

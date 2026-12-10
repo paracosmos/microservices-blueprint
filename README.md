@@ -23,7 +23,7 @@ package tree in its own `*.md` (`user/auth/auth.md`, `user/user.md`, `board/boar
 | Path | What |
 | --- | --- |
 | `core` | shared library: events, ports, JWT helpers, tracing, logging, exception handling, WebClient config |
-| `auth` | auth module: sign-in, OAuth, token issuance, JWKS. A library the user service runs in-process; it reaches user only through `UserClientPort`, so it can become its own service again |
+| `auth` | auth module: sign-in, OAuth, token issuance, JWKS. A library the user service runs in-process; it reaches user only through `MemberPort`, so it can become its own service again |
 | `user` (:8082) | members, terms, email (SMTP/SES), web push; hosts the auth module |
 | `board` (:8083) | posts, comments, file uploads (S3/Supabase) |
 | `deploy/envoy` | edge proxy config template (fly.io, local), rendered by `scripts/envoy/render.sh` |
@@ -56,7 +56,7 @@ Envoy is the only public entry point. For each request it
 1. drops a client-sent `x-user-id` before any filter runs,
 2. answers CORS preflight for the allowed origins,
 3. verifies the Bearer token (RS256, `iss`, `aud`, `exp`) and copies `sub` into `x-user-id`;
-   public paths (`/api/v1/auth/**`, `/api/v1/board/public/**`, sign-up, account recovery)
+   public paths (`/api/v1/auth/**`, `/api/v1/board/public/**`, `POST /api/v1/users`, account recovery)
    accept a missing token, every other API path needs a valid one,
 4. returns 404 for any `internal` path and routes the rest to user or board by DNS name.
 

@@ -1,14 +1,7 @@
 package com.matoo.user.application.model
 
-import com.matoo.core.dto.user.SigninResponse
-
 data class SigninQuery(
     val userId: String,
     val email: String,
+    val role: String? = null,
 )
-
-fun SigninQuery.toResponse(): SigninResponse =
-    SigninResponse(
-        userId = userId,
-        email = email,
-    )

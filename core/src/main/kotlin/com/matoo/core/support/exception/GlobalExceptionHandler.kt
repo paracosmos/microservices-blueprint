@@ -1,6 +1,7 @@
 package com.matoo.core.support.exception
 
 import org.slf4j.LoggerFactory
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.ProblemDetail
 import org.springframework.http.ResponseEntity
@@ -11,12 +12,9 @@ import org.springframework.web.reactive.function.client.WebClientRequestExceptio
 import org.springframework.web.reactive.function.client.WebClientResponseException
 import org.springframework.web.server.ResponseStatusException
 import org.springframework.web.server.ServerWebInputException
-import tools.jackson.databind.ObjectMapper
 
 @ControllerAdvice
-class GlobalExceptionHandler(
-    private val objectMapper: ObjectMapper,
-) {
+class GlobalExceptionHandler {
     private val logger = LoggerFactory.getLogger(this::class.java)
 
     @ExceptionHandler(ServerWebInputException::class)
@@ -45,29 +43,21 @@ class GlobalExceptionHandler(
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(problemDetail)
     }
 
+    // OWASP Error Handling Cheat Sheet: a provider's status and body stay in the log. Its 401
+    // would otherwise read as "sign in again" to our clients.
     @ExceptionHandler(WebClientResponseException::class)
     fun handleWebClientResponseException(e: WebClientResponseException): ResponseEntity<ProblemDetail> {
-        logger.error("handleWebClientResponseException", e)
-        val upstreamStatus = e.statusCode
-        val httpStatusEnum: HttpStatus? = HttpStatus.resolve(upstreamStatus.value())
-        val fallbackError = httpStatusEnum?.reasonPhrase ?: HttpStatus.BAD_GATEWAY.reasonPhrase
-        val content = e.responseBodyAsString
-        val error =
-            runCatching {
-                val node = objectMapper.readTree(content)
-                when {
-                    node.has("error") -> node["error"].asString()
-                    node.has("detail") -> node["detail"].asString()
-                    node.has("reason") -> node["reason"].asString()
-                    node.has("message") -> node["message"].asString()
-                    else -> fallbackError
-                }
-            }.getOrElse { fallbackError }
-        val problemDetail =
-            ProblemDetail.forStatus(upstreamStatus).apply {
-                setProperty("error", error)
-            }
-        return ResponseEntity.status(upstreamStatus).body(problemDetail)
+        logger.error("upstream call failed: {} {}", e.statusCode, e.responseBodyAsString, e)
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(ProblemDetail.forStatus(HttpStatus.BAD_GATEWAY))
+    }
+
+    @ExceptionHandler(TooManyRequestsException::class)
+    fun handleTooManyRequests(e: TooManyRequestsException): ResponseEntity<ProblemDetail> {
+        val problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, e.message ?: "try again later")
+        return ResponseEntity
+            .status(HttpStatus.TOO_MANY_REQUESTS)
+            .header(HttpHeaders.RETRY_AFTER, e.retryAfterSecs.toString())
+            .body(problemDetail)
     }
 
     @ExceptionHandler(ResponseStatusException::class)

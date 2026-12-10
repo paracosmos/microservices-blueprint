@@ -8,12 +8,16 @@ import com.matoo.core.support.transaction.TxExecutor
 import com.matoo.core.util.CoreUtil
 import com.matoo.user.application.model.LocalSigninCommand
 import com.matoo.user.application.model.LocalSignupCommand
+import com.matoo.user.application.model.MemberView
 import com.matoo.user.application.model.OAuthSigninCommand
 import com.matoo.user.application.model.SigninQuery
+import com.matoo.user.application.model.toView
 import com.matoo.user.application.port.`in`.UserUseCase
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.domain.model.user.User
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
@@ -24,9 +28,9 @@ class UserApplicationService(
     private val userQueryPort: UserQueryPort,
     private val passwordEncoder: PasswordEncoder,
     private val txExecutor: TxExecutor,
-//    @PersistenceContext private val em: EntityManager
 ) : UserUseCase {
-    override suspend fun signupLocal(command: LocalSignupCommand): Boolean {
+    override suspend fun signupLocal(command: LocalSignupCommand): MemberView {
+        val email = normalize(command.email)
         // Reject signup/local for an email that already has an active account (anonymous public endpoint).
         //  - Account with LOCAL: prevents taking over the account by overwriting the password.
         //  - OAuth-only account: prevents attaching (taking over with) a LOCAL password through an anonymous request.
@@ -36,16 +40,19 @@ class UserApplicationService(
         val user =
             User.create(
                 userId = CoreUtil.generateId(),
-                email = command.email,
-                name = command.name,
+                email = email,
+                name = command.name?.trim(),
             )
-        user.registerLocal(
-            encodedPassword = checkNotNull(passwordEncoder.encode(command.password)),
-        )
+        // Hashing is CPU work; keep it off the event loop.
+        val encoded = withContext(Dispatchers.Default) { passwordEncoder.encode(command.password) }
+        user.registerLocal(encodedPassword = checkNotNull(encoded))
         try {
             // Make check-then-act (findByEmail + save) atomic in one tx to close the two-connection window.
             txExecutor.tx {
-                val existing = userQueryPort.findByEmail(command.email)
+                val existing = userQueryPort.findByEmail(email)
+                // COMPROMISE (no email verification): 409 tells the caller that the email is registered.
+                // OWASP's Authentication Cheat Sheet answers the same way for new and taken emails and
+                // sends a mail instead. The edge limits sign-ups per client address to slow harvesting.
                 requireStatus(existing == null, ErrorCode.CONFLICT) { "EMAIL_ALREADY_REGISTERED" }
                 userCommandPort.save(user)
             }
@@ -56,36 +63,29 @@ class UserApplicationService(
             requireStatus(!exists, ErrorCode.CONFLICT) { "ACCOUNT_RECOVERY_REQUIRED" }
             throw e
         }
-        return true
+        return user.toView()
     }
 
-    override suspend fun signinLocal(command: LocalSigninCommand): SigninQuery {
-        val user =
-            txExecutor.readTx { userQueryPort.findByEmail(command.email) }
-                ?: throw DomainException(ErrorCode.NOT_FOUND)
-        // Password matching is a pure function, so it is checked outside the tx.
-        try {
-            user.verifyPassword(
-                raw = command.password,
-                matcher = { raw, encoded -> passwordEncoder.matches(raw, encoded) },
-            )
-        } catch (_: IllegalArgumentException) {
-            throw DomainException(ErrorCode.UNAUTHORIZED)
+    override suspend fun signinLocal(command: LocalSigninCommand): SigninQuery? {
+        val user = txExecutor.readTx { userQueryPort.findByEmail(normalize(command.email)) }
+        // An unknown email still costs one hash check, so the response time does not tell whether
+        // the email is registered (OWASP Authentication Cheat Sheet).
+        val encoded = user?.encodedPassword() ?: dummyHash
+        val matches = withContext(Dispatchers.Default) { passwordEncoder.matches(command.password, encoded) }
+        if (user == null || user.encodedPassword() == null || !matches) {
+            return null
         }
-        return SigninQuery(
-            userId = user.userId,
-            email = user.email,
-        )
+        return user.toQuery()
     }
 
     override suspend fun signinOAuth(command: OAuthSigninCommand): SigninQuery =
         txExecutor.tx {
             // Make find + conditional save atomic in one tx.
             val user =
-                userQueryPort.findByEmail(command.email)
+                userQueryPort.findByEmail(normalize(command.email))
                     ?: User.create(
                         userId = CoreUtil.generateId(),
-                        email = command.email,
+                        email = normalize(command.email),
                         name = null,
                     )
             val touched =
@@ -98,11 +98,14 @@ class UserApplicationService(
             if (touched) {
                 userCommandPort.save(user)
             }
-            SigninQuery(
-                userId = user.userId,
-                email = user.email,
-            )
+            user.toQuery()
         }
+
+    override suspend fun findActive(userId: IdType): SigninQuery? = txExecutor.readTx { userQueryPort.findById(userId) }?.toQuery()
+
+    override suspend fun me(userId: IdType): MemberView =
+        txExecutor.readTx { userQueryPort.findById(userId) }?.toView()
+            ?: throw DomainException(ErrorCode.NOT_FOUND)
 
     override suspend fun signoff(userId: IdType) {
         txExecutor.tx { userCommandPort.deleteById(userId) }
@@ -117,4 +120,13 @@ class UserApplicationService(
     }
 
     private suspend fun readExistsByEmail(email: String): Boolean = txExecutor.readTx { userQueryPort.existsByEmail(email) }
+
+    private fun User.toQuery() = SigninQuery(userId = userId, email = email, role = role)
+
+    // A hash of a random value, made once, for sign-in attempts with an unknown email.
+    private val dummyHash: String by lazy { checkNotNull(passwordEncoder.encode(CoreUtil.generateId())) }
+
+    private companion object {
+        fun normalize(email: String): String = email.trim().lowercase()
+    }
 }

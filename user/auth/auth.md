@@ -2,51 +2,56 @@ com.matoo.auth
 ├─ adapter
 │   ├─ in
 │   │   └─ web
-│   │       ├─ AuthController.kt
+│   │       ├─ AuthController.kt          signin, refresh, signout, oauth/{google,apple}
 │   │       ├─ JwksController.kt
 │   │       └─ dto
-│   │           ├─ AuthResponse.kt
+│   │           ├─ AuthDtos.kt
 │   │           └─ OAuthRequest.kt
 │   │
 │   └─ out
 │       ├─ jwt
 │       │   └─ JwtTokenProviderAdapter.kt
-│       └─ oauth
-│           ├─ OAuthClientAdapter.kt
-│           ├─ apple
-│           │   └─ AppleOAuthStrategyAdapter.kt
-│           ├─ dto
-│           │   └─ OAuthDtos.kt
-│           └─ google
-│               └─ GoogleOAuthStrategyAdapter.kt
+│       ├─ oauth
+│       │   ├─ OAuthClientAdapter.kt
+│       │   ├─ apple
+│       │   │   └─ AppleOAuthStrategyAdapter.kt
+│       │   ├─ dto
+│       │   │   └─ OAuthDtos.kt
+│       │   └─ google
+│       │       └─ GoogleOAuthStrategyAdapter.kt
+│       └─ redis
+│           └─ RedisSessionStoreAdapter.kt   refresh tokens and sign-in limits
 │
 ├─ application
 │   ├─ model
-│   │   ├─ AuthRequestModel.kt
-│   │   ├─ AuthResponseModel.kt
-│   │   ├─ OAuthRequestModel.kt
-│   │   └─ OAuthResponseModel.kt
+│   │   └─ OAuthRequestModel.kt
 │   ├─ port
 │   │   ├─ in
 │   │   │   └─ AuthUseCase.kt
 │   │   └─ out
+│   │       ├─ MemberPort.kt
 │   │       ├─ OAuthClientPort.kt
 │   │       ├─ OAuthStrategyPort.kt
-│   │       ├─ TokenProviderPort.kt
-│   │       └─ UserClientPort.kt
+│   │       ├─ RefreshTokenPort.kt
+│   │       ├─ SignInThrottlePort.kt
+│   │       └─ TokenProviderPort.kt
 │   └─ service
 │       └─ AuthApplicationService.kt
 │
 ├─ domain
 │   ├─ model
+│   │   ├─ IssuedToken.kt
+│   │   ├─ Member.kt
 │   │   ├─ OAuthUserInfo.kt
-│   │   └─ TokenPair.kt
+│   │   └─ RotateResult.kt
 │   └─ service
-│       └─ AuthDomainService.kt
+│       ├─ AuthDomainService.kt
+│       └─ PkceVerifier.kt
 │
 ├─ infrastructure
     └─ config
         ├─ AuthModuleConfig.kt
+        ├─ AuthProperties.kt
         └─ client
             ├─ ExternalWebClientConfig.kt
             └─ WebClientTracingConfig.kt

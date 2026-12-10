@@ -97,11 +97,12 @@ class UserApplicationServiceSignupLocalTest {
         val result =
             runBlocking {
                 service(ports).signupLocal(
-                    LocalSignupCommand(email = "fresh@example.com", password = "secret12!", name = "kim"),
+                    LocalSignupCommand(email = " Fresh@Example.com ", password = "secret12!", name = "kim"),
                 )
             }
 
-        assertTrue(result)
+        assertEquals("fresh@example.com", result.email)
+        assertEquals("kim", result.nickname)
         assertEquals(1, ports.saved.size)
         val saved = ports.saved.single()
         assertEquals("fresh@example.com", saved.email)

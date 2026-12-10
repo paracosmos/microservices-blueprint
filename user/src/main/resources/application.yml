@@ -71,11 +71,24 @@ webpush:
 # The edge proxy verifies access tokens with /.well-known/jwks.json and checks
 # the same issuer and audience (deploy/envoy, deploy/helm).
 jwt:
-  issuer: matoo-auth
-  audience: matoo
-  key-id: k1
+  issuer: ${APP__AUTH__JWT__ISSUER:blueprint-auth}
+  audience: ${APP__AUTH__JWT__AUDIENCE:blueprint}
+  access-ttl-secs: ${APP__AUTH__JWT__ACCESS_TTL_SECS:900}
+  key-id: ${APP__AUTH__JWT__KEY_ID:k1}
   # PKCS#8 PEM (RS256), one line with literal \n: scripts/gen-jwt-keys.sh.
   private-key: ${APP__AUTH__JWT__PRIVATE_KEY_PEM}
+
+# Refresh tokens and sign-in limits (auth module), the Rust services' keys and defaults.
+# Opaque refresh tokens live in Redis (the events Redis), rotated on every use.
+auth:
+  refresh:
+    ttl-secs: ${APP__AUTH__REFRESH__TTL_SECS:1209600}
+    grace-secs: ${APP__AUTH__REFRESH__GRACE_SECS:10}
+  # More than max-failures attempts without a success within window-secs lock the email
+  # (OWASP Authentication Cheat Sheet). Per-address limits are at the edge.
+  sign-in:
+    max-failures: ${APP__AUTH__SIGN_IN__MAX_FAILURES:5}
+    window-secs: ${APP__AUTH__SIGN_IN__WINDOW_SECS:900}
 
 # Sign-in with Google and Apple: the Rust services' names (APP__AUTH__OAUTH__*).
 # Off unless enabled; a disabled provider answers 404.

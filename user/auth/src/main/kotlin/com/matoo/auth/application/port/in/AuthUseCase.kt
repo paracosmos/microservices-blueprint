@@ -1,11 +1,17 @@
 package com.matoo.auth.application.port.`in`
 
-import com.matoo.auth.application.model.AuthRequestModel
-import com.matoo.auth.application.model.AuthResponseModel
 import com.matoo.auth.application.model.OAuthRequestModel
+import com.matoo.auth.domain.model.SessionTokens
 
 interface AuthUseCase {
-    suspend fun auth(authRequestModel: AuthRequestModel): AuthResponseModel
+    suspend fun signIn(
+        email: String,
+        password: String,
+    ): SessionTokens
 
-    suspend fun oauth(oauthRequestModel: OAuthRequestModel): AuthResponseModel
+    suspend fun refresh(refreshToken: String): SessionTokens
+
+    suspend fun signOut(refreshToken: String)
+
+    suspend fun oauth(model: OAuthRequestModel): SessionTokens
 }

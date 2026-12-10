@@ -121,9 +121,9 @@ class UserSignupLocalAtomicityTest {
         val ports = FakePorts(events)
         val service = UserApplicationService(ports, ports, FakePasswordEncoder(), tx)
 
-        val ok = runBlocking { service.signupLocal(command()) }
+        val member = runBlocking { service.signupLocal(command()) }
 
-        assertTrue(ok)
+        assertEquals(command().name, member.nickname)
         assertEquals(1, tx.txCount, "check-then-act must open exactly one write tx")
         assertEquals(0, tx.readTxCount, "happy path opens no read tx")
         // Lookup and save must run in the same tx block, lookup first (atomicity boundary).

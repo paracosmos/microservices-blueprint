@@ -20,6 +20,7 @@ dependencies {
     implementation(project(":core"))
     implementation(libs.bundles.kotlinxEcosystem)
     implementation(libs.bundles.springFramework)
+    implementation("org.springframework.boot:spring-boot-starter-data-redis-reactive")
 
     implementation("org.springdoc:springdoc-openapi-starter-webflux-ui:${property("springdoc")}")
 

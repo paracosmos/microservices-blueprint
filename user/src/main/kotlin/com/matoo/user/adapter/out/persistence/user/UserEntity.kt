@@ -32,6 +32,9 @@ open class UserEntity(
     var updatedAt: Instant? = null,
     @Column(name = "deleted_at")
     var deletedAt: Instant? = null,
+    // Read only: granted with SQL (V4__role.sql), never written by the service.
+    @Column(name = "role", length = 20, insertable = false, updatable = false)
+    var role: String? = null,
     @OneToMany(
         mappedBy = "user",
         cascade = [CascadeType.ALL],

@@ -13,6 +13,8 @@ class User private constructor(
     private var name: String?,
     private val providers: MutableSet<Provider> = mutableSetOf(),
     val createdAt: Instant = Instant.now(),
+    /** null for ordinary members, "admin" for admins. Granted with SQL only, never through the API. */
+    val role: String? = null,
 ) {
     private var updatedAt: Instant? = null
 
@@ -106,6 +108,7 @@ class User private constructor(
             name: String?,
             createdAt: Instant,
             providers: Set<Provider>,
+            role: String? = null,
         ): User =
             User(
                 userId = userId,
@@ -114,6 +117,7 @@ class User private constructor(
                 password = password,
                 providers = providers.toMutableSet(),
                 createdAt = createdAt,
+                role = role,
             )
     }
 }

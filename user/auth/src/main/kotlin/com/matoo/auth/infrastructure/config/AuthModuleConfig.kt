@@ -6,6 +6,7 @@ import com.matoo.core.support.client.WebClientProfileConfig
 import com.matoo.core.support.client.WebClientRootConfig
 import com.matoo.core.support.exception.GlobalExceptionHandler
 import jakarta.annotation.PostConstruct
+import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Import
@@ -17,6 +18,7 @@ import reactor.core.publisher.Hooks
  * scan detaches auth.
  */
 @Configuration
+@EnableConfigurationProperties(AuthProperties::class)
 @Import(
     ReactiveContextFilter::class,
     WebClientRootConfig::class,
