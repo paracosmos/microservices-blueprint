@@ -47,7 +47,7 @@ events_provider() {
 shared_env() {
   echo "APP__EVENTS__PROVIDER=$provider"
   echo "APP__EVENTS__AMQP__URL=$(val AMQP_URL)"
-  # Sessions, sign-in counts and recovery codes stay in Redis with either broker.
+  # Sessions, sign-in counts, recovery codes and revoked members stay in Redis with either broker.
   echo "APP__EVENTS__REDIS__URL=$(val REDIS_URL)"
   echo "APP__TELEMETRY__LOG__SINK=$(log_sinks)"
   opensearch=$(val OPENSEARCH_URL)

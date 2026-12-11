@@ -54,4 +54,5 @@ until curl -sf http://localhost:8080/health/ready >/dev/null; do
 done
 echo "services ready in $(($(date +%s) - start)) s"
 docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' matoo-e2e-user-1 matoo-e2e-board-1
-"$root/scripts/e2e/smoke.sh"
+# On a failure, the service logs show why (CI keeps nothing else).
+"$root/scripts/e2e/smoke.sh" || { compose logs --tail 80 user board; exit 1; }

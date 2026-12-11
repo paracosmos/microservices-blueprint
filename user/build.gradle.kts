@@ -21,9 +21,6 @@ java {
 dependencies {
     implementation(project(":core"))
     implementation(project(":auth"))
-    // gRPC server for board's member checks (contract in :proto)
-    implementation(project(":proto"))
-    implementation("org.springframework.boot:spring-boot-starter-grpc-server")
     implementation(libs.bundles.kotlinxEcosystem)
     implementation(libs.bundles.springFramework)
 
@@ -79,7 +76,6 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-starter-data-jpa-test")
 
     testImplementation(libs.bundles.test)
-    testImplementation("io.grpc:grpc-inprocess")
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 

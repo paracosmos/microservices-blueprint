@@ -61,10 +61,6 @@ events:
   relay-interval-ms: ${APP__EVENTS__RELAY_INTERVAL_MS:1000}
   outbox-retention-days: ${APP__EVENTS__OUTBOX_RETENTION_DAYS:7}
 
-# user's gRPC address for member checks before a write (the same key as the Rust board service).
-members:
-  user-grpc-url: ${APP__MEMBERS__USER_GRPC_URL:http://user:50051}
-
 server:
   port: 8083
   # Finish in-flight requests on SIGTERM (Kubernetes preStop, fly kill_signal).
@@ -146,14 +142,11 @@ management:
             Authorization: ${APP__TELEMETRY__OTLP__HEADERS__AUTHORIZATION:}
 
 ---
-# Local profile.
+# API docs (/v3/api-docs, /swagger-ui.html) on the service port; the edge does not route them.
 spring:
   config:
     activate:
       on-profile: local
-members:
-  user-grpc-url: ${APP__MEMBERS__USER_GRPC_URL:http://localhost:50051}
-# API docs (/v3/api-docs, /swagger-ui.html) on the service port; the edge does not route them.
 springdoc:
   api-docs:
     enabled: true

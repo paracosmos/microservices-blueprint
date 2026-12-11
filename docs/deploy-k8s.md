@@ -10,7 +10,7 @@ The entry point is the Envoy that Envoy Gateway creates. It does the same job as
 |---|---|
 | `services.yaml` | A Deployment + Service per service. Probes `/actuator/health/liveness`, `/actuator/health/readiness`. Non-root (65532), read-only root filesystem (only `/tmp` as `emptyDir`), capabilities dropped |
 | `gateway.yaml` | Gateway (`matoo.local`:80), two HTTPRoutes (`-public`: token optional, `-members`: token required), a SecurityPolicy for each (JWT, claims `sub` -> `x-user-id` and `role` -> `x-user-role`, CORS), ClientTrafficPolicy (early `x-user-id` and `x-user-role` removal), HTTPRouteFilter (404 for internal paths) |
-| `networkpolicy.yaml` | Deny by default, then allow only the needed paths. Ingress: Envoy Gateway namespace -> user, board HTTP; board -> user gRPC. Egress: DNS, service to service, and external database, Redis, AMQP, 443 and 587 only |
+| `networkpolicy.yaml` | Deny by default, then allow only the needed paths. Ingress: Envoy Gateway namespace -> user, board HTTP. Egress: DNS, service to service, and external database, Redis, AMQP, 443 and 587 only |
 | `pdb.yaml` | A PodDisruptionBudget (`minAvailable: 1`) for services with two or more replicas |
 | `hpa.yaml` | An HPA (`autoscaling/v2`, CPU 70%) only when `autoscaling.enabled=true`. Off by default. Needs metrics-server |
 

@@ -4,9 +4,9 @@ import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 
-/** Asks user whether a member may still write; a withdrawn member's token stays valid until it expires. */
+/** Whether a member may still write: a withdrawn member's access token stays valid until it expires, so board checks. */
 fun interface MemberPort {
-    /** True for an active member, false for an unknown or withdrawn one; throws SERVICE_UNAVAILABLE when user cannot answer. */
+    /** True for an active member, false for a withdrawn one; throws SERVICE_UNAVAILABLE when the check cannot be answered. */
     suspend fun isActive(userId: IdType): Boolean
 }
 
