@@ -1,6 +1,7 @@
 package com.matoo.board.application.service
 
 import com.matoo.board.application.model.AuthorSnapshot
+import com.matoo.board.application.model.InvalidSnapshotException
 import com.matoo.board.application.port.out.AuthorProfilePort
 import com.matoo.core.event.dto.MemberStatus
 import com.matoo.core.testsupport.NoopTxExecutor
@@ -35,7 +36,7 @@ class AuthorServiceTest {
                 AuthorSnapshot("u", "kim", MemberStatus.DELETED, 1),
                 AuthorSnapshot("u", "kim", MemberStatus.ACTIVE, 0),
                 AuthorSnapshot("u", "a".repeat(51), MemberStatus.WITHDRAWN, 1),
-            ).forEach { assertThrows<IllegalArgumentException>(it.toString()) { service.apply(it) } }
+            ).forEach { assertThrows<InvalidSnapshotException>(it.toString()) { service.apply(it) } }
             assertTrue(stored.isEmpty())
             assertTrue(service.apply(AuthorSnapshot("u", null, MemberStatus.DELETED, 2)))
         }

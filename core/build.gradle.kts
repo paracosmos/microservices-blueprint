@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.spring.dependency.management)
     // No-arg constructors for the outbox entity (event/outbox/jpa).
     alias(libs.plugins.kotlin.jpa)
+    alias(libs.plugins.kotlin.allopen)
 
     // Publishes the shared ArchUnit hexagonal rules as a test-fixtures artifact
     // consumed by auth/user/board via testFixtures(project(":core")).
@@ -89,4 +90,8 @@ tasks.jar {
 
 tasks.bootJar {
     enabled = false
+}
+
+allOpen {
+    annotation("jakarta.persistence.Entity")
 }

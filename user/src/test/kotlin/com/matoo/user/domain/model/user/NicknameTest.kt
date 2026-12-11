@@ -17,15 +17,16 @@ class NicknameTest {
 
     @Test
     fun `control and invisible characters are refused`() {
-        listOf("a\u0000b", "a\nb", "ad​min", "‮evil", "a­b", "﻿a", "a⁠b").forEach {
+        val hidden = listOf(0x0000, 0x000A, 0x200B, 0x202E, 0x00AD, 0xFEFF, 0x2060, 0x3164, 0x2800, 0xFE0F, 0xE0041, 0x1D173)
+        hidden.map { "a" + Character.toString(it) + "b" }.forEach {
             assertNull(Nickname.parseOrNull(it), it)
         }
     }
 
     @Test
-    fun `an OAuth member falls back to the email and then the default`() {
-        assertEquals("Kim", Nickname.forOAuth("Kim", "x@example.com"))
-        assertEquals("x", Nickname.forOAuth(" ", "x@example.com"))
-        assertEquals(Nickname.DEFAULT, Nickname.forOAuth(null, "​@example.com"))
+    fun `an OAuth member takes the provider name or the default, never the email`() {
+        assertEquals("Kim", Nickname.forOAuth("Kim"))
+        assertEquals(Nickname.DEFAULT, Nickname.forOAuth(" "))
+        assertEquals(Nickname.DEFAULT, Nickname.forOAuth(null))
     }
 }

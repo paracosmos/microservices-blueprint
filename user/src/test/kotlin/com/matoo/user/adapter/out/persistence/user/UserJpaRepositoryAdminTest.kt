@@ -31,7 +31,7 @@ class UserJpaRepositoryAdminTest {
     private fun save(
         userId: String,
         email: String,
-    ) = userRepository.save(UserEntity(userId = userId, email = email, name = null, password = "enc:pw", createdAt = Instant.now()))
+    ) = userRepository.save(UserEntity(userId = userId, email = email, name = "member", password = "enc:pw", createdAt = Instant.now()))
 
     @Test
     fun `grantAdmin promotes an active member only`() {

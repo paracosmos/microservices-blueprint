@@ -1,7 +1,16 @@
--- Nicknames as in the Rust services (migrations/user V1): required, 1 to 50
--- characters. Members without one get the default; longer ones are cut.
-UPDATE users SET nickname = 'member' WHERE nickname IS NULL OR btrim(nickname) = '';
-UPDATE users SET nickname = left(btrim(nickname), 50) WHERE char_length(nickname) > 50;
+-- Nicknames as in the Rust services (migrations/user V1) and the sign-up rules:
+-- 1 to 50 characters, without control or invisible characters, trimmed.
+-- Such characters are removed, longer names cut; a name left empty becomes
+-- the default.
+UPDATE users
+   SET nickname = regexp_replace(
+           regexp_replace(nickname,
+               '[[:cntrl:]\u00AD\u034F\u061C\u115F\u1160\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\u2800\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF9-\uFFFB\U0001D173-\U0001D17A\U000E0000-\U000E007F\U000E0100-\U000E01EF]',
+               '', 'g'),
+           '^\s+|\s+$', '', 'g')
+ WHERE nickname IS NOT NULL;
+UPDATE users SET nickname = regexp_replace(left(nickname, 50), '\s+$', '') WHERE char_length(nickname) > 50;
+UPDATE users SET nickname = 'member' WHERE nickname IS NULL OR nickname = '';
 ALTER TABLE users ALTER COLUMN nickname TYPE VARCHAR(50);
 ALTER TABLE users ALTER COLUMN nickname SET NOT NULL;
 

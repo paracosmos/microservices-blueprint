@@ -1,6 +1,7 @@
 package com.matoo.board.adapter.`in`.event
 
 import com.matoo.board.application.model.AuthorSnapshot
+import com.matoo.board.application.model.InvalidSnapshotException
 import com.matoo.board.application.port.`in`.AuthorUseCase
 import com.matoo.core.event.EventSerde
 import com.matoo.core.event.RejectedEventException
@@ -20,7 +21,7 @@ class MemberChangedHandlerTest {
         MemberChangedHandler(
             object : AuthorUseCase {
                 override suspend fun apply(snapshot: AuthorSnapshot): Boolean {
-                    require(snapshot.version > 0) { "version must be positive" }
+                    if (snapshot.version < 1) throw InvalidSnapshotException("version must be positive")
                     applied += snapshot
                     return true
                 }

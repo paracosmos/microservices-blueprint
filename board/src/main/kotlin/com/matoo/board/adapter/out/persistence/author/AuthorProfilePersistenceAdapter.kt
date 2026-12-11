@@ -10,12 +10,12 @@ import java.time.Instant
 class AuthorProfilePersistenceAdapter(
     private val repository: MemberProfileJpaRepository,
 ) : AuthorProfilePort {
-    // Two first copies of one member racing each other: the loser hits the primary key and is retried.
+    // Insert first: a racing first copy makes it wait and answer 0, and the update then compares versions.
     override fun apply(snapshot: AuthorSnapshot): Boolean {
         val at = Instant.now()
         val status = snapshot.status.value
-        return repository.updateIfOlder(snapshot.userId, snapshot.nickname, status, snapshot.version, at) == 1 ||
-            repository.insertIfAbsent(snapshot.userId, snapshot.nickname, status, snapshot.version, at) == 1
+        return repository.insertIfAbsent(snapshot.userId, snapshot.nickname, status, snapshot.version, at) == 1 ||
+            repository.updateIfOlder(snapshot.userId, snapshot.nickname, status, snapshot.version, at) == 1
     }
 
     override fun nicknames(userIds: Collection<String>): Map<String, String> =

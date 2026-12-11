@@ -20,10 +20,6 @@ class MemberEventRecorder(
     private val repository: MemberEventJpaRepository,
     private val outboxPort: OutboxPort,
 ) {
-    companion object {
-        const val SOURCE = "user"
-    }
-
     /** Raises the member's version and records its current profile; false when the member is gone. */
     fun recordChange(userId: String): Boolean {
         if (repository.bumpProfileVersion(userId) == 0) return false
@@ -45,7 +41,7 @@ class MemberEventRecorder(
     }
 
     private fun append(event: MemberChangedEvent) {
-        val envelope = EventSerde.toEnvelope(MemberEventTopic.MEMBER_CHANGED, SOURCE, event)
+        val envelope = EventSerde.toEnvelope(MemberEventTopic.MEMBER_CHANGED, MemberChangedEvent.SOURCE, event)
         outboxPort.append(OutboxEvent(id = envelope.eventId, eventType = envelope.eventType, body = EventSerde.serialize(envelope)))
     }
 }

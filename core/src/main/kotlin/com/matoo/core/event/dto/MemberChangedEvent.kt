@@ -14,7 +14,12 @@ data class MemberChangedEvent(
     val nickname: String?,
     val status: MemberStatus,
     val version: Long,
-) : EventDto
+) : EventDto {
+    companion object {
+        /** The envelope source of member events: only user publishes them. */
+        const val SOURCE = "user"
+    }
+}
 
 enum class MemberStatus {
     @JsonProperty("active")

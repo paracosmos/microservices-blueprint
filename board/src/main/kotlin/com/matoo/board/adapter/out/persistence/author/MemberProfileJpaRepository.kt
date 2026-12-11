@@ -23,13 +23,12 @@ interface MemberProfileJpaRepository : JpaRepository<MemberProfileEntity, String
         @Param("at") at: Instant,
     ): Int
 
-    /** Adds the first copy of a member; returns 0 when there is one already. */
+    /** Adds the first copy of a member; returns 0 when there is one already, also one a racing transaction just added. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
         value =
             "insert into member_profiles (user_id, nickname, status, version, updated_at) " +
-                "select :userId, :nickname, :status, :version, :at " +
-                "where not exists (select 1 from member_profiles where user_id = :userId)",
+                "values (:userId, :nickname, :status, :version, :at) on conflict do nothing",
         nativeQuery = true,
     )
     fun insertIfAbsent(

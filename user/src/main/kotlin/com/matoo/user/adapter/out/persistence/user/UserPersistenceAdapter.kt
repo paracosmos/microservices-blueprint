@@ -19,9 +19,11 @@ class UserPersistenceAdapter(
     UserQueryPort {
     override fun save(data: User): User {
         val entity = userMapper.toEntity(user = data)
+        val before = memberEventJpaRepository.findProfile(data.userId)
         val saved = userJpaRepository.save(entity)
         userJpaRepository.flush()
-        memberEvents.recordChange(saved.userId)
+        // A sign-up, or an OAuth sign-in that set the name; other provider details are not part of the snapshot.
+        if (before == null || before.getNickname() != saved.name) memberEvents.recordChange(saved.userId)
         return userMapper.toDomain(saved)
     }
 

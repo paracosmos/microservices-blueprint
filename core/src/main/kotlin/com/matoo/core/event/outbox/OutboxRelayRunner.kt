@@ -27,6 +27,7 @@ class OutboxRelayRunner(
     companion object {
         private val logger = LoggerFactory.getLogger(OutboxRelayRunner::class.java)
         private val PURGE_EVERY: Duration = Duration.ofHours(1)
+        private const val MAX_DRAIN_PASSES = 50
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -51,8 +52,10 @@ class OutboxRelayRunner(
     override fun stop() {
         runBlocking {
             loop?.cancelAndJoin()
-            // Events written just before shutdown (or by a one-shot command) are not left for the next start.
-            while (pass() == OutboxRelayService.BATCH_SIZE) {
+            // Events written just before shutdown (or by a one-shot command) are not left for the next start;
+            // a bounded drain, so a large backlog does not hold up shutdown (the next start sends the rest).
+            var passes = 0
+            while (pass() == OutboxRelayService.BATCH_SIZE && ++passes < MAX_DRAIN_PASSES) {
                 // A full batch means more are waiting.
             }
         }

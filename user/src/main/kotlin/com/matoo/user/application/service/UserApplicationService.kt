@@ -143,13 +143,14 @@ class UserApplicationService(
     }
 
     override suspend fun republishMembers(): Int {
-        var after: IdType? = null
         var batches = 0
-        while (true) {
-            val last = txExecutor.tx { userCommandPort.republishAfter(after, REPUBLISH_BATCH) } ?: return batches
+        var last: IdType? = txExecutor.tx { userCommandPort.republishAfter(null, REPUBLISH_BATCH) }
+        while (last != null) {
             batches += 1
-            after = last
+            val after = last
+            last = txExecutor.tx { userCommandPort.republishAfter(after, REPUBLISH_BATCH) }
         }
+        return batches
     }
 
     override suspend fun changePassword(
