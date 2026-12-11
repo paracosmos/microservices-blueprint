@@ -33,18 +33,22 @@ class GoogleOAuthStrategyAdapter(
     @param:Value("\${google.oauth.client-secret}")
     private val clientSecret: String,
     @param:Value("\${google.oauth.redirect}")
-    private val redirect: String,
+    redirect: String,
 ) : OAuthStrategyPort {
     private val logger = LoggerFactory.getLogger(this::class.java)
 
     override val provider: OAuthProvider = OAuthProvider.GOOGLE
 
+    private val redirects = RedirectUris(redirect)
+
     override suspend fun fetchUserInfo(
         code: String,
         codeVerifier: String,
+        redirectUri: String?,
     ): OAuthUserInfo {
         // Off (APP__AUTH__OAUTH__GOOGLE__ENABLED=false): 404, as in the Rust services.
         if (!enabled) throw ResponseStatusException(HttpStatus.NOT_FOUND)
+        val redirect = redirects.resolve(redirectUri)
         // Token request to Google (code + verifier + secret)
         // A rejected code (expired, reused, wrong verifier) is the caller's problem: 401, as in Rust.
         val responseBody =

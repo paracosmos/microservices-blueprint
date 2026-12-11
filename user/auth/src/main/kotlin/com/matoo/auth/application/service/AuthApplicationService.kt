@@ -83,7 +83,7 @@ class AuthApplicationService(
         if (!PkceVerifier.isValid(model.codeVerifier)) {
             throw DomainException(ErrorCode.BAD_REQUEST, "codeVerifier must be 43 to 128 unreserved characters (RFC 7636)")
         }
-        val info = oauthClientPort.getExternalUserInfo(model.code, model.codeVerifier, model.provider)
+        val info = oauthClientPort.getExternalUserInfo(model.code, model.codeVerifier, model.provider, model.redirectUri)
         val member =
             memberPort.signinOAuth(
                 OAuthSigninRequest(

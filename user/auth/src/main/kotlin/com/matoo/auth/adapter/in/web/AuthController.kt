@@ -85,6 +85,7 @@ class AuthController(
                     code = request.code,
                     codeVerifier = request.codeVerifier,
                     provider = oauthProvider,
+                    redirectUri = request.redirectUri,
                 ),
             ),
         )

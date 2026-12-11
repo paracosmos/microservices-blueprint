@@ -19,10 +19,11 @@ class OAuthClientAdapter(
         code: String,
         codeVerifier: String,
         provider: OAuthProvider,
+        redirectUri: String?,
     ): OAuthUserInfo {
         val strategy =
             strategyMap[provider]
                 ?: throw DomainException(ErrorCode.NOT_FOUND, "OAuth provider not enabled")
-        return strategy.fetchUserInfo(code, codeVerifier)
+        return strategy.fetchUserInfo(code, codeVerifier, redirectUri)
     }
 }

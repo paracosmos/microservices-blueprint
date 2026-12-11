@@ -12,4 +12,9 @@ data class OAuthRequest(
         requiredMode = Schema.RequiredMode.REQUIRED,
     )
     val codeVerifier: String,
+    @field:Schema(
+        description = "Redirect URI that started the flow; must be one of the configured ones (exact match). Absent means the first one.",
+        requiredMode = Schema.RequiredMode.NOT_REQUIRED,
+    )
+    val redirectUri: String? = null,
 )
