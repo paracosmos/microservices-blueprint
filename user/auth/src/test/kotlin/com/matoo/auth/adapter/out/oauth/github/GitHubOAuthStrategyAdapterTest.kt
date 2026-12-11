@@ -8,6 +8,7 @@ import org.springframework.http.MediaType
 import org.springframework.web.reactive.function.client.ClientRequest
 import org.springframework.web.reactive.function.client.ClientResponse
 import org.springframework.web.reactive.function.client.WebClient
+import org.springframework.web.reactive.function.client.WebClientResponseException
 import org.springframework.web.server.ResponseStatusException
 import reactor.core.publisher.Mono
 import kotlin.test.assertEquals
@@ -75,6 +76,13 @@ class GitHubOAuthStrategyAdapterTest {
         assertEquals(HttpStatus.UNAUTHORIZED, refused(adapter(token = """{"error":"bad_verification_code"}""")))
         assertEquals(HttpStatus.UNAUTHORIZED, refused(adapter(tokenStatus = 400, token = "{}")))
         assertEquals(HttpStatus.UNAUTHORIZED, refused(adapter(token = """{"access_token":"gho_other"}""")))
+    }
+
+    @Test
+    fun `a GitHub outage is not a refused code`() {
+        assertFailsWith<WebClientResponseException> {
+            runBlocking { adapter(tokenStatus = 502, token = "{}").fetchUserInfo("code", "v") }
+        }
     }
 
     @Test
