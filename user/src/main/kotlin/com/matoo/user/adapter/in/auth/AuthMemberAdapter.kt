@@ -1,14 +1,21 @@
 package com.matoo.user.adapter.`in`.auth
 
+import com.matoo.auth.application.port.out.ExternalSignIn
+import com.matoo.auth.application.port.out.LinkResult
 import com.matoo.auth.application.port.out.MemberPort
 import com.matoo.auth.application.port.out.PasswordChangeResult
+import com.matoo.auth.application.port.out.SignInMethods
 import com.matoo.auth.domain.model.Member
+import com.matoo.core.dto.OAuthProvider
 import com.matoo.core.dto.user.OAuthSigninRequest
 import com.matoo.user.application.model.LocalSigninCommand
+import com.matoo.user.application.model.OAuthSignin
 import com.matoo.user.application.model.PasswordChange
 import com.matoo.user.application.model.SigninQuery
 import com.matoo.user.application.model.toCommand
 import com.matoo.user.application.port.`in`.UserUseCase
+import com.matoo.user.domain.model.user.LinkOutcome
+import com.matoo.user.domain.model.user.UnlinkOutcome
 import org.springframework.stereotype.Component
 
 /** Serves the auth module's member lookups in-process, straight from the user use case. */
@@ -21,7 +28,36 @@ class AuthMemberAdapter(
         password: String,
     ): Member? = userUseCase.signinLocal(LocalSigninCommand(email = email, password = password))?.toMember()
 
-    override suspend fun signinOAuth(body: OAuthSigninRequest): Member = userUseCase.signinOAuth(body.toCommand()).toMember()
+    override suspend fun signinOAuth(body: OAuthSigninRequest): ExternalSignIn =
+        when (val outcome = userUseCase.signinOAuth(body.toCommand())) {
+            is OAuthSignin.SignedIn -> ExternalSignIn.SignedIn(outcome.member.toMember())
+            is OAuthSignin.LinkRequired -> ExternalSignIn.LinkRequired(outcome.userId)
+        }
+
+    override suspend fun linkOAuth(
+        memberId: String,
+        body: OAuthSigninRequest,
+    ): LinkResult =
+        when (userUseCase.linkOAuth(memberId, body.toCommand())) {
+            LinkOutcome.LINKED -> LinkResult.DONE
+            LinkOutcome.TAKEN_BY_OTHER -> LinkResult.TAKEN_BY_OTHER
+            LinkOutcome.PROVIDER_IN_USE -> LinkResult.PROVIDER_IN_USE
+            LinkOutcome.NOT_FOUND -> LinkResult.NOT_FOUND
+        }
+
+    override suspend fun signInMethods(memberId: String): SignInMethods? =
+        userUseCase.signInMethods(memberId)?.let { SignInMethods(it.password, it.providers) }
+
+    override suspend fun unlinkOAuth(
+        memberId: String,
+        provider: OAuthProvider,
+    ): LinkResult =
+        when (userUseCase.unlinkOAuth(memberId, provider)) {
+            UnlinkOutcome.REMOVED -> LinkResult.DONE
+            UnlinkOutcome.NOT_LINKED -> LinkResult.NOT_LINKED
+            UnlinkOutcome.LAST_METHOD -> LinkResult.LAST_METHOD
+            UnlinkOutcome.NOT_FOUND -> LinkResult.NOT_FOUND
+        }
 
     override suspend fun active(memberId: String): Member? = userUseCase.findActive(memberId)?.toMember()
 

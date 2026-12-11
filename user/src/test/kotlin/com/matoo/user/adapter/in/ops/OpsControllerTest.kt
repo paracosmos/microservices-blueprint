@@ -36,7 +36,19 @@ class OpsControllerTest {
 
         override suspend fun signinLocal(command: LocalSigninCommand): SigninQuery? = error("unused")
 
-        override suspend fun signinOAuth(command: OAuthSigninCommand): SigninQuery = error("unused")
+        override suspend fun signinOAuth(command: OAuthSigninCommand): com.matoo.user.application.model.OAuthSignin = error("unused")
+
+        override suspend fun linkOAuth(
+            userId: IdType,
+            command: OAuthSigninCommand,
+        ): com.matoo.user.domain.model.user.LinkOutcome = error("unused")
+
+        override suspend fun signInMethods(userId: IdType): com.matoo.user.application.model.SignInMethodsView? = error("unused")
+
+        override suspend fun unlinkOAuth(
+            userId: IdType,
+            provider: com.matoo.core.dto.OAuthProvider,
+        ): com.matoo.user.domain.model.user.UnlinkOutcome = error("unused")
 
         override suspend fun findActive(userId: IdType): SigninQuery? = error("unused")
 
