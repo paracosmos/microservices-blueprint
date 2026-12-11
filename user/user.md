@@ -6,20 +6,22 @@ com.matoo.user
 │   │   ├─ auth
 │   │   │   └─ AuthMemberAdapter.kt
 │   │   ├─ cli
-│   │   │   └─ Command.kt              (purge-withdrawn command)
+│   │   │   └─ Command.kt  (purge-withdrawn command)
 │   │   ├─ event
 │   │   │   ├─ UserEventDispatcher.kt
-│   │   │   ├─ UserEventListener.iml
+│   │   │   ├─ amqp
+│   │   │   │   └─ UserAmqpEventListener.kt
 │   │   │   └─ redis
 │   │   │       ├─ UserRedisRedisEventListener.kt
 │   │   │       └─ handler
 │   │   │           └─ CommentCreatedHandler.kt
 │   │   ├─ ops
-│   │   │   └─ OpsController.kt        (internal API, job token)
-│   │   ├─ scheduler
+│   │   │   └─ OpsController.kt  (internal API, job token)
 │   │   ├─ startup
-│   │   │   └─ AdminBootstrapRunner.kt
+│   │   │   ├─ AdminBootstrapRunner.kt
+│   │   │   └─ AdminPlan.kt
 │   │   └─ web
+│   │       ├─ AccountRecoveryController.kt
 │   │       ├─ PushController.kt
 │   │       ├─ TermsController.kt
 │   │       ├─ UserController.kt
@@ -28,16 +30,18 @@ com.matoo.user
 │   │           ├─ GoogleSignupRequest.kt
 │   │           ├─ LocalSignupRequest.kt
 │   │           ├─ PushSubscribeRequest.kt
+│   │           ├─ RecoveryConfirmRequest.kt
+│   │           ├─ RecoveryRequestRequest.kt
 │   │           └─ TermsDtos.kt
-│   │
 │   └─ out
 │       ├─ cache
-│       │   └─ Key.kt
+│       │   ├─ Key.kt
+│       │   ├─ NotificationDedupRedisAdapter.kt
+│       │   └─ RecoveryCodeRedisAdapter.kt
 │       ├─ client
 │       │   ├─ GmailSmtpEmailClientAdapter.kt
 │       │   ├─ SesEmailClientAdapter.kt
 │       │   └─ WebPushClientAdapter.kt
-│       ├─ event
 │       ├─ persistence
 │       │   ├─ KeyRepositoryRedis.kt
 │       │   ├─ provider
@@ -60,21 +64,27 @@ com.matoo.user
 │       │       ├─ UserMapper.kt
 │       │       └─ UserPersistenceAdapter.kt
 │       ├─ session
-│       │   └─ AuthSessionAdapter.kt   (ends sessions, keeps the revocation list)
+│       │   └─ AuthSessionAdapter.kt  (ends sessions, keeps the revocation list)
 │       └─ template
 │           └─ ThymeleafTemplateRenderer.kt
 │
 ├─ application
 │   ├─ model
+│   │   ├─ CommentNotificationCommand.kt
 │   │   ├─ Consents.kt
 │   │   ├─ GoogleSignupCommand.kt
 │   │   ├─ LocalSigninCommand.kt
 │   │   ├─ LocalSignupCommand.kt
+│   │   ├─ MemberView.kt
 │   │   ├─ OAuthSigninCommand.kt
+│   │   ├─ PasswordChange.kt
 │   │   ├─ PushSubscribeCommand.kt
 │   │   └─ SigninQuery.kt
 │   ├─ port
 │   │   ├─ in
+│   │   │   ├─ AccountRecoveryUseCase.kt
+│   │   │   ├─ AdminBootstrapUseCase.kt
+│   │   │   ├─ CommentNotificationUseCase.kt
 │   │   │   ├─ EmailUseCase.kt
 │   │   │   ├─ PushUseCase.kt
 │   │   │   ├─ TermsUseCase.kt
@@ -82,8 +92,10 @@ com.matoo.user
 │   │   │   └─ WithdrawalUseCase.kt
 │   │   └─ out
 │   │       ├─ EmailSenderPort.kt
+│   │       ├─ NotificationDedupPort.kt
 │   │       ├─ PushSubscriptionCommandPort.kt
 │   │       ├─ PushSubscriptionQueryPort.kt
+│   │       ├─ RecoveryCodeStorePort.kt
 │   │       ├─ SessionPort.kt
 │   │       ├─ TemplateRendererPort.kt
 │   │       ├─ TermsPort.kt
@@ -91,6 +103,9 @@ com.matoo.user
 │   │       ├─ UserQueryPort.kt
 │   │       └─ WebPushSenderPort.kt
 │   └─ service
+│       ├─ AccountRecoveryApplicationService.kt
+│       ├─ AdminBootstrapApplicationService.kt
+│       ├─ CommentNotificationApplicationService.kt
 │       ├─ EmailApplicationService.kt
 │       ├─ PushApplicationService.kt
 │       ├─ TermsApplicationService.kt
@@ -98,38 +113,53 @@ com.matoo.user
 │       └─ WithdrawalApplicationService.kt
 │
 ├─ domain
-│   ├─ model
-│   │   ├─ notification
-│   │   │   ├─ EmailMessage.kt
-│   │   │   └─ PushSubscription.kt
-│   │   ├─ provider
-│   │   │   ├─ Provider.kt
-│   │   │   └─ ProviderKey.kt
-│   │   ├─ terms
-│   │   │   └─ Terms.kt
-│   │   └─ user
-│   │       └─ User.kt
-│   └─ service
+│   └─ model
+│       ├─ notification
+│       │   ├─ EmailMessage.kt
+│       │   └─ PushSubscription.kt
+│       ├─ provider
+│       │   ├─ Provider.kt
+│       │   └─ ProviderKey.kt
+│       ├─ recovery
+│       │   └─ RecoveryCode.kt
+│       ├─ terms
+│       │   └─ Terms.kt
+│       └─ user
+│           ├─ AdminAccount.kt
+│           └─ User.kt
 │
-├─ infrastructure
-    ├─ config
-    │   ├─ OpenApiConfig.kt
-    │   ├─ UserModuleConfig.kt
-    │   ├─ email
-    │   │   ├─ AwsSesConfig.kt
-    │   │   ├─ AwsSesProperties.kt
-    │   │   ├─ EmailConfig.kt
-    │   │   └─ EmailProperties.kt
-    │   ├─ event
-    │   │   └─ UserTopicHandlersConfig.kt
-    │   ├─ jpa
-    │   │   └─ JpaAuditingConfig.kt
-    │   ├─ redis
-    │   │   ├─ AbstractRedisEventListener.kt
-    │   │   └─ RedisConfig.kt
-    │   ├─ webpush
-    │   │   ├─ WebPushConfig.kt
-    │   │   └─ WebPushProperties.kt
-    │   └─ withdrawal
-    │       └─ WithdrawalProperties.kt
-    └─ logging
+└─ infrastructure
+    └─ config
+        ├─ BackgroundTasks.kt
+        ├─ OpenApiConfig.kt
+        ├─ PasswordHashing.kt
+        ├─ UserModuleConfig.kt
+        ├─ admin
+        │   └─ AdminConfig.kt
+        ├─ amqp
+        │   └─ UserAmqpConfig.kt
+        ├─ email
+        │   ├─ AwsSesConfig.kt
+        │   ├─ EmailConfig.kt
+        │   ├─ EmailProperties.kt
+        │   └─ SesProperties.kt
+        ├─ event
+        │   ├─ UserEventsProperties.kt
+        │   └─ UserTopicHandlersConfig.kt
+        ├─ jpa
+        │   └─ JpaAuditingConfig.kt
+        ├─ notification
+        │   ├─ NotificationConfig.kt
+        │   └─ NotificationProperties.kt
+        ├─ recovery
+        │   ├─ RecoveryConfig.kt
+        │   └─ RecoveryProperties.kt
+        ├─ redis
+        │   ├─ AbstractRedisEventListener.kt
+        │   └─ RedisConfig.kt
+        ├─ webpush
+        │   ├─ BouncyCastleRuntimeHints.kt
+        │   ├─ WebPushConfig.kt
+        │   └─ WebPushProperties.kt
+        └─ withdrawal
+            └─ WithdrawalProperties.kt
