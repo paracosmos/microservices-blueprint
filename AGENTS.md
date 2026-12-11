@@ -126,7 +126,7 @@ Transaction boundaries live in the **application service**, never in adapters/re
 
 ## Dependency conventions
 
-- Version catalog lives in `gradle/libs.versions.toml` (plugins + Kotlin/Spring bundles via `libs.bundles.*`). Additional pinned versions (jjwt, flyway, awssdk, web-push, etc.) are plain properties in `gradle.properties`, referenced as `property("...")`.
+- Version catalog lives in `gradle/libs.versions.toml` (plugins + Kotlin/Spring bundles via `libs.bundles.*`). Additional pinned versions (jjwt, awssdk, web-push, springdoc, etc.) are plain properties in `gradle.properties`, referenced as `property("...")`.
 - Service modules depend on `core` via `implementation(project(":core"))`. `core` re-exposes shared deps with `api(...)` so they transit to services.
 
 ## Repo conventions

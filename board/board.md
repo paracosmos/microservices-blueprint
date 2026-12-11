@@ -4,8 +4,8 @@ com.matoo.board
 ├─ adapter
 │   ├─ in
 │   │   ├─ scheduler
-│   │   │   └─ OutboxRelayRunner.kt
-│   │   ├─ stream
+│   │   │   ├─ OutboxRelayRunner.kt
+│   │   │   └─ PendingFileSweepRunner.kt
 │   │   └─ web
 │   │       ├─ AdminPostController.kt
 │   │       ├─ BoardFileController.kt
@@ -14,7 +14,6 @@ com.matoo.board
 │   │           ├─ BoardResponses.kt
 │   │           ├─ CommentCreateRequest.kt
 │   │           └─ PostCreateRequest.kt
-│   │
 │   └─ out
 │       ├─ client
 │       │   ├─ S3StorageClient.kt
@@ -22,17 +21,16 @@ com.matoo.board
 │       │   └─ dto
 │       │       └─ SignedUploadResponse.kt
 │       ├─ event
+│       │   ├─ amqp
+│       │   │   └─ AmqpEventPublisher.kt
 │       │   └─ redis
 │       │       └─ RedisEventPublisher.kt
-│       ├─ redis
-│       │   └─ MemberRevocationRedisAdapter.kt  (refuses withdrawn members)
 │       ├─ persistence
 │       │   ├─ comment
 │       │   │   ├─ CommentEntity.kt
 │       │   │   ├─ CommentJpaRepository.kt
 │       │   │   ├─ CommentMapper.kt
 │       │   │   └─ CommentPersistenceAdapter.kt
-│       │   ├─ event
 │       │   ├─ file
 │       │   │   ├─ FileEntity.kt
 │       │   │   ├─ FileJpaRepository.kt
@@ -48,6 +46,8 @@ com.matoo.board
 │       │       ├─ PostMapper.kt
 │       │       ├─ PostQueryDslAdapter.kt
 │       │       └─ PostRepositoryAdapter.kt
+│       ├─ redis
+│       │   └─ MemberRevocationRedisAdapter.kt  (refuses withdrawn members)
 │       └─ storage
 │           ├─ S3StorageAdapter.kt
 │           └─ SupabaseStorageAdapter.kt
@@ -63,6 +63,7 @@ com.matoo.board
 │   │   └─ UploadInstructions.kt
 │   ├─ port
 │   │   ├─ in
+│   │   │   ├─ AdminPostUseCase.kt
 │   │   │   ├─ BoardQueryUseCase.kt
 │   │   │   ├─ CommentUseCase.kt
 │   │   │   ├─ FileUseCase.kt
@@ -89,28 +90,28 @@ com.matoo.board
 │       ├─ outbox
 │       │   └─ OutboxRelayService.kt
 │       └─ post
+│           ├─ AdminPostService.kt
 │           └─ PostService.kt
 │
 ├─ domain
-│   ├─ model
-│   │   ├─ BoardText.kt
-│   │   ├─ Comment.kt
-│   │   ├─ File.kt
-│   │   ├─ FileStatus.kt
-│   │   ├─ FileType.kt
-│   │   ├─ Post.kt
-│   │   ├─ RelatedType.kt
-│   │   └─ StorageProvider.kt
-│   └─ service
+│   └─ model
+│       ├─ BoardText.kt
+│       ├─ Comment.kt
+│       ├─ File.kt
+│       ├─ FileStatus.kt
+│       ├─ FileType.kt
+│       ├─ Post.kt
+│       ├─ RelatedType.kt
+│       └─ StorageProvider.kt
 │
 └─ infrastructure
-├─ config
-│   ├─ BoardModuleConfig.kt
-│   ├─ MemberClientConfig.kt
-│   ├─ OpenApiConfig.kt
-│   ├─ OutboxProperties.kt
-│   └─ QueryDslConfig.kt
-└─ storage
-    ├─ StorageConfig.kt
-    ├─ StorageOffFilter.kt
-    └─ StorageProperties.kt
+    ├─ config
+    │   ├─ BoardModuleConfig.kt
+    │   ├─ BrokerConfig.kt
+    │   ├─ OpenApiConfig.kt
+    │   ├─ OutboxProperties.kt
+    │   └─ QueryDslConfig.kt
+    └─ storage
+        ├─ StorageConfig.kt
+        ├─ StorageOffFilter.kt
+        └─ StorageProperties.kt
