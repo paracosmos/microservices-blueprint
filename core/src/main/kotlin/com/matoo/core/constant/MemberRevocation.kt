@@ -12,4 +12,13 @@ object MemberRevocation {
 
     /** How long a revoked member stays listed for an access token lifetime of [accessTtlSecs]. */
     fun ttlSecs(accessTtlSecs: Long): Long = accessTtlSecs + TTL_MARGIN_SECS
+
+    /** Prefix of the lock that serializes one member's withdrawal, restore and recovery. */
+    const val LOCK_PREFIX = "auth:member-lock:"
+
+    /** A held lock expires after this, so a crashed holder frees it; it outlasts the 30 s wait for a database connection. */
+    const val LOCK_TTL_SECS = 60L
+
+    /** The Redis key of a member's account lock. */
+    fun lockKey(memberId: IdType): String = LOCK_PREFIX + memberId
 }

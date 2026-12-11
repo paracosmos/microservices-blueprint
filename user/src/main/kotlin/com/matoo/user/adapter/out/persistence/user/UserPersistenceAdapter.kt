@@ -58,9 +58,7 @@ class UserPersistenceAdapter(
 
     override fun hasAnyUser(): Boolean = userJpaRepository.countIncludingDeleted() > 0
 
-    override fun deleteById(id: IdType) {
-        userJpaRepository.softDeleteById(id)
-    }
+    override fun deleteById(id: IdType): Boolean = userJpaRepository.softDeleteById(id) == 1
 
     override fun restoreWithdrawn(
         userId: IdType,

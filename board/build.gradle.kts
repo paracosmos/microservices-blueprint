@@ -99,3 +99,11 @@ tasks.bootJar {
 tasks.bootBuildImage {
     environment.put("BP_JVM_VERSION", "25")
 }
+
+// COMPROMISE: relies on an experimental GraalVM option that may change between releases;
+// without it Netty on Java 25 cannot free direct buffers (Arena.ofShared) in a native image.
+graalvmNative {
+    binaries.named("main") {
+        buildArgs.addAll("-H:+UnlockExperimentalVMOptions", "-H:+SharedArenaSupport")
+    }
+}

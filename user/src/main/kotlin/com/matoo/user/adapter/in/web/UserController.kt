@@ -67,7 +67,8 @@ class UserController(
         summary = "Withdraw",
         description =
             "Withdraws the caller's (X-User-Id) account and ends its sessions. The account can be restored " +
-                "for the retention (30 days), then it is purged.",
+                "for the retention (30 days), then it is purged. 404 when already withdrawn; 409 while another " +
+                "withdrawal, restore or recovery of the same account runs, 503 when the session store does not answer (retry).",
     )
     @SecurityRequirement(name = "bearerAuth")
     @DeleteMapping("/me")
@@ -82,7 +83,9 @@ class UserController(
         summary = "Restore the account",
         description =
             "Restores the caller's own (X-User-Id) account withdrawn within the retention and ends its sessions. " +
-                "Needs an access token from before the withdrawal; afterwards use mail recovery. 404 when not restorable.",
+                "Needs an access token from before the withdrawal; afterwards use mail recovery. 404 when not restorable; " +
+                "409 while another withdrawal, restore or recovery of the same account runs, " +
+                "503 when the session store does not answer (retry).",
     )
     @SecurityRequirement(name = "bearerAuth")
     @PostMapping("/me/restore")

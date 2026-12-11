@@ -6,7 +6,8 @@ import com.matoo.user.domain.model.user.User
 import java.time.Instant
 
 interface UserCommandPort : CommandPort<User> {
-    fun deleteById(id: IdType)
+    /** Withdraws an active member; false when there is none (unknown or already withdrawn). */
+    fun deleteById(id: IdType): Boolean
 
     /** Gives an active member the admin role; returns the rows updated. */
     fun grantAdmin(userId: IdType): Int

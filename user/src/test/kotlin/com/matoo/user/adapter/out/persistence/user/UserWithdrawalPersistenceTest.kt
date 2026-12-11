@@ -83,6 +83,17 @@ class UserWithdrawalPersistenceTest {
     }
 
     @Test
+    fun `withdrawing tells whether an active member was withdrawn`() {
+        member("active")
+        member("gone", withdrawnAt = now)
+
+        assertTrue(adapter.deleteById("active"))
+        assertFalse(adapter.deleteById("active"), "already withdrawn")
+        assertFalse(adapter.deleteById("gone"))
+        assertFalse(adapter.deleteById("nobody"))
+    }
+
+    @Test
     fun `restore revives only the caller's row withdrawn within the retention`() {
         member("recent", withdrawnAt = now.minus(Duration.ofDays(1)))
         member("other", withdrawnAt = now.minus(Duration.ofDays(1)))
