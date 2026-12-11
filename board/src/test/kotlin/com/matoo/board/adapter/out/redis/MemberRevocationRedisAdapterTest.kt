@@ -2,6 +2,7 @@ package com.matoo.board.adapter.out.redis
 
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
@@ -33,5 +34,13 @@ class MemberRevocationRedisAdapterTest {
             `when`(redis.hasKey("auth:deny:any")).thenReturn(Mono.error(RedisConnectionFailureException("down")))
             val e = assertFailsWith<DomainException> { adapter.isActive("any") }
             assertEquals(ErrorCode.SERVICE_UNAVAILABLE, e.errorCode)
+        }
+
+    @Test
+    fun `cancellation is not turned into service unavailable`() =
+        runBlocking {
+            `when`(redis.hasKey("auth:deny:c")).thenReturn(Mono.error(CancellationException("cancelled")))
+            assertFailsWith<CancellationException> { adapter.isActive("c") }
+            Unit
         }
 }

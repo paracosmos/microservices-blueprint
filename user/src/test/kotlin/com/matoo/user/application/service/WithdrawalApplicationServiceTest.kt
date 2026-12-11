@@ -9,6 +9,7 @@ import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.domain.model.user.User
 import com.matoo.user.infrastructure.config.withdrawal.WithdrawalProperties
 import com.matoo.user.support.NoopTxExecutor
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import java.time.Clock
 import java.time.Duration
@@ -96,6 +97,7 @@ class WithdrawalApplicationServiceTest {
         val revokeDown: Boolean = false,
         val endDown: Boolean = false,
         val reinstateDown: Boolean = false,
+        val cancelOn: String? = null,
     ) : SessionPort {
         val calls = mutableListOf<String>()
         val ended = mutableListOf<IdType>()
@@ -103,18 +105,21 @@ class WithdrawalApplicationServiceTest {
 
         override suspend fun endAll(memberId: IdType) {
             check(!endDown) { "store down" }
+            if (cancelOn == "end") throw CancellationException("cancelled")
             calls += "end"
             ended += memberId
         }
 
         override suspend fun revokeAccess(memberId: IdType) {
             check(!revokeDown) { "store down" }
+            if (cancelOn == "revoke") throw CancellationException("cancelled")
             calls += "revoke"
             revoked += memberId
         }
 
         override suspend fun reinstateAccess(memberId: IdType) {
             check(!reinstateDown) { "store down" }
+            if (cancelOn == "reinstate") throw CancellationException("cancelled")
             calls += "reinstate"
             revoked -= memberId
         }
@@ -169,6 +174,24 @@ class WithdrawalApplicationServiceTest {
                 service(Users(deleteFails = IllegalStateException("database down")), down).withdraw("u-3")
             }
             assertEquals(setOf("u-3"), down.revoked, "a failed reinstate leaves the entry to expire")
+        }
+
+    @Test
+    fun `cancellation passes through every step and leaves the member revoked`() =
+        runBlocking {
+            for (step in listOf("revoke", "end")) {
+                assertFailsWith<CancellationException> { service(Users(), Sessions(cancelOn = step)).withdraw("u-$step") }
+            }
+            val sessions = Sessions()
+            assertFailsWith<CancellationException> {
+                service(Users(deleteFails = CancellationException("cancelled")), sessions).withdraw("u-tx")
+            }
+            assertEquals(setOf("u-tx"), sessions.revoked, "the commit may have gone through")
+
+            for (step in listOf("end", "reinstate")) {
+                val users = Users(mutableMapOf("r" to now))
+                assertFailsWith<CancellationException> { service(users, Sessions(cancelOn = step)).restore("r") }
+            }
         }
 
     @Test
