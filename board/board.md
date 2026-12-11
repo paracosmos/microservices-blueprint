@@ -22,7 +22,6 @@ com.matoo.board
 │       │   └─ dto
 │       │       └─ SignedUploadResponse.kt
 │       ├─ event
-│       │   ├─ kafka
 │       │   └─ redis
 │       │       └─ RedisEventPublisher.kt
 │       ├─ redis
