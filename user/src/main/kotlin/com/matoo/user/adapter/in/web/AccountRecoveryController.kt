@@ -39,7 +39,8 @@ class AccountRecoveryController(
         summary = "Submit a recovery code",
         description =
             "Submits the recovery code received by email to restore a withdrawn account. Callable without authentication. " +
-                "Every failure, such as a wrong, expired or over-attempted code, answers the same 400 (prevents account enumeration).",
+                "Every failure, such as a wrong, expired or over-attempted code, answers the same 400 (prevents account enumeration); " +
+                "409 while another withdrawal, restore or recovery of the same account runs (retry).",
     )
     @PostMapping("/confirm")
     suspend fun confirm(

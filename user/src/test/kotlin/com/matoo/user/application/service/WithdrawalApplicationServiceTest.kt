@@ -54,9 +54,11 @@ class WithdrawalApplicationServiceTest {
 
         override fun save(data: User): User = data
 
-        override fun deleteById(id: IdType) {
+        override fun deleteById(id: IdType): Boolean {
             deleteFails?.let { throw it }
+            if (id in withdrawnAt) return false
             withdrawnAt[id] = Instant.EPOCH
+            return true
         }
 
         override fun grantAdmin(userId: IdType): Int = 0
@@ -98,8 +100,12 @@ class WithdrawalApplicationServiceTest {
         val endDown: Boolean = false,
         val reinstateDown: Boolean = false,
         val cancelOn: String? = null,
+        val held: Boolean = false,
+        val lockDown: Boolean = false,
+        val unlockDown: Boolean = false,
     ) : SessionPort {
         val calls = mutableListOf<String>()
+        val locks = mutableListOf<String>()
         val ended = mutableListOf<IdType>()
         val revoked = mutableSetOf<IdType>()
 
@@ -122,6 +128,22 @@ class WithdrawalApplicationServiceTest {
             if (cancelOn == "reinstate") throw CancellationException("cancelled")
             calls += "reinstate"
             revoked -= memberId
+        }
+
+        override suspend fun lock(memberId: IdType): String? {
+            check(!lockDown) { "store down" }
+            if (cancelOn == "lock") throw CancellationException("cancelled")
+            if (held) return null
+            locks += "lock"
+            return "token"
+        }
+
+        override suspend fun unlock(
+            memberId: IdType,
+            token: String,
+        ) {
+            check(!unlockDown) { "store down" }
+            locks += "unlock $token"
         }
     }
 
@@ -155,19 +177,13 @@ class WithdrawalApplicationServiceTest {
         }
 
     @Test
-    fun `a withdrawal whose database step fails reinstates access, a domain refusal does not`() =
+    fun `a withdrawal whose database step fails reinstates access`() =
         runBlocking {
             val sessions = Sessions()
             assertFailsWith<IllegalStateException> {
                 service(Users(deleteFails = IllegalStateException("database down")), sessions).withdraw("u-1")
             }
             assertTrue(sessions.revoked.isEmpty())
-
-            val refused = Sessions()
-            assertFailsWith<DomainException> {
-                service(Users(deleteFails = DomainException(ErrorCode.NOT_FOUND)), refused).withdraw("u-2")
-            }
-            assertEquals(setOf("u-2"), refused.revoked)
 
             val down = Sessions(reinstateDown = true)
             assertFailsWith<IllegalStateException> {
@@ -177,9 +193,46 @@ class WithdrawalApplicationServiceTest {
         }
 
     @Test
+    fun `one change at a time per member, released after success or failure`() =
+        runBlocking {
+            val users = Users()
+            val held = Sessions(held = true)
+            assertEquals(ErrorCode.CONFLICT, assertFailsWith<DomainException> { service(users, held).withdraw("u-1") }.errorCode)
+            users.withdrawnAt["w"] = now
+            assertEquals(ErrorCode.CONFLICT, assertFailsWith<DomainException> { service(users, held).restore("w") }.errorCode)
+            assertTrue(held.calls.isEmpty(), "nothing ran while another request held the lock")
+            assertFalse("u-1" in users.withdrawnAt)
+
+            val down = Sessions(lockDown = true)
+            assertEquals(ErrorCode.SERVICE_UNAVAILABLE, assertFailsWith<DomainException> { service(users, down).withdraw("u-1") }.errorCode)
+
+            val sessions = Sessions()
+            service(users, sessions).withdraw("u-1")
+            assertFailsWith<DomainException> { service(users, Sessions(revokeDown = true)).withdraw("u-2") }
+            val failed = Sessions(revokeDown = true)
+            assertFailsWith<DomainException> { service(users, failed).withdraw("u-3") }
+            assertEquals(listOf("lock", "unlock token"), sessions.locks)
+            assertEquals(listOf("lock", "unlock token"), failed.locks)
+
+            service(users, Sessions(unlockDown = true)).withdraw("u-4")
+            assertTrue("u-4" in users.withdrawnAt, "a lock left behind expires on its own")
+        }
+
+    @Test
+    fun `withdrawing again is not found and keeps the member revoked`() =
+        runBlocking {
+            val users = Users()
+            service(users).withdraw("u-1")
+            val sessions = Sessions()
+            val e = assertFailsWith<DomainException> { service(users, sessions).withdraw("u-1") }
+            assertEquals(ErrorCode.NOT_FOUND, e.errorCode)
+            assertEquals(setOf("u-1"), sessions.revoked)
+        }
+
+    @Test
     fun `cancellation passes through every step and leaves the member revoked`() =
         runBlocking {
-            for (step in listOf("revoke", "end")) {
+            for (step in listOf("lock", "revoke", "end")) {
                 assertFailsWith<CancellationException> { service(Users(), Sessions(cancelOn = step)).withdraw("u-$step") }
             }
             val sessions = Sessions()

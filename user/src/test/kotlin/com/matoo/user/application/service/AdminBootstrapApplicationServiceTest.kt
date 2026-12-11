@@ -73,7 +73,7 @@ class AdminBootstrapApplicationServiceTest {
             return data
         }
 
-        override fun deleteById(id: IdType) {}
+        override fun deleteById(id: IdType): Boolean = false
 
         override fun restoreWithdrawn(
             userId: IdType,

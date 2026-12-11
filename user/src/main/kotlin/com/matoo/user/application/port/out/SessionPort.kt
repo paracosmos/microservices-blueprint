@@ -12,4 +12,13 @@ interface SessionPort {
 
     /** Undoes [revokeAccess]. */
     suspend fun reinstateAccess(memberId: IdType)
+
+    /** Takes the lock that serializes the member's withdrawal and restore; null while another request holds it. */
+    suspend fun lock(memberId: IdType): String?
+
+    /** Releases a lock taken with [lock]; [token] is what [lock] returned. */
+    suspend fun unlock(
+        memberId: IdType,
+        token: String,
+    )
 }
