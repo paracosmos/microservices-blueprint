@@ -18,8 +18,6 @@ plugins {
 }
 
 include(":core")
-// Internal gRPC contract (board -> user); the same .proto as the Rust services.
-include(":proto")
 include(":auth")
 // auth is part of the user service (it issues the tokens user serves); it is
 // a separate module only to keep its dependencies apart.

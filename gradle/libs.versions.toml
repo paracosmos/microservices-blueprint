@@ -21,8 +21,6 @@ archunit = "1.3.0"
 sonarqube = "7.6.0.18749"
 # GraalVM Native Build Tools: Spring Boot runs AOT and builds native images when applied.
 graalvmNative = "1.1.20"
-# protoc code generation for :proto (gRPC versions come from the Spring Boot BOM).
-protobufPlugin = "0.10.1"
 
 [libraries]
 kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
@@ -96,6 +94,5 @@ detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }
 sonarqube = { id = "org.sonarqube", version.ref = "sonarqube" }
 
 spring-boot = { id = "org.springframework.boot", version.ref = "springBootVersion" }
-protobuf = { id = "com.google.protobuf", version.ref = "protobufPlugin" }
 graalvm-native = { id = "org.graalvm.buildtools.native", version.ref = "graalvmNative" }
 spring-dependency-management = { id = "io.spring.dependency-management", version.ref = "springDependencyManagement" }

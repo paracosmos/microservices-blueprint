@@ -17,7 +17,6 @@ com.matoo.board
 │   │
 │   └─ out
 │       ├─ client
-│       │   ├─ MemberGrpcClient.kt
 │       │   ├─ S3StorageClient.kt
 │       │   ├─ SupabaseStorageClient.kt
 │       │   └─ dto
@@ -26,6 +25,8 @@ com.matoo.board
 │       │   ├─ kafka
 │       │   └─ redis
 │       │       └─ RedisEventPublisher.kt
+│       ├─ redis
+│       │   └─ MemberRevocationRedisAdapter.kt  (refuses withdrawn members)
 │       ├─ persistence
 │       │   ├─ comment
 │       │   │   ├─ CommentEntity.kt

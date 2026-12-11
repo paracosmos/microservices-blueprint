@@ -93,10 +93,21 @@ class WithdrawalApplicationServiceTest {
         val down: Boolean = false,
     ) : SessionPort {
         val ended = mutableListOf<IdType>()
+        val revoked = mutableSetOf<IdType>()
 
         override suspend fun endAll(memberId: IdType) {
             check(!down) { "store down" }
             ended += memberId
+        }
+
+        override suspend fun revokeAccess(memberId: IdType) {
+            check(!down) { "store down" }
+            revoked += memberId
+        }
+
+        override suspend fun reinstateAccess(memberId: IdType) {
+            check(!down) { "store down" }
+            revoked -= memberId
         }
     }
 
@@ -113,15 +124,38 @@ class WithdrawalApplicationServiceTest {
     )
 
     @Test
-    fun `withdrawing ends the sessions and a store failure does not undo it`() =
+    fun `withdrawing revokes access first and ends the sessions`() =
         runBlocking {
             val users = Users()
             val sessions = Sessions()
             service(users, sessions).withdraw("u-1")
             assertEquals(listOf("u-1"), sessions.ended)
+            assertEquals(setOf("u-1"), sessions.revoked)
 
-            service(users, Sessions(down = true)).withdraw("u-2")
-            assertTrue("u-2" in users.withdrawnAt)
+            val e = assertFailsWith<DomainException> { service(users, Sessions(down = true)).withdraw("u-2") }
+            assertEquals(ErrorCode.SERVICE_UNAVAILABLE, e.errorCode)
+            assertFalse("u-2" in users.withdrawnAt, "no withdrawal while access cannot be revoked")
+        }
+
+    @Test
+    fun `a withdrawal whose database step fails reinstates access`() =
+        runBlocking {
+            val users =
+                object : UserCommandPort by Users() {
+                    override fun deleteById(id: IdType): Unit = error("database down")
+                }
+            val sessions = Sessions()
+            val service =
+                WithdrawalApplicationService(
+                    users,
+                    Users(),
+                    sessions,
+                    NoopTxExecutor(),
+                    WithdrawalProperties(withdrawnMemberDays = 30),
+                    Clock.fixed(now, ZoneOffset.UTC),
+                )
+            assertFailsWith<IllegalStateException> { service.withdraw("u-1") }
+            assertTrue(sessions.revoked.isEmpty())
         }
 
     @Test
@@ -135,6 +169,11 @@ class WithdrawalApplicationServiceTest {
             assertFalse(service(users, sessions).restore("out"))
             assertFalse(service(users, sessions).restore("in"), "already restored")
             assertEquals(listOf("in", "out", "in"), sessions.ended)
+
+            users.withdrawnAt["again"] = now
+            sessions.revoked += "again"
+            assertTrue(service(users, sessions).restore("again"))
+            assertTrue(sessions.revoked.isEmpty(), "restore reinstates")
 
             users.withdrawnAt["down"] = now
             val e = assertFailsWith<DomainException> { service(users, Sessions(down = true)).restore("down") }

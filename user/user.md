@@ -7,8 +7,6 @@ com.matoo.user
 │   │   │   └─ AuthMemberAdapter.kt
 │   │   ├─ cli
 │   │   │   └─ Command.kt              (purge-withdrawn command)
-│   │   ├─ grpc
-│   │   │   └─ MemberDirectoryGrpcService.kt  (member checks for board)
 │   │   ├─ event
 │   │   │   ├─ UserEventDispatcher.kt
 │   │   │   ├─ UserEventListener.iml
@@ -63,7 +61,7 @@ com.matoo.user
 │       │       ├─ UserMapper.kt
 │       │       └─ UserPersistenceAdapter.kt
 │       ├─ session
-│       │   └─ AuthSessionAdapter.kt   (ends sessions through the auth module)
+│       │   └─ AuthSessionAdapter.kt   (ends sessions, keeps the revocation list)
 │       └─ template
 │           └─ ThymeleafTemplateRenderer.kt
 │

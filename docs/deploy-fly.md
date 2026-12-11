@@ -5,8 +5,8 @@
 | App | Exposure | Contents | Machine policy |
 |---|---|---|---|
 | `matoo-edge` | Public (`https://matoo-edge.fly.dev`) | Envoy: routing, JWT verification, `x-user-id` injection, CORS (`deploy/envoy`) | Stops when idle, starts on request |
-| `matoo-user` | Private (Flycast `matoo-user.flycast`) | REST :80 (members, sign-in, tokens, JWKS), gRPC :50051 (member checks for board), event consumer (RabbitMQ) | One always on (keeps the consumer running) |
-| `matoo-board` | Private (Flycast `matoo-board.flycast`) | REST :80, member check with user over gRPC | Stops when idle |
+| `matoo-user` | Private (Flycast `matoo-user.flycast`) | REST :80 (members, sign-in, tokens, JWKS), event consumer (RabbitMQ) | One always on (keeps the consumer running) |
+| `matoo-board` | Private (Flycast `matoo-board.flycast`) | REST :80 | Stops when idle |
 
 - Region: `nrt` (Tokyo). fly has no Seoul region.
 - Machines: one `shared-cpu-1x` per app (`--ha=false`), 256MB each.
@@ -71,7 +71,7 @@ The images are kept as run artifacts for 7 days. To deploy them from your own ma
 4. A free CloudAMQP instance (Seoul or Tokyo). Its AMQP URL (`AMQP_URL`) is the event broker.
 5. Copy `.env.fly.sample` to `.env.fly` and fill it in. `.env.fly` and `.keys/` are not committed.
 
-`.env.fly` has the same keys, in the same order, as the Rust repository's; only `FLY_APP_PREFIX` differs. `scripts/fly/deploy.sh` turns them into each service's environment, with the Rust services' names (`scripts/lib/spring-env.sh`), and puts them in fly secrets. Board's user gRPC address (`APP__MEMBERS__USER_GRPC_URL`) follows `FLY_APP_PREFIX`.
+`.env.fly` has the same keys, in the same order, as the Rust repository's; only `FLY_APP_PREFIX` differs. `scripts/fly/deploy.sh` turns them into each service's environment, with the Rust services' names (`scripts/lib/spring-env.sh`), and puts them in fly secrets.
 
 | `.env.fly` (same as Rust) | What the service receives |
 |---|---|
@@ -129,8 +129,6 @@ COMPROMISE: one secret carries every fly setting, so the repository's settings s
 EDGE=https://matoo-edge.fly.dev scripts/e2e/smoke.sh
 fly logs -a matoo-user
 ```
-
-A successful post (201) shows that gRPC goes through Flycast (board -> user).
 
 ## Verification status
 

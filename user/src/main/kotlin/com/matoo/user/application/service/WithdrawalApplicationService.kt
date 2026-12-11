@@ -9,6 +9,7 @@ import com.matoo.user.application.port.out.SessionPort
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.infrastructure.config.withdrawal.WithdrawalProperties
+import kotlinx.coroutines.CancellationException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.Clock
@@ -29,7 +30,26 @@ class WithdrawalApplicationService(
 
     @Suppress("TooGenericExceptionCaught")
     override suspend fun withdraw(userId: IdType) {
-        txExecutor.tx { userCommandPort.deleteById(userId) }
+        // Revoked first: if Redis is down nothing changes and the client retries.
+        try {
+            sessionPort.revokeAccess(userId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: RuntimeException) {
+            log.error("withdrawal refused; access not revoked", e)
+            throw DomainException(ErrorCode.SERVICE_UNAVAILABLE, "access could not be revoked, try again", e)
+        }
+        try {
+            txExecutor.tx { userCommandPort.deleteById(userId) }
+        } catch (e: RuntimeException) {
+            // The member is still active, so board must not refuse them.
+            try {
+                sessionPort.reinstateAccess(userId)
+            } catch (r: RuntimeException) {
+                log.warn("withdrawal failed; writes refused until the revocation expires", r)
+            }
+            throw e
+        }
         // Refresh already refuses a withdrawn member; restore ends the sessions again.
         try {
             sessionPort.endAll(userId)
@@ -48,7 +68,14 @@ class WithdrawalApplicationService(
             log.error("restore refused; sessions not ended", e)
             throw DomainException(ErrorCode.SERVICE_UNAVAILABLE, "sessions could not be ended, try again", e)
         }
-        return txExecutor.tx { userCommandPort.restoreWithdrawn(userId, cutoff()) }
+        if (!txExecutor.tx { userCommandPort.restoreWithdrawn(userId, cutoff()) }) return false
+        // Only after the restore: a failed one must leave the member revoked.
+        try {
+            sessionPort.reinstateAccess(userId)
+        } catch (e: RuntimeException) {
+            log.warn("account restored; writes refused until the revocation expires", e)
+        }
+        return true
     }
 
     override suspend fun findRestorable(email: String): IdType? =
