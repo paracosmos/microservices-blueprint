@@ -3,8 +3,6 @@ package com.matoo.user.adapter.`in`.web
 import com.matoo.core.support.exception.GlobalExceptionHandler
 import com.matoo.user.application.model.PushSubscribeCommand
 import com.matoo.user.application.port.`in`.PushUseCase
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import org.junit.jupiter.api.Test
 import org.springframework.http.MediaType
 import org.springframework.test.web.reactive.server.WebTestClient
@@ -43,7 +41,7 @@ class PushControllerTest {
     private val push = Recording()
     private val client =
         WebTestClient
-            .bindToController(PushController(push, CoroutineScope(Dispatchers.Unconfined)))
+            .bindToController(PushController(push))
             .controllerAdvice(GlobalExceptionHandler())
             .build()
     private val path = "/api/v1/users/me/push-subscriptions"
@@ -64,10 +62,10 @@ class PushControllerTest {
         .exchange()
 
     @Test
-    fun `subscribe 201, foreign host 400, test 202, unsubscribe 204`() {
+    fun `subscribe 201, foreign host 400, no test send, unsubscribe 204`() {
         post(path, body).expectStatus().isCreated
         post(path, body.replace("fcm.googleapis.com", "169.254.169.254")).expectStatus().isBadRequest
-        post("$path/test", "").expectStatus().isAccepted
+        post("$path/test", "").expectStatus().isNotFound
         client
             .delete()
             .uri { it.path(path).queryParam("endpoint", "https://fcm.googleapis.com/fcm/send/abc").build() }
@@ -78,7 +76,6 @@ class PushControllerTest {
         assertEquals(
             listOf(
                 "subscribe u1 https://fcm.googleapis.com/fcm/send/abc",
-                "send u1 테스트",
                 "unsubscribe u1 https://fcm.googleapis.com/fcm/send/abc",
             ),
             push.calls,
