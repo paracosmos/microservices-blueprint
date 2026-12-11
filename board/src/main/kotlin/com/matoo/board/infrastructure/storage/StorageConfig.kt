@@ -55,14 +55,14 @@ class StorageConfig : DisposableBean {
         webClientBuilder: WebClient.Builder,
     ): SupabaseStorageClient {
         val key = props.supabase.secretKey
-        // A secret key (sb_secret_...) goes in apikey only; the legacy service_role JWT also as a bearer token.
-        val builder =
+        // Storage wants the service_role JWT both as apikey and as a bearer token.
+        val webClient =
             webClientBuilder
                 .clone()
                 .baseUrl(props.supabase.url.trimEnd('/'))
                 .defaultHeader("apikey", key)
-        if (!key.startsWith(SECRET_KEY_PREFIX)) builder.defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer $key")
-        val webClient = builder.build()
+                .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer $key")
+                .build()
         return SupabaseStorageClient(webClient, props.supabase.url, props.bucket, props.publicBase())
     }
 
@@ -104,6 +104,5 @@ class StorageConfig : DisposableBean {
 
     private companion object {
         const val DEFAULT_REGION = "ap-northeast-2"
-        const val SECRET_KEY_PREFIX = "sb_secret_"
     }
 }
