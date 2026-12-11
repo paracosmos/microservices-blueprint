@@ -4,6 +4,7 @@ import com.matoo.core.constant.TraceConstants
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.user.adapter.`in`.web.dto.LocalSignupRequest
+import com.matoo.user.adapter.`in`.web.dto.UpdateMeRequest
 import com.matoo.user.application.model.LocalSignupCommand
 import com.matoo.user.application.model.MemberView
 import com.matoo.user.application.port.`in`.TermsUseCase
@@ -18,13 +19,14 @@ import org.springframework.http.ResponseEntity
 import org.springframework.validation.annotation.Validated
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 
-@Tag(name = "User", description = "Members: sign-up, own profile, withdrawal, restore")
+@Tag(name = "User", description = "Members: sign-up, own profile, nickname, withdrawal, restore")
 @Validated
 @RestController
 @RequestMapping("/api/v1/users")
@@ -62,6 +64,19 @@ class UserController(
     suspend fun me(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
     ): MemberView = userUseCase.me(userId)
+
+    @Operation(
+        summary = "Change the nickname",
+        description =
+            "Changes the caller's (X-User-Id) nickname. Posts and comments show the new one once board has " +
+                "received the change (eventual consistency, usually within seconds). 400 for an invalid nickname.",
+    )
+    @SecurityRequirement(name = "bearerAuth")
+    @PatchMapping("/me")
+    suspend fun updateMe(
+        @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
+        @Valid @RequestBody req: UpdateMeRequest,
+    ): MemberView = userUseCase.changeNickname(userId, req.nickname)
 
     @Operation(
         summary = "Withdraw",

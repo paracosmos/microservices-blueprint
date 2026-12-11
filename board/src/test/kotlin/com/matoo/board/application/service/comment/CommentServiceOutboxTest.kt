@@ -5,13 +5,13 @@ import com.matoo.board.application.port.out.PostQueryPort
 import com.matoo.board.domain.model.Comment
 import com.matoo.board.domain.model.Post
 import com.matoo.board.testsupport.FakeMemberPort
-import com.matoo.board.testsupport.FakeOutboxPort
 import com.matoo.core.constant.IdType
 import com.matoo.core.event.EventSerde
 import com.matoo.core.event.dto.CommentCreatedEvent
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.transaction.TxExecutor
+import com.matoo.core.testsupport.FakeOutboxPort
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.assertThrows
 import kotlin.test.Test

@@ -180,6 +180,10 @@ events:
     # quorum on RabbitMQ; classic on brokers without quorum queues (LavinMQ).
     queue-type: ${APP__EVENTS__AMQP__QUEUE_TYPE:quorum}
     prefetch: ${APP__EVENTS__AMQP__PREFETCH:16}
+  redis:
+    stream-max-len: ${APP__EVENTS__REDIS__STREAM_MAX_LEN:10000}
+  relay-interval-ms: ${APP__EVENTS__RELAY_INTERVAL_MS:1000}
+  outbox-retention-days: ${APP__EVENTS__OUTBOX_RETENTION_DAYS:7}
 
 management:
   # Readiness follows the Rust services (database only): the broker clients reconnect on their own.

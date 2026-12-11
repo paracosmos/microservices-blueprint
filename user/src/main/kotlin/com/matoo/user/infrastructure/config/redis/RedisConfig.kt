@@ -1,25 +1,15 @@
 package com.matoo.user.infrastructure.config.redis
 
+import com.matoo.core.event.redis.RedisStreams
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.data.redis.connection.ReactiveRedisConnectionFactory
 import org.springframework.data.redis.connection.stream.MapRecord
 import org.springframework.data.redis.stream.StreamReceiver
-import java.time.Duration
 
 @Configuration
 class RedisConfig {
-    companion object {
-        private const val POLL_TIMEOUT_SECONDS = 30L
-    }
-
     @Bean
-    fun streamReceiver(factory: ReactiveRedisConnectionFactory): StreamReceiver<String, MapRecord<String, String, String>> {
-        val options =
-            StreamReceiver.StreamReceiverOptions
-                .builder()
-                .pollTimeout(Duration.ofSeconds(POLL_TIMEOUT_SECONDS))
-                .build()
-        return StreamReceiver.create(factory, options)
-    }
+    fun streamReceiver(factory: ReactiveRedisConnectionFactory): StreamReceiver<String, MapRecord<String, String, String>> =
+        RedisStreams.receiver(factory)
 }

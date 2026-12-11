@@ -10,6 +10,7 @@ import jakarta.persistence.OneToMany
 import jakarta.persistence.PrePersist
 import jakarta.persistence.PreUpdate
 import jakarta.persistence.Table
+import org.hibernate.annotations.ColumnDefault
 import org.hibernate.annotations.SQLRestriction
 import java.time.Instant
 
@@ -22,7 +23,7 @@ open class UserEntity(
     var userId: String,
     @Column(name = "email", nullable = false, length = 512)
     var email: String,
-    @Column(name = "nickname", length = 512)
+    @Column(name = "nickname", length = 50)
     var name: String? = null,
     // Written on insert only; later changes go through UserJpaRepository.updatePassword, so a stale save cannot undo one.
     @Column(name = "password_hash", length = 512, updatable = false)
@@ -40,6 +41,10 @@ open class UserEntity(
     // Read only here: written by UserJpaRepository.updatePassword.
     @Column(name = "password_changed_at", insertable = false, updatable = false)
     val passwordChangedAt: Instant? = null,
+    // Read only here: raised by UserJpaRepository.bumpProfileVersion with every recorded member event.
+    @ColumnDefault("0")
+    @Column(name = "profile_version", nullable = false, insertable = false, updatable = false)
+    val profileVersion: Long = 0,
     @OneToMany(
         mappedBy = "user",
         cascade = [CascadeType.ALL],

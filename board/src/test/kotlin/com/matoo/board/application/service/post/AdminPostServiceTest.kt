@@ -5,10 +5,10 @@ import com.matoo.board.application.port.out.PostCommandPort
 import com.matoo.board.application.port.out.PostQueryPort
 import com.matoo.board.domain.model.Comment
 import com.matoo.board.domain.model.Post
-import com.matoo.board.testsupport.NoopTxExecutor
 import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
+import com.matoo.core.testsupport.NoopTxExecutor
 import kotlinx.coroutines.runBlocking
 import java.time.Instant
 import kotlin.test.Test

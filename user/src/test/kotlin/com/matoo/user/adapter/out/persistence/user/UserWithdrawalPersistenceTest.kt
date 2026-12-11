@@ -1,5 +1,9 @@
 package com.matoo.user.adapter.out.persistence.user
 
+import com.matoo.core.event.EventSerde
+import com.matoo.core.event.dto.MemberChangedEvent
+import com.matoo.core.event.dto.MemberStatus
+import com.matoo.core.testsupport.FakeOutboxPort
 import com.matoo.user.domain.model.provider.ProviderKey
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -37,6 +41,11 @@ class UserWithdrawalPersistenceTest {
     @Autowired
     lateinit var em: TestEntityManager
 
+    @Autowired
+    lateinit var memberEvents: MemberEventJpaRepository
+
+    private val outbox = FakeOutboxPort()
+
     // Child rows of every kind the purge removes.
     private fun children(userId: String) {
         val native = em.entityManager
@@ -68,7 +77,9 @@ class UserWithdrawalPersistenceTest {
                 .singleResult as Number
         ).toLong()
 
-    private val adapter by lazy { UserPersistenceAdapter(userRepository, UserMapper()) }
+    private val adapter by lazy {
+        UserPersistenceAdapter(userRepository, UserMapper(), MemberEventRecorder(memberEvents, outbox), memberEvents)
+    }
     private val now = Instant.now().truncatedTo(ChronoUnit.SECONDS)
     private val cutoff = now.minus(Duration.ofDays(30))
 
@@ -77,7 +88,7 @@ class UserWithdrawalPersistenceTest {
         withdrawnAt: Instant? = null,
     ) {
         userRepository.save(
-            UserEntity(userId = userId, email = "$userId@example.com", name = null, password = "enc:pw", createdAt = now),
+            UserEntity(userId = userId, email = "$userId@example.com", name = "m-$userId", password = "enc:pw", createdAt = now),
         )
         if (withdrawnAt != null) userRepository.softDeleteById(userId, withdrawnAt)
     }
@@ -143,5 +154,55 @@ class UserWithdrawalPersistenceTest {
         assertEquals(listOf(ProviderKey.GOOGLE), found?.providers()?.map { it.providerKey })
         assertNull(adapter.findByIdentity(ProviderKey.APPLE, "p-linked"), "another provider")
         assertNull(adapter.findByIdentity(ProviderKey.GOOGLE, "p-gone"), "a withdrawn member")
+    }
+
+    private fun snapshots(userId: String): List<MemberChangedEvent> =
+        outbox.events
+            .map { EventSerde.deserializeEnvelope(it.body, MemberChangedEvent::class.java) }
+            .onEach { assertEquals("user", it.source) }
+            .map { it.payload }
+            .filter { it.userId == userId }
+
+    @Test
+    fun `every member change records a newer snapshot`() {
+        member("m")
+
+        assertTrue(adapter.updateNickname("m", "lee"))
+        assertTrue(adapter.deleteById("m"))
+        assertFalse(adapter.updateNickname("m", "park"), "a withdrawn member keeps its name")
+        assertTrue(adapter.restoreWithdrawn("m", cutoff))
+        assertEquals(
+            listOf(
+                MemberChangedEvent("m", "lee", MemberStatus.ACTIVE, 1),
+                MemberChangedEvent("m", "lee", MemberStatus.WITHDRAWN, 2),
+                MemberChangedEvent("m", "lee", MemberStatus.ACTIVE, 3),
+            ),
+            snapshots("m"),
+        )
+    }
+
+    @Test
+    fun `failed changes record nothing and the purge records the last snapshot`() {
+        member("old", withdrawnAt = now.minus(Duration.ofDays(40)))
+
+        assertFalse(adapter.deleteById("nobody"))
+        assertFalse(adapter.updateNickname("nobody", "x"))
+        assertTrue(outbox.events.isEmpty())
+        assertEquals(1, adapter.purgeWithdrawnBefore(cutoff, 10))
+        assertEquals(listOf(MemberChangedEvent("old", null, MemberStatus.DELETED, 1)), snapshots("old"))
+    }
+
+    @Test
+    fun `republishing walks every member once, withdrawn ones too`() {
+        member("a")
+        member("b", withdrawnAt = now)
+        member("c")
+
+        assertEquals("b", adapter.republishAfter(null, 2))
+        assertEquals("c", adapter.republishAfter("b", 2))
+        assertNull(adapter.republishAfter("c", 2))
+        val ids = outbox.events.map { EventSerde.deserializeEnvelope(it.body, MemberChangedEvent::class.java).payload.userId }
+        assertEquals(listOf("a", "b", "c"), ids)
+        assertEquals(MemberStatus.WITHDRAWN, snapshots("b").single().status)
     }
 }

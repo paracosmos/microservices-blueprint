@@ -1,6 +1,8 @@
 package com.matoo.board.adapter.`in`.web
 
+import com.matoo.board.application.model.AuthorSnapshot
 import com.matoo.board.application.model.Page
+import com.matoo.board.application.port.`in`.AuthorUseCase
 import com.matoo.board.application.port.`in`.BoardQueryUseCase
 import com.matoo.board.application.port.`in`.CommentUseCase
 import com.matoo.board.application.port.`in`.PostUseCase
@@ -67,9 +69,16 @@ class PostControllerTest {
     private val comments =
         CommentUseCase { postId, userId, content -> Comment("c-9", postId, userId, content, at) }
 
+    private val authors =
+        object : AuthorUseCase {
+            override suspend fun apply(snapshot: AuthorSnapshot) = true
+
+            override suspend fun nicknames(userIds: Collection<String>) = mapOf("u-1" to "kim").filterKeys { it in userIds }
+        }
+
     private val client =
         WebTestClient
-            .bindToController(PostController(queries, posts, comments))
+            .bindToController(PostController(queries, posts, comments, authors))
             .controllerAdvice(GlobalExceptionHandler())
             .build()
 
@@ -86,6 +95,8 @@ class PostControllerTest {
             .isEqualTo("p-1")
             .jsonPath("$.items[0].authorId")
             .isEqualTo("u-1")
+            .jsonPath("$.items[0].authorNickname")
+            .isEqualTo("kim")
             .jsonPath("$.items[0].createdAt")
             .isEqualTo(1_700_000_000_000)
             .jsonPath("$.page")

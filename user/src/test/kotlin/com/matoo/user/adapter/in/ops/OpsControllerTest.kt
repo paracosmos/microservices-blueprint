@@ -2,6 +2,13 @@ package com.matoo.user.adapter.`in`.ops
 
 import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.GlobalExceptionHandler
+import com.matoo.user.application.model.LocalSigninCommand
+import com.matoo.user.application.model.LocalSignupCommand
+import com.matoo.user.application.model.MemberView
+import com.matoo.user.application.model.OAuthSigninCommand
+import com.matoo.user.application.model.PasswordChange
+import com.matoo.user.application.model.SigninQuery
+import com.matoo.user.application.port.`in`.UserUseCase
 import com.matoo.user.application.port.`in`.WithdrawalUseCase
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpHeaders
@@ -20,11 +27,39 @@ class OpsControllerTest {
         override suspend fun purgeWithdrawn(): Int = 3.also { calls++ }
     }
 
+    private class Republish : UserUseCase {
+        var calls = 0
+
+        override suspend fun republishMembers(): Int = 2.also { calls++ }
+
+        override suspend fun signupLocal(command: LocalSignupCommand): MemberView = error("unused")
+
+        override suspend fun signinLocal(command: LocalSigninCommand): SigninQuery? = error("unused")
+
+        override suspend fun signinOAuth(command: OAuthSigninCommand): SigninQuery = error("unused")
+
+        override suspend fun findActive(userId: IdType): SigninQuery? = error("unused")
+
+        override suspend fun me(userId: IdType): MemberView = error("unused")
+
+        override suspend fun changeNickname(
+            userId: IdType,
+            nickname: String,
+        ): MemberView = error("unused")
+
+        override suspend fun changePassword(
+            userId: IdType,
+            current: String,
+            new: String,
+        ): PasswordChange = error("unused")
+    }
+
     private fun client(
         token: String,
         purge: Purge = Purge(),
+        republish: Republish = Republish(),
     ) = WebTestClient
-        .bindToController(OpsController(purge, token))
+        .bindToController(OpsController(purge, republish, token))
         .controllerAdvice(GlobalExceptionHandler())
         .build()
 
@@ -53,6 +88,26 @@ class OpsControllerTest {
             .expectHeader()
             .contentType("application/problem+json")
         assert(purge.calls == 1)
+    }
+
+    @Test
+    fun `republishing needs the job token and answers the batches`() {
+        val republish = Republish()
+        val client = client("s3cret", republish = republish)
+        val call = { authorization: String ->
+            client
+                .post()
+                .uri("/internal/v1/users/republish-members")
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .exchange()
+        }
+        call("Bearer s3cret")
+            .expectStatus()
+            .isOk
+            .expectBody()
+            .json("""{"batches":2}""")
+        call("Bearer nope").expectStatus().isUnauthorized
+        assert(republish.calls == 1)
     }
 
     @Test

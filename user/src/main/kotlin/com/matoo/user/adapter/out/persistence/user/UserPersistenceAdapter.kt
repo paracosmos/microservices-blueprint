@@ -13,11 +13,15 @@ import java.time.Instant
 class UserPersistenceAdapter(
     private val userJpaRepository: UserJpaRepository,
     private val userMapper: UserMapper,
+    private val memberEvents: MemberEventRecorder,
+    private val memberEventJpaRepository: MemberEventJpaRepository,
 ) : UserCommandPort,
     UserQueryPort {
     override fun save(data: User): User {
         val entity = userMapper.toEntity(user = data)
         val saved = userJpaRepository.save(entity)
+        userJpaRepository.flush()
+        memberEvents.recordChange(saved.userId)
         return userMapper.toDomain(saved)
     }
 
@@ -58,19 +62,38 @@ class UserPersistenceAdapter(
 
     override fun hasAnyUser(): Boolean = userJpaRepository.countIncludingDeleted() > 0
 
-    override fun deleteById(id: IdType): Boolean = userJpaRepository.softDeleteById(id) == 1
+    override fun deleteById(id: IdType): Boolean = userJpaRepository.softDeleteById(id) == 1 && memberEvents.recordChange(id)
 
     override fun restoreWithdrawn(
         userId: IdType,
         since: Instant,
-    ): Boolean = userJpaRepository.restoreWithdrawn(userId, since) == 1
+    ): Boolean = userJpaRepository.restoreWithdrawn(userId, since) == 1 && memberEvents.recordChange(userId)
+
+    override fun updateNickname(
+        userId: IdType,
+        nickname: String,
+    ): Boolean = userJpaRepository.updateNickname(userId, nickname, Instant.now()) == 1 && memberEvents.recordChange(userId)
+
+    override fun republishAfter(
+        after: IdType?,
+        limit: Int,
+    ): IdType? {
+        val ids = memberEventJpaRepository.idsAfter(after.orEmpty(), limit)
+        // A member purged since the ids were read is skipped: its purge recorded its last snapshot.
+        ids.forEach { memberEvents.recordChange(it) }
+        return ids.lastOrNull()
+    }
 
     override fun purgeWithdrawnBefore(
         cutoff: Instant,
         limit: Int,
     ): Int {
-        val ids = userJpaRepository.lockWithdrawnBefore(cutoff, limit)
-        if (ids.isEmpty()) return 0
+        val candidates = userJpaRepository.findWithdrawnBefore(cutoff, limit)
+        if (candidates.isEmpty()) return 0
+        val members = userJpaRepository.lockWithdrawn(candidates, cutoff)
+        if (members.isEmpty()) return 0
+        members.forEach { memberEvents.recordPurge(it) }
+        val ids = members.map { it.getId() }
         userJpaRepository.deleteProviders(ids)
         userJpaRepository.deletePushSubscriptions(ids)
         userJpaRepository.deleteConsents(ids)

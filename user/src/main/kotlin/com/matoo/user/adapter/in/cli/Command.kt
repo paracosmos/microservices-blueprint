@@ -1,5 +1,6 @@
 package com.matoo.user.adapter.`in`.cli
 
+import com.matoo.user.application.port.`in`.UserUseCase
 import com.matoo.user.application.port.`in`.WithdrawalUseCase
 import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
@@ -15,6 +16,8 @@ import kotlin.system.exitProcess
 /** One-shot commands of the user binary; with one, the process runs it and exits instead of serving. */
 object Command {
     const val PURGE_WITHDRAWN = "purge-withdrawn"
+    const val REPUBLISH_MEMBERS = "republish-members"
+    private val KNOWN = listOf(PURGE_WITHDRAWN, REPUBLISH_MEMBERS)
     private const val PROPERTY = "app.command"
 
     /** The command this process runs, or null when it serves. */
@@ -23,7 +26,7 @@ object Command {
     /** Picks the command from the first argument; an unknown word is an error, options pass through. */
     fun select(args: Array<String>): String? {
         val first = args.firstOrNull()?.takeUnless { it.startsWith("-") } ?: return null
-        require(first == PURGE_WITHDRAWN) { "unknown command: $first (known: $PURGE_WITHDRAWN)" }
+        require(first in KNOWN) { "unknown command: $first (known: ${KNOWN.joinToString()})" }
         System.setProperty(PROPERTY, first)
         return first
     }
@@ -42,6 +45,26 @@ class PurgeWithdrawnCommand(
         if (Command.current() != Command.PURGE_WITHDRAWN) return
         val purged = runBlocking { withdrawalUseCase.purgeWithdrawn() }
         log.info("purged withdrawn members: count={}", purged)
+        exitProcess(SpringApplication.exit(context))
+    }
+}
+
+/**
+ * Records every member's snapshot again, for a board copy that is new or lost; the outbox relay
+ * sends them before the process exits (a broker that is down leaves them to the serving process).
+ */
+@Component
+@Order(Ordered.HIGHEST_PRECEDENCE)
+class RepublishMembersCommand(
+    private val userUseCase: UserUseCase,
+    private val context: ConfigurableApplicationContext,
+) : ApplicationRunner {
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    override fun run(args: ApplicationArguments) {
+        if (Command.current() != Command.REPUBLISH_MEMBERS) return
+        val batches = runBlocking { userUseCase.republishMembers() }
+        log.info("republished members: batches={}", batches)
         exitProcess(SpringApplication.exit(context))
     }
 }

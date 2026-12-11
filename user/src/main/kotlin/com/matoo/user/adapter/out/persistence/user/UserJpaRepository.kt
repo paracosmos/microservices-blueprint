@@ -105,15 +105,39 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
         @Param("since") since: Instant,
     ): Int
 
-    // FOR UPDATE reads current rows and makes a racing restore wait for the purge.
     @Query(
-        value = "select id from users where deleted_at < :cutoff order by deleted_at limit :limit for update",
+        value = "select id from users where deleted_at < :cutoff order by deleted_at limit :limit",
         nativeQuery = true,
     )
-    fun lockWithdrawnBefore(
+    fun findWithdrawnBefore(
         @Param("cutoff") cutoff: Instant,
         @Param("limit") limit: Int,
     ): List<String>
+
+    // FOR UPDATE reads current rows and makes a racing restore wait for the purge; locking in id order
+    // keeps two purges from deadlocking. Rows restored meanwhile drop out.
+    @Query(
+        value =
+            "select id as id, profile_version as version from users " +
+                "where id in (:ids) and deleted_at < :cutoff order by id for update",
+        nativeQuery = true,
+    )
+    fun lockWithdrawn(
+        @Param("ids") ids: Collection<String>,
+        @Param("cutoff") cutoff: Instant,
+    ): List<MemberVersion>
+
+    /** Sets a new nickname for an active member; returns the rows updated. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+        value = "update users set nickname = :nickname, updated_at = :at where id = :userId and deleted_at is null",
+        nativeQuery = true,
+    )
+    fun updateNickname(
+        @Param("userId") userId: String,
+        @Param("nickname") nickname: String,
+        @Param("at") at: Instant,
+    ): Int
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = "delete from user_identities where user_id in (:ids)", nativeQuery = true)
@@ -156,4 +180,11 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
         @Param("email") email: String,
         @Param("since") since: Instant,
     ): String?
+}
+
+/** A member's snapshot version. */
+interface MemberVersion {
+    fun getId(): String
+
+    fun getVersion(): Long
 }

@@ -21,6 +21,15 @@ interface UserUseCase {
 
     suspend fun me(userId: IdType): MemberView
 
+    /** Changes the active member's nickname; BAD_REQUEST for an invalid one, NOT_FOUND without the member. */
+    suspend fun changeNickname(
+        userId: IdType,
+        nickname: String,
+    ): MemberView
+
+    /** Records every member's snapshot again, so a service that starts a new copy can fill it; returns the batches. */
+    suspend fun republishMembers(): Int
+
     /** Checks [current], then stores [new]; ending the member's sessions is the caller's part. */
     suspend fun changePassword(
         userId: IdType,

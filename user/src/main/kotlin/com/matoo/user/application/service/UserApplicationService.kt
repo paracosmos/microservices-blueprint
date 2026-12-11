@@ -19,6 +19,7 @@ import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.domain.model.provider.ProviderKey
 import com.matoo.user.domain.model.terms.ConsentAction
+import com.matoo.user.domain.model.user.Nickname
 import com.matoo.user.domain.model.user.User
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +42,7 @@ class UserApplicationService(
 ) : UserUseCase {
     override suspend fun signupLocal(command: LocalSignupCommand): MemberView {
         val email = normalize(command.email)
+        val nickname = command.name?.let { validNickname(it) }
         // Reject signup/local for an email that already has an active account (anonymous public endpoint).
         //  - Account with LOCAL: prevents taking over the account by overwriting the password.
         //  - OAuth-only account: prevents attaching (taking over with) a LOCAL password through an anonymous request.
@@ -51,7 +53,7 @@ class UserApplicationService(
             User.create(
                 userId = CoreUtil.generateId(),
                 email = email,
-                name = command.name?.trim(),
+                name = nickname,
             )
         val encoded = withContext(hashing) { passwordEncoder.encode(command.password) }
         user.registerLocal(encodedPassword = checkNotNull(encoded))
@@ -128,6 +130,28 @@ class UserApplicationService(
         txExecutor.readTx { userQueryPort.findById(userId) }?.toView()
             ?: throw DomainException(ErrorCode.NOT_FOUND)
 
+    override suspend fun changeNickname(
+        userId: IdType,
+        nickname: String,
+    ): MemberView {
+        val valid = validNickname(nickname)
+        return txExecutor
+            .tx {
+                if (!userCommandPort.updateNickname(userId, valid)) throw DomainException(ErrorCode.NOT_FOUND)
+                userQueryPort.findById(userId)
+            }?.toView() ?: throw DomainException(ErrorCode.NOT_FOUND)
+    }
+
+    override suspend fun republishMembers(): Int {
+        var after: IdType? = null
+        var batches = 0
+        while (true) {
+            val last = txExecutor.tx { userCommandPort.republishAfter(after, REPUBLISH_BATCH) } ?: return batches
+            batches += 1
+            after = last
+        }
+    }
+
     override suspend fun changePassword(
         userId: IdType,
         current: String,
@@ -162,7 +186,13 @@ class UserApplicationService(
     // A hash of a random value, made once, for sign-in attempts with an unknown email.
     private val dummyHash: String by lazy { checkNotNull(passwordEncoder.encode(CoreUtil.generateId())) }
 
-    private companion object {
-        fun normalize(email: String): String = email.trim().lowercase()
+    private fun validNickname(raw: String): String =
+        Nickname.parseOrNull(raw) ?: throw DomainException(ErrorCode.BAD_REQUEST, "nickname must be 1 to ${Nickname.MAX} characters")
+
+    companion object {
+        /** Members recorded per transaction by [republishMembers]. */
+        const val REPUBLISH_BATCH = 100
+
+        private fun normalize(email: String): String = email.trim().lowercase()
     }
 }

@@ -55,8 +55,8 @@ class User private constructor(
             }
         }
 
-        if (name == null && !providerName.isNullOrBlank()) {
-            name = providerName
+        if (name == null) {
+            name = Nickname.forOAuth(providerName, email)
             touched = touch()
         }
         return touched

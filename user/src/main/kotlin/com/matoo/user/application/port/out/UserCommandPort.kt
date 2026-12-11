@@ -5,6 +5,7 @@ import com.matoo.core.port.CommandPort
 import com.matoo.user.domain.model.user.User
 import java.time.Instant
 
+/** Every change of a member's public profile also records a member snapshot for other services, in the same transaction. */
 interface UserCommandPort : CommandPort<User> {
     /** Withdraws an active member; false when there is none (unknown or already withdrawn). */
     fun deleteById(id: IdType): Boolean
@@ -28,6 +29,21 @@ interface UserCommandPort : CommandPort<User> {
         userId: IdType,
         since: Instant,
     ): Boolean
+
+    /** Sets the nickname of an active member and records the change; false when there is none. Needs a transaction. */
+    fun updateNickname(
+        userId: IdType,
+        nickname: String,
+    ): Boolean
+
+    /**
+     * Records the current snapshot of up to [limit] members after [after] (null: from the first), in id
+     * order and withdrawn ones too; returns the last id, or null when none is left. Needs a transaction.
+     */
+    fun republishAfter(
+        after: IdType?,
+        limit: Int,
+    ): IdType?
 
     /** Deletes up to [limit] members withdrawn before [cutoff] with their rows; returns how many. Needs a transaction. */
     fun purgeWithdrawnBefore(

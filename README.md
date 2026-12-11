@@ -25,7 +25,7 @@ package tree in its own `*.md` (`user/auth/auth.md`, `user/user.md`, `board/boar
 | `core` | shared library: events, ports, JWT helpers, tracing, logging, exception handling, WebClient config |
 | `auth` | auth module: sign-in, OAuth, token issuance, JWKS. A library the user service runs in-process; it reaches user only through `MemberPort`, so it can become its own service again |
 | `user` (:8082) | members, terms, email (SMTP), web push; hosts the auth module |
-| `board` (:8083) | posts, comments, file uploads (S3/Supabase) |
+| `board` (:8083) | posts, comments, file uploads (S3/Supabase), author nicknames from a read model fed by user's events |
 | `deploy/envoy` | edge proxy config template (fly.io, local), rendered by `scripts/envoy/render.sh` |
 | `deploy/` | compose (dev, CI), Helm chart with Gateway API, fly.toml, Jenkins, Argo CD |
 | `scripts/` | deploy, image build and end-to-end test scripts |
@@ -44,7 +44,7 @@ package tree in its own `*.md` (`user/auth/auth.md`, `user/user.md`, `board/boar
 - Java 21, Kotlin 2.5, Spring Boot 4.2 (no Spring Cloud)
 - Reactive web: Spring WebFlux and Kotlin coroutines
 - Persistence: JPA/Hibernate over PostgreSQL, schema by Flyway at startup; board reads use QueryDSL
-- Events: transactional outbox in board's database, relayed to RabbitMQ (AMQP; Redis Streams with `events.provider: redis`, `core.event.*`); delivery is at least once, so consumers deduplicate
+- Events: transactional outbox in each service's database, relayed to RabbitMQ (AMQP; Redis Streams with `events.provider: redis`, `core.event.*`); delivery is at least once, so consumers deduplicate
 - Edge: Envoy verifies RS256 access tokens against user's JWKS (`/.well-known/jwks.json`)
 - Images: JVM (local, Kubernetes); GraalVM native image for fly.io (Spring AOT, Native Build Tools)
 - Build: Gradle multi-project, version catalog in `gradle/libs.versions.toml`, dependency verification (sha256)
