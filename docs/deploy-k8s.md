@@ -40,7 +40,7 @@ kubectl apply -f deploy/k8s/gatewayclass.yaml
 cp .env.k8s.sample .env.k8s  # database, Redis and AMQP URLs; the JWT key is made in .keys/
 ```
 
-Use the database, RabbitMQ and Redis started on the host with `docker compose -f deploy/compose/dev.yml up -d`, through `host.minikube.internal`.
+Use the database, RabbitMQ and Redis started on the host with `docker compose -f deploy/compose/dev.yml up -d`, through `host.minikube.internal`. With CloudAMQP (LavinMQ) as the broker, also set `APP__EVENTS__AMQP__QUEUE_TYPE=classic`.
 
 ## Deploy
 

@@ -34,12 +34,12 @@ class AppEnvironmentTest {
 
     @Test
     fun `an amqps URL becomes the RabbitMQ connection with TLS and its vhost`() {
-        val props = AppEnvironment.rabbitmq("amqps://u:p%40ss@mq.example.com/vh%2Fa")
+        val props = AppEnvironment.rabbitmq("amqps://u:p%40s+s@mq.example.com/vh%2Fa")
 
         assertEquals("mq.example.com", props["spring.rabbitmq.host"])
         assertEquals("5671", props["spring.rabbitmq.port"])
         assertEquals("u", props["spring.rabbitmq.username"])
-        assertEquals("p@ss", props["spring.rabbitmq.password"])
+        assertEquals("p@s+s", props["spring.rabbitmq.password"])
         assertEquals("vh/a", props["spring.rabbitmq.virtual-host"])
         assertEquals("true", props["spring.rabbitmq.ssl.enabled"])
     }

@@ -31,6 +31,10 @@ class UserAmqpEventListener(
     companion object {
         private val logger = LoggerFactory.getLogger(UserAmqpEventListener::class.java)
         private const val CONFIRM_TIMEOUT_SECONDS = 10L
+        private const val REQUEUE_PAUSE_MS = 1_000L
+
+        /** Headers the broker adds on each dead-letter hop; the retry copy leaves them out. */
+        private val BROKER_DEATH_HEADERS = listOf("x-death", "x-first-death-", "x-last-death-")
 
         /** The retry header, read as any integer type: other clients may write another width. */
         internal fun retryCount(value: Any?): Int = (value as? Number)?.toInt()?.coerceAtLeast(0) ?: 0
@@ -63,7 +67,9 @@ class UserAmqpEventListener(
                 if (retry(message, deliveries)) {
                     ch.basicAck(tag, false)
                 } else {
-                    // Not copied: put it back, so it is not lost.
+                    // Not copied: put it back, so it is not lost, after a pause so a broker
+                    // that refuses publishes does not turn this into a busy loop.
+                    Thread.sleep(REQUEUE_PAUSE_MS)
                     ch.basicNack(tag, false, true)
                 }
             }
@@ -88,7 +94,9 @@ class UserAmqpEventListener(
                 messageId = source.messageId
                 type = source.type
                 deliveryMode = MessageDeliveryMode.PERSISTENT
-                source.headers.forEach { (k, v) -> if (v != null) setHeader(k, v) }
+                source.headers
+                    .filterKeys { k -> BROKER_DEATH_HEADERS.none { k.startsWith(it) } }
+                    .forEach { (k, v) -> if (v != null) setHeader(k, v) }
                 setHeader(AmqpTopology.RETRY_COUNT_HEADER, retries)
             }
         val correlation = CorrelationData(UUID.randomUUID().toString())

@@ -2,6 +2,8 @@ package com.matoo.board.adapter.out.event.amqp
 
 import com.matoo.board.application.port.out.EventStreamPort
 import com.matoo.core.event.EventSerde
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
@@ -21,6 +23,7 @@ import java.util.concurrent.TimeUnit
  */
 class AmqpEventPublisher(
     private val rabbitTemplate: RabbitTemplate,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : EventStreamPort {
     companion object {
         private val logger = LoggerFactory.getLogger(AmqpEventPublisher::class.java)
@@ -33,7 +36,7 @@ class AmqpEventPublisher(
         stream: String,
         envelopeJson: String,
     ): Boolean =
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
             val type = EventSerde.eventType(envelopeJson) ?: ""
             val properties =
                 MessageProperties().apply {
@@ -62,6 +65,12 @@ class AmqpEventPublisher(
                         true
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                logger.warn("Interrupted while publishing to {}", stream, e)
+                false
             } catch (e: Exception) {
                 logger.warn("Failed to publish event to {}", stream, e)
                 false
