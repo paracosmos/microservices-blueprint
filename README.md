@@ -1,4 +1,4 @@
-# matoo-api
+# <img src="docs/assets/logo.svg" width="32" height="32" alt="" align="top" /> matoo-api
 
 A Kotlin microservices backend (Spring Boot, WebFlux and coroutines): user and
 board services behind an Envoy edge proxy (Gateway API and Envoy Gateway on
