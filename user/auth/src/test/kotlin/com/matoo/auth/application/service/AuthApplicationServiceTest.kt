@@ -235,7 +235,12 @@ class AuthApplicationServiceTest {
             val session = linking.signIn("kim@example.com", "long-enough-passphrase", outcome.linkToken)
             assertEquals(OAuthProvider.GOOGLE, session.linkedProvider)
             assertEquals("g-7", members.links.single().second.providerUid)
-            assertEquals(null, linking.signIn("kim@example.com", "long-enough-passphrase", outcome.linkToken).linkedProvider)
+            assertEquals(
+                null,
+                linking
+                    .signIn("kim@example.com", "long-enough-passphrase", outcome.linkToken)
+                    .linkedProvider,
+            )
 
             store.pending["other"] = PendingLink("admin-1", OAuthProvider.GITHUB, "gh-1", "a@example.com")
             assertEquals(null, linking.signIn("kim@example.com", "long-enough-passphrase", "other").linkedProvider)

@@ -213,6 +213,7 @@ class AuthControllerTest {
             .isEqualTo(true)
             .jsonPath("$.providers[0]")
             .isEqualTo("github")
+
         fun unlink(provider: String) =
             client
                 .delete()
