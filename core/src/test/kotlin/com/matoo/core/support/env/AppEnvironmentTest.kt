@@ -33,6 +33,27 @@ class AppEnvironmentTest {
     }
 
     @Test
+    fun `an amqps URL becomes the RabbitMQ connection with TLS and its vhost`() {
+        val props = AppEnvironment.rabbitmq("amqps://u:p%40ss@mq.example.com/vh%2Fa")
+
+        assertEquals("mq.example.com", props["spring.rabbitmq.host"])
+        assertEquals("5671", props["spring.rabbitmq.port"])
+        assertEquals("u", props["spring.rabbitmq.username"])
+        assertEquals("p@ss", props["spring.rabbitmq.password"])
+        assertEquals("vh/a", props["spring.rabbitmq.virtual-host"])
+        assertEquals("true", props["spring.rabbitmq.ssl.enabled"])
+    }
+
+    @Test
+    fun `an amqp URL without a path uses port 5672 and the default vhost`() {
+        val props = AppEnvironment.rabbitmq("amqp://blueprint:blueprint@localhost")
+
+        assertEquals("5672", props["spring.rabbitmq.port"])
+        assertEquals("/", props["spring.rabbitmq.virtual-host"])
+        assertEquals("false", props["spring.rabbitmq.ssl.enabled"])
+    }
+
+    @Test
     fun `traces are sampled only when an OTLP endpoint is set`() {
         assertEquals("0.0", processed().getProperty(AppEnvironment.SAMPLING))
         assertEquals(

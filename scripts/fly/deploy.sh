@@ -67,6 +67,7 @@ ensure_app() {
 }
 
 . "$root/scripts/lib/spring-env.sh"
+provider=$(events_provider)
 
 telemetry=${FLY_TELEMETRY:-$(val FLY_TELEMETRY)}
 telemetry=${telemetry:-sidecar}

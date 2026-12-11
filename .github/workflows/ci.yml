@@ -9,15 +9,25 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    # Redis for the refresh-token and sign-in-limit tests (RedisSessionStoreAdapterTest).
+    # Redis for the refresh-token and sign-in-limit tests (RedisSessionStoreAdapterTest),
+    # RabbitMQ for the AMQP event tests (AmqpEventFlowTest).
     services:
       redis:
         image: redis:8-alpine
         ports: ["6379:6379"]
         options: >-
           --health-cmd "redis-cli ping" --health-interval 5s --health-retries 10
+      rabbitmq:
+        image: rabbitmq:4-alpine
+        ports: ["5672:5672"]
+        env:
+          RABBITMQ_DEFAULT_USER: blueprint
+          RABBITMQ_DEFAULT_PASS: blueprint
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping" --health-interval 5s --health-retries 20
     env:
       TEST_REDIS_URL: redis://localhost:6379
+      TEST_AMQP_URL: amqp://blueprint:blueprint@localhost:5672/%2f
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

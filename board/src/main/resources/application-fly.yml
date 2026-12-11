@@ -18,3 +18,8 @@ server:
 # override with APP__MEMBERS__USER_GRPC_URL if you rename the app.
 members:
   user-grpc-url: ${APP__MEMBERS__USER_GRPC_URL:http://matoo-user.flycast:50051}
+
+# CloudAMQP's free plan runs LavinMQ, which has no quorum queues.
+events:
+  amqp:
+    queue-type: ${APP__EVENTS__AMQP__QUEUE_TYPE:classic}

@@ -4,7 +4,9 @@ import com.matoo.core.filter.ReactiveContextFilter
 import com.matoo.core.support.exception.GlobalExceptionHandler
 import com.matoo.core.support.telemetry.TelemetryAppenders
 import com.matoo.core.support.transaction.TxSupportConfig
+import com.matoo.user.infrastructure.config.event.UserEventsProperties
 import jakarta.annotation.PostConstruct
+import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Import
@@ -18,6 +20,7 @@ import reactor.core.publisher.Hooks
     TxSupportConfig::class,
     TelemetryAppenders::class,
 )
+@EnableConfigurationProperties(UserEventsProperties::class)
 class UserModuleConfig {
     @PostConstruct
     fun enableAutomaticContextPropagation() {

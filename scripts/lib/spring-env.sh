@@ -27,11 +27,27 @@ log_sinks() {
   echo "$sinks"
 }
 
-# Settings both services share: Redis and telemetry. $telemetry is direct
+# The event broker: rabbitmq (default, AMQP_URL) or redis (Redis Streams on
+# REDIS_URL). Fails when the broker's URL is missing.
+events_provider() {
+  p=$(val EVENTS_PROVIDER)
+  p=${p:-rabbitmq}
+  case $p in
+    rabbitmq) [ -n "$(val AMQP_URL)" ] || { echo "AMQP_URL is required with EVENTS_PROVIDER=rabbitmq" >&2; return 1; } ;;
+    redis) ;;
+    *) echo "EVENTS_PROVIDER must be rabbitmq or redis" >&2; return 1 ;;
+  esac
+  echo "$p"
+}
+
+# Settings both services share: the broker, Redis and telemetry. $telemetry is direct
 # (the service sends OTLP to Grafana Cloud), sidecar (fly only: Alloy in the
 # same Machine forwards it, and only Alloy holds the GRAFANA_* credentials)
 # or none.
 shared_env() {
+  echo "APP__EVENTS__PROVIDER=$provider"
+  echo "APP__EVENTS__AMQP__URL=$(val AMQP_URL)"
+  # Sessions, sign-in counts and recovery codes stay in Redis with either broker.
   echo "APP__EVENTS__REDIS__URL=$(val REDIS_URL)"
   echo "APP__TELEMETRY__LOG__SINK=$(log_sinks)"
   opensearch=$(val OPENSEARCH_URL)

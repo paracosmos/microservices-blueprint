@@ -9,9 +9,8 @@ import org.springframework.data.redis.connection.RedisStreamCommands.TrimOptions
 import org.springframework.data.redis.connection.RedisStreamCommands.XAddOptions
 import org.springframework.data.redis.connection.stream.StreamRecords
 import org.springframework.data.redis.core.ReactiveRedisTemplate
-import org.springframework.stereotype.Component
 
-@Component("redisEventPublisher")
+/** The publisher with `events.provider: redis` (picked in BrokerConfig). */
 class RedisEventPublisher(
     private val redisTemplate: ReactiveRedisTemplate<String, String>,
     properties: OutboxProperties,
