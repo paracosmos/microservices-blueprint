@@ -3,7 +3,7 @@ package com.matoo.board.application.service.comment
 import com.matoo.board.application.port.`in`.CommentUseCase
 import com.matoo.board.application.port.out.CommentCommandPort
 import com.matoo.board.application.port.out.MemberPort
-import com.matoo.board.application.port.out.PostQueryPort
+import com.matoo.board.application.port.out.PostLoadPort
 import com.matoo.board.application.port.out.requireActive
 import com.matoo.board.domain.model.Comment
 import com.matoo.core.event.EventSerde
@@ -20,13 +20,16 @@ import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.stereotype.Service
 import java.time.Instant
 
-/** Comments; a new comment and its event are committed together (Transactional Outbox; the event types carry native reflection hints). */
+/**
+ * Command side for comments: a new comment and its event are committed together (Transactional Outbox; the event types
+ * carry native reflection hints).
+ */
 @RegisterReflectionForBinding(EventEnvelope::class, CommentCreatedEvent::class)
 @Service
 class CommentService(
     private val commentCommandPort: CommentCommandPort,
     @Qualifier("postRepositoryAdapter")
-    private val repositoryPort: PostQueryPort,
+    private val repositoryPort: PostLoadPort,
     private val outboxPort: OutboxPort,
     private val memberPort: MemberPort,
     private val txExecutor: TxExecutor,
@@ -35,7 +38,7 @@ class CommentService(
         postId: String,
         userId: String,
         content: String,
-    ): Comment {
+    ): String {
         val comment =
             Comment.create(
                 commentId = CoreUtil.generateId(),
@@ -66,7 +69,7 @@ class CommentService(
                     body = EventSerde.serialize(envelope),
                 ),
             )
-            saved
+            saved.commentId
         }
     }
 

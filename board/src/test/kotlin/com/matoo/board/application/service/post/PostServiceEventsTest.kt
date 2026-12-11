@@ -2,7 +2,7 @@ package com.matoo.board.application.service.post
 
 import com.matoo.board.application.port.out.CommentCommandPort
 import com.matoo.board.application.port.out.PostCommandPort
-import com.matoo.board.application.port.out.PostQueryPort
+import com.matoo.board.application.port.out.PostLoadPort
 import com.matoo.board.domain.model.Comment
 import com.matoo.board.domain.model.Post
 import com.matoo.board.testsupport.FakeMemberPort
@@ -35,7 +35,7 @@ class PostServiceEventsTest {
 
     private class Posts(
         var stored: Post?,
-    ) : PostQueryPort,
+    ) : PostLoadPort,
         PostCommandPort {
         override fun findById(id: IdType): Post? = stored?.takeIf { it.postId == id }
 
@@ -62,11 +62,11 @@ class PostServiceEventsTest {
             val service = PostService(posts, posts, comments, FakeMemberPort(), outbox, tx)
 
             val created = service.create("owner", "title", "content")
-            service.update(created.postId, "owner", "new title", "new content")
-            service.delete(created.postId, "owner")
+            service.update(created, "owner", "new title", "new content")
+            service.delete(created, "owner")
 
             assertEquals(List(3) { BoardEventTopic.POST_CHANGED.value }, outbox.events.map { it.eventType })
-            assertTrue(outbox.events.all { it.body.contains(created.postId) })
+            assertTrue(outbox.events.all { it.body.contains(created) })
             assertTrue(outbox.appendedInsideTx)
         }
 
@@ -76,7 +76,7 @@ class PostServiceEventsTest {
             val outbox = FakeOutboxPort()
             val post = Post(postId = "p-1", userId = "owner", title = "t", content = "c", createdAt = Instant.now())
             val posts =
-                object : PostQueryPort by Posts(post), PostCommandPort by Posts(null) {}
+                object : PostLoadPort by Posts(post), PostCommandPort by Posts(null) {}
             PostService(posts, posts, comments, FakeMemberPort(), outbox, FlagTx()).delete("p-1", "owner")
             assertTrue(outbox.events.isEmpty())
         }

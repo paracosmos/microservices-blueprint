@@ -40,10 +40,4 @@ class AuthorService(
             else -> null
         }
     }
-
-    override suspend fun nicknames(userIds: Collection<String>): Map<String, String> {
-        val distinct = userIds.toSet()
-        if (distinct.isEmpty()) return emptyMap()
-        return txExecutor.readTx { authorProfilePort.nicknames(distinct) }
-    }
 }

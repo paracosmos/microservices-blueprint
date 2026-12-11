@@ -215,9 +215,9 @@ user sends only to `https` endpoints of the known push services (FCM, Mozilla, W
 
 To send, set `APP__PUSH__ENABLED=true` with a VAPID key pair in `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`, and optionally a contact in `APP__PUSH__SUBJECT` (`mailto:` or `https://`, default `mailto:admin@example.com`). `npx web-push generate-vapid-keys` prints a pair in the expected form. Push on with a key missing, keys that do not form a pair, or another subject form stops user at startup. Off, user logs `Web push is off` instead of sending.
 
-### 3-7. Author nicknames (read model)
+### 3-7. Author nicknames (copy of user's data)
 
-Posts and comments carry `authorNickname`, the author's current nickname. board does not call user for it: user records every member change (sign-up, nickname change, withdrawal, restore, purge) as a `user.member.changed` event in its outbox, in the same transaction as the change, and board keeps a copy of each member's public profile in its own table `member_profiles` (CQRS read model, Event-Carried State Transfer). Each event carries the whole snapshot and a version (`users.profile_version`) that grows by one per change; board keeps a snapshot only if its version is higher than the stored one, so redelivered or reordered events change nothing. The events, the table and the rules are the same as the Rust services'.
+Posts and comments carry `authorNickname`, the author's current nickname. board does not call user for it: user records every member change (sign-up, nickname change, withdrawal, restore, purge) as a `user.member.changed` event in its outbox, in the same transaction as the change, and board keeps a copy of each member's public profile in its own table `member_profiles` (Event-Carried State Transfer: the event carries the data, so board never asks user). The copy is a local replica of user's data that only board's query side reads: it joins the nickname into the post and comment views. Each event carries the whole snapshot and a version (`users.profile_version`) that grows by one per change; board keeps a snapshot only if its version is higher than the stored one, so redelivered or reordered events change nothing. The events, the table and the rules are the same as the Rust services'.
 
 ```sh
 curl -s -X PATCH localhost:8080/api/v1/users/me -H "Authorization: Bearer $AT" \
@@ -233,9 +233,9 @@ curl -s localhost:8080/api/v1/posts | jq '.items[0].authorNickname'  # "lee", a 
 - A nickname is 1 to 50 characters, without control characters or ones that render blank (zero-width, bidirectional controls, Hangul fillers, variation selectors and the like), so it cannot disguise itself as another name. user V11 removes such characters from existing nicknames, cuts longer ones to 50 characters and gives an empty one `member`. An OAuth member starts with the provider's name, or `member` without a usable one; the email is never used, since the nickname is public.
 - Each member event costs about three statements, so `republish-members` suits an operations run, not a request path; a one-shot run sends up to 5,000 events before it exits and the serving process sends the rest.
 
-### 3-8. Post search (search engine read model)
+### 3-8. Post search (search engine index)
 
-`GET /api/v1/posts/search?q=<words>&page&size` finds posts by title and content, best match first. Matching runs in an OpenSearch index, a second read model next to the author copy (CQRS), instead of `LIKE` queries on board's database. The database stays the source of truth, and the index follows it. The events, the index layout and the rules are the same as the Rust services'.
+`GET /api/v1/posts/search?q=<words>&page&size` finds posts by title and content, best match first. Matching runs in an OpenSearch index instead of `LIKE` queries on board's database: a projection in a separate store that decides which posts match and in what order, while the posts shown are read from the database. Its events carry ids only (event notification, unlike the author copy in 3-7, whose events carry the data). The database stays the source of truth, and the index follows it. The events, the index layout and the rules are the same as the Rust services'.
 
 1. Every post change (create, edit, delete, an admin's removal) writes a `board.post.changed` event (`postId`) to board's outbox in the same transaction.
 2. The indexer, a consumer inside board with its own group (`board-search`) on `board.events`, reads the post's current state from the database and overwrites its document (title and searchable text), or removes it once the post is deleted. Events carry ids only, so a redelivered event writes the current state.

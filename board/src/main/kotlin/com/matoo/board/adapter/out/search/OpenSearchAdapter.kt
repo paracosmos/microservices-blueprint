@@ -1,8 +1,8 @@
 package com.matoo.board.adapter.out.search
 
+import com.matoo.board.application.model.PostView
 import com.matoo.board.application.port.out.PostSearchPort
 import com.matoo.board.application.port.out.SearchUnavailableException
-import com.matoo.board.domain.model.Post
 import com.matoo.board.infrastructure.search.SearchProperties
 import kotlinx.coroutines.reactor.awaitSingle
 import org.slf4j.LoggerFactory
@@ -188,7 +188,7 @@ class OpenSearchAdapter(
         if (failed != null) throw SearchUnavailableException("bulk $op failed: ${reason(failed)}")
     }
 
-    override suspend fun upsert(posts: List<Post>) = bulk("index", posts.map { it.postId to source(it) })
+    override suspend fun upsert(posts: List<PostView>) = bulk("index", posts.map { it.id to source(it) })
 
     override suspend fun remove(ids: List<String>) = bulk("delete", ids.map { it to null })
 
@@ -223,7 +223,7 @@ class OpenSearchAdapter(
         return index
     }
 
-    override suspend fun backfill(posts: List<Post>) = bulk("create", posts.map { it.postId to source(it) })
+    override suspend fun backfill(posts: List<PostView>) = bulk("create", posts.map { it.id to source(it) })
 
     override suspend fun finishRebuild(index: String) {
         val old = indexesOf(readAlias)
@@ -331,12 +331,12 @@ class OpenSearchAdapter(
             return out.toString().map { if (it in "[]!#*_`>") ' ' else it }.joinToString("")
         }
 
-        private fun source(post: Post): Map<String, Any> =
+        private fun source(post: PostView): Map<String, Any> =
             mapOf(
-                "id" to post.postId,
+                "id" to post.id,
                 "title" to post.title,
                 "text" to searchableText(post.content),
-                "createdAt" to checkNotNull(post.createdAt) { "post ${post.postId} has no creation time" }.toEpochMilli(),
+                "createdAt" to post.createdAt.toEpochMilli(),
             )
 
         private fun reason(json: JsonNode?): String {

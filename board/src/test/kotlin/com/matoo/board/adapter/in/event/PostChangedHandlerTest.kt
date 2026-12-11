@@ -1,8 +1,8 @@
 package com.matoo.board.adapter.`in`.event
 
 import com.matoo.board.application.model.Page
+import com.matoo.board.application.model.PostView
 import com.matoo.board.application.port.`in`.PostSearchUseCase
-import com.matoo.board.domain.model.Post
 import com.matoo.core.event.EventSerde
 import com.matoo.core.event.RejectedEventException
 import com.matoo.core.event.dto.BoardEventTopic
@@ -21,7 +21,7 @@ class PostChangedHandlerTest {
             text: String,
             page: Int,
             size: Int,
-        ): Page<Post> = Page(emptyList(), page, size, 0)
+        ): Page<PostView> = Page(emptyList(), page, size, 0)
 
         override suspend fun indexPost(postId: String) {
             indexed += postId

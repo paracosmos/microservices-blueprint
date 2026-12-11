@@ -1,7 +1,7 @@
 package com.matoo.board.application.service.comment
 
 import com.matoo.board.application.port.out.CommentCommandPort
-import com.matoo.board.application.port.out.PostQueryPort
+import com.matoo.board.application.port.out.PostLoadPort
 import com.matoo.board.domain.model.Comment
 import com.matoo.board.domain.model.Post
 import com.matoo.board.testsupport.FakeMemberPort
@@ -46,7 +46,7 @@ class CommentServiceOutboxTest {
     }
 
     private fun posts(post: Post?) =
-        object : PostQueryPort {
+        object : PostLoadPort {
             override fun findById(id: IdType): Post? = post
         }
 
@@ -65,7 +65,7 @@ class CommentServiceOutboxTest {
             assertEquals("board.comment.created", row.eventType)
             val envelope = EventSerde.deserializeEnvelope(row.body, CommentCreatedEvent::class.java)
             assertEquals(row.id, envelope.eventId)
-            assertEquals(CommentCreatedEvent("p-1", saved.commentId, "author-1", "commenter-1"), envelope.payload)
+            assertEquals(CommentCreatedEvent("p-1", saved, "author-1", "commenter-1"), envelope.payload)
             assertTrue("Post title" !in row.body && "New comment" !in row.body)
         }
 

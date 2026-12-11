@@ -1,7 +1,7 @@
 package com.matoo.board.adapter.out.persistence.comment
 
 import com.matoo.board.application.port.out.CommentCommandPort
-import com.matoo.board.application.port.out.CommentQueryPort
+import com.matoo.board.application.port.out.CommentLoadPort
 import com.matoo.board.domain.model.Comment
 import com.matoo.core.constant.IdType
 import org.springframework.data.repository.findByIdOrNull
@@ -12,7 +12,7 @@ class CommentPersistenceAdapter(
     private val commentJpaRepository: CommentJpaRepository,
     private val commentMapper: CommentMapper,
 ) : CommentCommandPort,
-    CommentQueryPort {
+    CommentLoadPort {
     override fun save(data: Comment): Comment {
         val entity = commentMapper.toEntity(data)
         val saved = commentJpaRepository.save(entity)

@@ -1,14 +1,12 @@
 package com.matoo.board.adapter.`in`.web
 
-import com.matoo.board.application.model.AuthorSnapshot
+import com.matoo.board.application.model.CommentView
 import com.matoo.board.application.model.Page
-import com.matoo.board.application.port.`in`.AuthorUseCase
+import com.matoo.board.application.model.PostView
 import com.matoo.board.application.port.`in`.BoardQueryUseCase
 import com.matoo.board.application.port.`in`.CommentUseCase
 import com.matoo.board.application.port.`in`.PostSearchUseCase
 import com.matoo.board.application.port.`in`.PostUseCase
-import com.matoo.board.domain.model.Comment
-import com.matoo.board.domain.model.Post
 import com.matoo.core.constant.TraceConstants
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
@@ -25,7 +23,11 @@ import kotlin.test.assertNull
 /** HTTP shape of the posts API: status codes, JSON field names and epoch-ms times. */
 class PostControllerTest {
     private val at = Instant.ofEpochMilli(1_700_000_000_000)
-    private val post = Post(postId = "p-1", userId = "u-1", title = "t", content = "c", createdAt = at)
+    private val post = PostView(id = "p-1", authorId = "u-1", authorNickname = "kim", title = "t", content = "c", createdAt = at)
+
+    // What the query side returns; the fake commands write here, as the shared database would.
+    private val views = mutableMapOf(post.id to post)
+    private val commentViews = mutableMapOf("c-1" to CommentView("c-1", "p-1", "u-2", null, "nice", at))
     private var lastRange: DateRange? = null
     private var deleted: Pair<String, String>? = null
 
@@ -35,15 +37,17 @@ class PostControllerTest {
                 page: Int,
                 size: Int,
                 createdAt: DateRange?,
-            ): Page<Post> = Page(listOf(post), page, Page.sizeFor(page, size), 1).also { lastRange = createdAt }
+            ): Page<PostView> = Page(listOf(post), page, Page.sizeFor(page, size), 1).also { lastRange = createdAt }
 
-            override suspend fun getPost(postId: String): Post = post
+            override suspend fun getPost(postId: String): PostView = views.getValue(postId)
+
+            override suspend fun getComment(commentId: String): CommentView = commentViews.getValue(commentId)
 
             override suspend fun listComments(
                 postId: String,
                 page: Int,
                 size: Int,
-            ): Page<Comment> = Page(listOf(Comment("c-1", postId, "u-2", "nice", at)), page, 20, 1)
+            ): Page<CommentView> = Page(commentViews.values.filter { it.postId == postId }, page, 20, 1)
         }
 
     private val posts =
@@ -52,14 +56,19 @@ class PostControllerTest {
                 userId: String,
                 title: String,
                 content: String,
-            ) = post.copy(userId = userId, title = title)
+            ): String {
+                views["p-2"] = post.copy(id = "p-2", authorId = userId, authorNickname = null, title = title)
+                return "p-2"
+            }
 
             override suspend fun update(
                 postId: String,
                 userId: String,
                 title: String,
                 content: String,
-            ) = post.copy(title = title)
+            ) {
+                views[postId] = views.getValue(postId).copy(title = title)
+            }
 
             override suspend fun delete(
                 postId: String,
@@ -70,13 +79,9 @@ class PostControllerTest {
         }
 
     private val comments =
-        CommentUseCase { postId, userId, content -> Comment("c-9", postId, userId, content, at) }
-
-    private val authors =
-        object : AuthorUseCase {
-            override suspend fun apply(snapshot: AuthorSnapshot) = true
-
-            override suspend fun nicknames(userIds: Collection<String>) = mapOf("u-1" to "kim").filterKeys { it in userIds }
+        CommentUseCase { postId, userId, content ->
+            commentViews["c-9"] = CommentView("c-9", postId, userId, null, content, at)
+            "c-9"
         }
 
     private var searchDown = false
@@ -87,7 +92,7 @@ class PostControllerTest {
                 text: String,
                 page: Int,
                 size: Int,
-            ): Page<Post> {
+            ): Page<PostView> {
                 if (searchDown) throw DomainException(ErrorCode.SERVICE_UNAVAILABLE, "search is unavailable")
                 return Page(listOf(post.copy(title = text)), page, Page.sizeFor(0, size), 1)
             }
@@ -99,7 +104,7 @@ class PostControllerTest {
 
     private val client =
         WebTestClient
-            .bindToController(PostController(queries, posts, comments, authors, search))
+            .bindToController(PostController(queries, posts, comments, search))
             .controllerAdvice(GlobalExceptionHandler())
             .build()
 
@@ -195,10 +200,30 @@ class PostControllerTest {
             .expectStatus()
             .isCreated
             .expectBody()
+            .jsonPath("$.id")
+            .isEqualTo("p-2")
             .jsonPath("$.authorId")
             .isEqualTo("u-2")
             .jsonPath("$.title")
             .isEqualTo("hello")
+    }
+
+    @Test
+    fun `an edit answers with the post as now stored`() {
+        client
+            .put()
+            .uri("/api/v1/posts/p-1")
+            .header(TraceConstants.HEADER_USER_ID, "u-1")
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue("""{"title":"edited","content":"c"}""")
+            .exchange()
+            .expectStatus()
+            .isOk
+            .expectBody()
+            .jsonPath("$.title")
+            .isEqualTo("edited")
+            .jsonPath("$.authorNickname")
+            .isEqualTo("kim")
     }
 
     @Test
@@ -213,8 +238,12 @@ class PostControllerTest {
             .expectStatus()
             .isCreated
             .expectBody()
+            .jsonPath("$.id")
+            .isEqualTo("c-9")
             .jsonPath("$.body")
             .isEqualTo("nice")
+            .jsonPath("$.authorNickname")
+            .doesNotExist()
 
         client
             .delete()

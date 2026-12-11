@@ -21,24 +21,26 @@ class AuthorProfilePersistenceAdapterTest {
 
     private val adapter by lazy { AuthorProfilePersistenceAdapter(repository) }
 
+    private fun stored(userId: String) = repository.findById(userId).orElseThrow().let { Triple(it.nickname, it.status, it.version) }
+
     @Test
     fun `the newest version wins and repeats or older ones change nothing`() {
         assertTrue(adapter.apply(AuthorSnapshot("u-1", "kim", MemberStatus.ACTIVE, 2)))
         assertFalse(adapter.apply(AuthorSnapshot("u-1", "old", MemberStatus.ACTIVE, 1)), "older")
         assertFalse(adapter.apply(AuthorSnapshot("u-1", "kim", MemberStatus.ACTIVE, 2)), "repeated")
-        assertEquals(mapOf("u-1" to "kim"), adapter.nicknames(listOf("u-1")))
+        assertEquals(Triple("kim", "active", 2L), stored("u-1"))
 
         assertTrue(adapter.apply(AuthorSnapshot("u-1", "lee", MemberStatus.ACTIVE, 3)))
-        assertEquals(mapOf("u-1" to "lee"), adapter.nicknames(listOf("u-1", "unknown")))
+        assertEquals(Triple("lee", "active", 3L), stored("u-1"))
     }
 
     @Test
-    fun `withdrawn and purged members have no nickname`() {
+    fun `a purge clears the nickname and a withdrawal keeps the status`() {
         adapter.apply(AuthorSnapshot("w", "kim", MemberStatus.WITHDRAWN, 1))
         adapter.apply(AuthorSnapshot("d", "lee", MemberStatus.ACTIVE, 1))
         adapter.apply(AuthorSnapshot("d", null, MemberStatus.DELETED, 2))
-        adapter.apply(AuthorSnapshot("a", "park", MemberStatus.ACTIVE, 1))
 
-        assertEquals(mapOf("a" to "park"), adapter.nicknames(listOf("w", "d", "a")))
+        assertEquals(Triple("kim", "withdrawn", 1L), stored("w"))
+        assertEquals(Triple(null, "deleted", 2L), stored("d"))
     }
 }

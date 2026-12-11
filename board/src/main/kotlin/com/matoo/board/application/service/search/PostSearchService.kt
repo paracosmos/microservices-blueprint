@@ -1,11 +1,11 @@
 package com.matoo.board.application.service.search
 
 import com.matoo.board.application.model.Page
+import com.matoo.board.application.model.PostView
 import com.matoo.board.application.port.`in`.PostSearchUseCase
 import com.matoo.board.application.port.out.PostReadPort
 import com.matoo.board.application.port.out.PostSearchPort
 import com.matoo.board.application.port.out.SearchUnavailableException
-import com.matoo.board.domain.model.Post
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.transaction.TxExecutor
@@ -33,7 +33,7 @@ class PostSearchService(
         text: String,
         page: Int,
         size: Int,
-    ): Page<Post> {
+    ): Page<PostView> {
         val query = text.trim()
         val chars = query.codePointCount(0, query.length)
         if (chars !in 1..MAX_QUERY_CHARS) {
@@ -44,7 +44,7 @@ class PostSearchService(
             throw DomainException(ErrorCode.BAD_REQUEST, "only the first $MAX_RESULT_WINDOW results can be paged")
         }
         val (ids, total) = engine { searchPort.search(query, page * limit, limit) }
-        val found = txExecutor.readTx { postReadPort.findPostsByIds(ids) }.associateBy { it.postId }
+        val found = txExecutor.readTx { postReadPort.findPostsByIds(ids) }.associateBy { it.id }
         val items = ids.distinct().mapNotNull { found[it] }
         val gone = ids.filterNot { it in found }
         if (gone.isNotEmpty()) {
@@ -96,10 +96,10 @@ class PostSearchService(
         while (true) {
             val posts = txExecutor.readTx { postReadPort.findPostsAfter(after, BATCH) }
             if (posts.isEmpty()) return written
-            after = posts.last().postId
+            after = posts.last().id
             searchPort.backfill(posts)
-            val ids = posts.map { it.postId }
-            val alive = txExecutor.readTx { postReadPort.findPostsByIds(ids) }.map { it.postId }.toSet()
+            val ids = posts.map { it.id }
+            val alive = txExecutor.readTx { postReadPort.findPostsByIds(ids) }.map { it.id }.toSet()
             searchPort.remove(ids.filterNot { it in alive })
             written += posts.size
         }

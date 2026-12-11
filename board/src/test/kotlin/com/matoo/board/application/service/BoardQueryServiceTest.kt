@@ -1,8 +1,8 @@
 package com.matoo.board.application.service
 
+import com.matoo.board.application.model.CommentView
+import com.matoo.board.application.model.PostView
 import com.matoo.board.application.port.out.PostReadPort
-import com.matoo.board.domain.model.Comment
-import com.matoo.board.domain.model.Post
 import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
@@ -10,6 +10,7 @@ import com.matoo.core.support.query.DateRange
 import com.matoo.core.support.transaction.TxExecutor
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.assertThrows
+import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -23,37 +24,41 @@ class BoardQueryServiceTest {
         }
 
     private class Reads(
-        private val post: Post?,
+        private val post: PostView?,
     ) : PostReadPort {
         val calls = mutableListOf<Pair<Int, Long>>()
 
-        override fun findPost(postId: IdType): Post? = post
+        override fun findPost(postId: IdType): PostView? = post
+
+        override fun postExists(postId: IdType): Boolean = post != null
+
+        override fun findComment(commentId: IdType): CommentView? = null
 
         override fun findPosts(
             limit: Int,
             offset: Long,
             createdAt: DateRange?,
-        ): List<Post> = listOfNotNull(post).also { calls += limit to offset }
+        ): List<PostView> = listOfNotNull(post).also { calls += limit to offset }
 
         override fun countPosts(createdAt: DateRange?): Long = 41
 
-        override fun findPostsByIds(ids: Collection<IdType>): List<Post> = listOfNotNull(post).filter { it.postId in ids }
+        override fun findPostsByIds(ids: Collection<IdType>): List<PostView> = listOfNotNull(post).filter { it.id in ids }
 
         override fun findPostsAfter(
             after: IdType?,
             limit: Int,
-        ): List<Post> = emptyList()
+        ): List<PostView> = emptyList()
 
         override fun findComments(
             postId: IdType,
             limit: Int,
             offset: Long,
-        ): List<Comment> = emptyList<Comment>().also { calls += limit to offset }
+        ): List<CommentView> = emptyList<CommentView>().also { calls += limit to offset }
 
         override fun countComments(postId: IdType): Long = 3
     }
 
-    private val post = Post(postId = "p-1", userId = "u-1", title = "t", content = "c")
+    private val post = PostView(id = "p-1", authorId = "u-1", authorNickname = null, title = "t", content = "c", createdAt = Instant.EPOCH)
 
     @Test
     fun `size 0 means 20 and the offset is page times size`() =
@@ -92,6 +97,7 @@ class BoardQueryServiceTest {
 
         assertEquals(ErrorCode.NOT_FOUND, assertThrows<DomainException> { runBlocking { service.listComments("x", 0, 0) } }.errorCode)
         assertEquals(ErrorCode.NOT_FOUND, assertThrows<DomainException> { runBlocking { service.getPost("x") } }.errorCode)
+        assertEquals(ErrorCode.NOT_FOUND, assertThrows<DomainException> { runBlocking { service.getComment("x") } }.errorCode)
     }
 
     @Test

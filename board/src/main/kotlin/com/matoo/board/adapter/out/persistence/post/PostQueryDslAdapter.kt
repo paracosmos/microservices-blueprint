@@ -1,22 +1,30 @@
 package com.matoo.board.adapter.out.persistence.post
 
+import com.matoo.board.adapter.out.persistence.author.QMemberProfileEntity
 import com.matoo.board.adapter.out.persistence.comment.QCommentEntity
+import com.matoo.board.application.model.CommentView
+import com.matoo.board.application.model.PostView
 import com.matoo.board.application.port.out.PostReadPort
-import com.matoo.board.domain.model.Comment
-import com.matoo.board.domain.model.Post
 import com.matoo.core.constant.IdType
+import com.matoo.core.event.dto.MemberStatus
 import com.matoo.core.support.query.DateRange
 import com.matoo.core.support.query.DateRangePredicates
 import com.querydsl.core.types.Projections
+import com.querydsl.core.types.dsl.StringPath
+import com.querydsl.jpa.impl.JPAQuery
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.aot.hint.MemberCategory
 import org.springframework.aot.hint.annotation.RegisterReflection
 import org.springframework.stereotype.Component
 import java.time.ZoneOffset
 
-/** Reads active posts and comments; dates are UTC days, and projection targets are registered for the native image. */
+/**
+ * Query side: reads active posts and comments as views, joining each author's nickname from the author
+ * copy (`member_profiles`, active members only). Dates are UTC days; projection targets are registered for
+ * the native image.
+ */
 @RegisterReflection(
-    classes = [Post::class, Comment::class],
+    classes = [PostView::class, CommentView::class],
     memberCategories = [MemberCategory.INVOKE_PUBLIC_CONSTRUCTORS],
 )
 @Component
@@ -25,46 +33,65 @@ class PostQueryDslAdapter(
 ) : PostReadPort {
     private val post = QPostEntity.postEntity
     private val comment = QCommentEntity.commentEntity
+    private val author = QMemberProfileEntity.memberProfileEntity
 
-    private val postProjection =
+    private val postView =
         Projections.constructor(
-            Post::class.java,
+            PostView::class.java,
             post.postId,
             post.userId,
+            author.nickname,
             post.title,
             post.content,
             post.createdAt,
-            post.updatedAt,
         )
 
-    private val commentProjection =
+    private val commentView =
         Projections.constructor(
-            Comment::class.java,
+            CommentView::class.java,
             comment.commentId,
             comment.postId,
             comment.userId,
+            author.nickname,
             comment.content,
             comment.createdAt,
-            comment.updatedAt,
         )
 
-    override fun findPost(postId: IdType): Post? =
+    private fun posts(): JPAQuery<PostView> =
         queryFactory
-            .select(postProjection)
+            .select(postView)
+            .from(post)
+            .leftJoin(author)
+            .on(authorOf(post.userId))
+            .where(post.deletedAt.isNull)
+
+    private fun comments(): JPAQuery<CommentView> =
+        queryFactory
+            .select(commentView)
+            .from(comment)
+            .leftJoin(author)
+            .on(authorOf(comment.userId))
+            .where(comment.deletedAt.isNull)
+
+    private fun authorOf(userId: StringPath) = author.userId.eq(userId).and(author.status.eq(MemberStatus.ACTIVE.value))
+
+    override fun findPost(postId: IdType): PostView? = posts().where(post.postId.eq(postId)).fetchOne()
+
+    override fun postExists(postId: IdType): Boolean =
+        queryFactory
+            .selectOne()
             .from(post)
             .where(post.postId.eq(postId), post.deletedAt.isNull)
-            .fetchOne()
+            .fetchFirst() != null
 
     // Newest first; the id breaks ties so pages never overlap.
     override fun findPosts(
         limit: Int,
         offset: Long,
         createdAt: DateRange?,
-    ): List<Post> =
-        queryFactory
-            .select(postProjection)
-            .from(post)
-            .where(post.deletedAt.isNull, DateRangePredicates.within(post.createdAt, createdAt, ZoneOffset.UTC))
+    ): List<PostView> =
+        posts()
+            .where(DateRangePredicates.within(post.createdAt, createdAt, ZoneOffset.UTC))
             .orderBy(post.createdAt.desc(), post.postId.desc())
             .offset(offset)
             .limit(limit.toLong())
@@ -77,15 +104,19 @@ class PostQueryDslAdapter(
             .where(post.deletedAt.isNull, DateRangePredicates.within(post.createdAt, createdAt, ZoneOffset.UTC))
             .fetchOne() ?: 0L
 
+    override fun findComment(commentId: IdType): CommentView? =
+        comments()
+            .where(comment.commentId.eq(commentId))
+            .fetchOne()
+            ?.takeIf { postExists(it.postId) }
+
     override fun findComments(
         postId: IdType,
         limit: Int,
         offset: Long,
-    ): List<Comment> =
-        queryFactory
-            .select(commentProjection)
-            .from(comment)
-            .where(comment.postId.eq(postId), comment.deletedAt.isNull)
+    ): List<CommentView> =
+        comments()
+            .where(comment.postId.eq(postId))
             .orderBy(comment.createdAt.asc(), comment.commentId.asc())
             .offset(offset)
             .limit(limit.toLong())
@@ -98,25 +129,15 @@ class PostQueryDslAdapter(
             .where(comment.postId.eq(postId), comment.deletedAt.isNull)
             .fetchOne() ?: 0L
 
-    override fun findPostsByIds(ids: Collection<IdType>): List<Post> =
-        if (ids.isEmpty()) {
-            emptyList()
-        } else {
-            queryFactory
-                .select(postProjection)
-                .from(post)
-                .where(post.postId.`in`(ids), post.deletedAt.isNull)
-                .fetch()
-        }
+    override fun findPostsByIds(ids: Collection<IdType>): List<PostView> =
+        if (ids.isEmpty()) emptyList() else posts().where(post.postId.`in`(ids)).fetch()
 
     override fun findPostsAfter(
         after: IdType?,
         limit: Int,
-    ): List<Post> =
-        queryFactory
-            .select(postProjection)
-            .from(post)
-            .where(post.deletedAt.isNull, after?.let { post.postId.gt(it) })
+    ): List<PostView> =
+        posts()
+            .where(after?.let { post.postId.gt(it) })
             .orderBy(post.postId.asc())
             .limit(limit.toLong())
             .fetch()

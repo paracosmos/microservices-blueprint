@@ -1,8 +1,8 @@
 package com.matoo.board.adapter.`in`.ops
 
 import com.matoo.board.application.model.Page
+import com.matoo.board.application.model.PostView
 import com.matoo.board.application.port.`in`.PostSearchUseCase
-import com.matoo.board.domain.model.Post
 import com.matoo.core.support.exception.GlobalExceptionHandler
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpHeaders
@@ -17,7 +17,7 @@ class OpsControllerTest {
             text: String,
             page: Int,
             size: Int,
-        ): Page<Post> = error("unused")
+        ): Page<PostView> = error("unused")
 
         override suspend fun indexPost(postId: String) = Unit
 

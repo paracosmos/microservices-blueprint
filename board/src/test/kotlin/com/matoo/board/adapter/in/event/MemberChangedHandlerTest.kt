@@ -25,8 +25,6 @@ class MemberChangedHandlerTest {
                     applied += snapshot
                     return true
                 }
-
-                override suspend fun nicknames(userIds: Collection<String>) = emptyMap<String, String>()
             },
         )
 

@@ -1,13 +1,11 @@
 package com.matoo.board.adapter.`in`.web
 
 import com.matoo.board.application.port.`in`.AdminPostUseCase
-import com.matoo.board.domain.model.Post
 import com.matoo.core.constant.TraceConstants
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.exception.GlobalExceptionHandler
 import org.springframework.test.web.reactive.server.WebTestClient
-import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -18,7 +16,7 @@ class AdminPostControllerTest {
         AdminPostUseCase { postId ->
             if (postId != "p-1") throw DomainException(ErrorCode.NOT_FOUND)
             removed.add(postId)
-            Post(postId = postId, userId = "author", title = "t", content = "c", createdAt = Instant.now())
+            "author"
         }
 
     private val client =

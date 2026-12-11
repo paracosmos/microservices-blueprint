@@ -1,7 +1,7 @@
 package com.matoo.board.adapter.out.persistence.post
 
 import com.matoo.board.application.port.out.PostCommandPort
-import com.matoo.board.application.port.out.PostQueryPort
+import com.matoo.board.application.port.out.PostLoadPort
 import com.matoo.board.domain.model.Post
 import com.matoo.core.constant.IdType
 import org.springframework.data.repository.findByIdOrNull
@@ -12,7 +12,7 @@ class PostRepositoryAdapter(
     private val postJpaRepository: PostJpaRepository,
     private val postMapper: PostMapper,
 ) : PostCommandPort,
-    PostQueryPort {
+    PostLoadPort {
     override fun save(data: Post): Post {
         val entity = postMapper.toEntity(data)
         val saved = postJpaRepository.save(entity)

@@ -2,7 +2,7 @@ package com.matoo.board.application.service.post
 
 import com.matoo.board.application.port.out.CommentCommandPort
 import com.matoo.board.application.port.out.PostCommandPort
-import com.matoo.board.application.port.out.PostQueryPort
+import com.matoo.board.application.port.out.PostLoadPort
 import com.matoo.board.domain.model.Comment
 import com.matoo.board.domain.model.Post
 import com.matoo.core.constant.IdType
@@ -20,7 +20,7 @@ import kotlin.test.assertTrue
 class AdminPostServiceTest {
     private class Store(
         val posts: MutableMap<IdType, Post>,
-    ) : PostQueryPort,
+    ) : PostLoadPort,
         PostCommandPort {
         val removedComments = mutableListOf<IdType>()
         val comments =
@@ -44,11 +44,11 @@ class AdminPostServiceTest {
     private val post = Post(postId = "p-1", userId = "author", title = "t", content = "c", createdAt = Instant.now())
 
     @Test
-    fun `removes any post with its comments and returns it`() =
+    fun `removes any post with its comments and returns its author`() =
         runBlocking {
             val store = Store(mutableMapOf(post.postId to post))
-            val removed = AdminPostService(store, store, store.comments, FakeOutboxPort(), NoopTxExecutor()).remove("p-1")
-            assertEquals("author", removed.userId)
+            val authorId = AdminPostService(store, store, store.comments, FakeOutboxPort(), NoopTxExecutor()).remove("p-1")
+            assertEquals("author", authorId)
             assertTrue(store.posts.isEmpty())
             assertEquals(listOf("p-1"), store.removedComments)
         }
@@ -75,7 +75,7 @@ class AdminPostServiceTest {
     @Test
     fun `a post removed concurrently is not found`() {
         val store =
-            object : PostQueryPort by Store(mutableMapOf(post.postId to post)), PostCommandPort by Store(mutableMapOf()) {}
+            object : PostLoadPort by Store(mutableMapOf(post.postId to post)), PostCommandPort by Store(mutableMapOf()) {}
         val comments = Store(mutableMapOf())
         val e =
             assertFailsWith<DomainException> {

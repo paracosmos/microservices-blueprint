@@ -38,9 +38,4 @@ interface MemberProfileJpaRepository : JpaRepository<MemberProfileEntity, String
         @Param("version") version: Long,
         @Param("at") at: Instant,
     ): Int
-
-    fun findByUserIdInAndStatus(
-        userIds: Collection<String>,
-        status: String,
-    ): List<MemberProfileEntity>
 }
