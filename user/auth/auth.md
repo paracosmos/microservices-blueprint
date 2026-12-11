@@ -2,7 +2,7 @@ com.matoo.auth
 ├─ adapter
 │   ├─ in
 │   │   └─ web
-│   │       ├─ AuthController.kt          signin, refresh, signout, oauth/{google,apple}
+│   │       ├─ AuthController.kt          signin, refresh, signout, oauth/{google,github}
 │   │       ├─ JwksController.kt
 │   │       └─ dto
 │   │           ├─ AuthDtos.kt
@@ -13,8 +13,8 @@ com.matoo.auth
 │       │   └─ JwtTokenProviderAdapter.kt
 │       ├─ oauth
 │       │   ├─ OAuthClientAdapter.kt
-│       │   ├─ apple
-│       │   │   └─ AppleOAuthStrategyAdapter.kt
+│       │   ├─ github
+│       │   │   └─ GitHubOAuthStrategyAdapter.kt
 │       │   ├─ dto
 │       │   │   └─ OAuthDtos.kt
 │       │   └─ google

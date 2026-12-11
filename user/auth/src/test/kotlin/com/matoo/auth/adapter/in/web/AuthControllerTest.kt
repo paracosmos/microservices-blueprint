@@ -124,11 +124,9 @@ class AuthControllerTest {
 
     @Test
     fun `oauth picks the provider from the path and 404s an unknown one`() {
-        post("/api/v1/auth/oauth/google", """{"code":"c","codeVerifier":"v","name":"Kim"}""").expectStatus().isOk
-        assertEquals("GOOGLE", auth.oauth?.provider?.name)
-        assertEquals("Kim", auth.oauth?.name)
-        post("/api/v1/auth/oauth/github", """{"code":"c","codeVerifier":"v"}""").expectStatus().isNotFound
-        post("/api/v1/auth/oauth/apple", """{"code":"c","codeVerifier":"v","name":"${"x".repeat(51)}"}""").expectStatus().isBadRequest
+        post("/api/v1/auth/oauth/github", """{"code":"c","codeVerifier":"v"}""").expectStatus().isOk
+        assertEquals("GITHUB", auth.oauth?.provider?.name)
+        post("/api/v1/auth/oauth/apple", """{"code":"c","codeVerifier":"v"}""").expectStatus().isNotFound
     }
 
     @Test

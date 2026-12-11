@@ -66,7 +66,10 @@ class AuthController(
 
     @Operation(
         summary = "OAuth sign-in",
-        description = "Exchanges a Google or Apple authorization code (with its PKCE verifier) and starts a session.",
+        description =
+            "Exchanges a Google or GitHub authorization code (with its PKCE verifier) and starts a session. " +
+                "401 for a refused code or a provider without a verified email, 409 when another account holds the email, " +
+                "404 for a provider that is off.",
     )
     @PostMapping("/oauth/{provider}")
     suspend fun oauth(
@@ -82,7 +85,6 @@ class AuthController(
                     code = request.code,
                     codeVerifier = request.codeVerifier,
                     provider = oauthProvider,
-                    name = request.name,
                 ),
             ),
         )

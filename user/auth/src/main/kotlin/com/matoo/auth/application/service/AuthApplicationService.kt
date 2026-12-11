@@ -90,7 +90,7 @@ class AuthApplicationService(
                     oauthProvider = model.provider,
                     email = EmailType.of(info.email),
                     providerUid = info.id,
-                    providerName = info.name ?: model.name,
+                    providerName = info.name,
                     providerPicture = info.picture,
                 ),
             )

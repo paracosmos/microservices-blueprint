@@ -117,7 +117,7 @@ auth:
     max-failures: ${APP__AUTH__SIGN_IN__MAX_FAILURES:5}
     window-secs: ${APP__AUTH__SIGN_IN__WINDOW_SECS:900}
 
-# Sign-in with Google and Apple: the Rust services' names (APP__AUTH__OAUTH__*).
+# Sign-in with Google and GitHub: the Rust services' names (APP__AUTH__OAUTH__*).
 # Off unless enabled; a disabled provider answers 404.
 google:
   oauth:
@@ -127,15 +127,12 @@ google:
     client-secret: ${APP__AUTH__OAUTH__GOOGLE__CLIENT_SECRET:}
     redirect: ${APP__AUTH__OAUTH__GOOGLE__REDIRECT_URI:}
 
-apple:
+github:
   oauth:
-    enabled: ${APP__AUTH__OAUTH__APPLE__ENABLED:false}
-    team-id: ${APP__AUTH__OAUTH__APPLE__TEAM_ID:}
-    key-id: ${APP__AUTH__OAUTH__APPLE__KEY_ID:}
-    client-id: ${APP__AUTH__OAUTH__APPLE__CLIENT_ID:}
-    # The .p8 key (PKCS#8 EC PEM), one line with literal \n.
-    private-key: ${APP__AUTH__OAUTH__APPLE__PRIVATE_KEY_PEM:}
-    redirect: ${APP__AUTH__OAUTH__APPLE__REDIRECT_URI:}
+    enabled: ${APP__AUTH__OAUTH__GITHUB__ENABLED:false}
+    client-id: ${APP__AUTH__OAUTH__GITHUB__CLIENT_ID:}
+    client-secret: ${APP__AUTH__OAUTH__GITHUB__CLIENT_SECRET:}
+    redirect: ${APP__AUTH__OAUTH__GITHUB__REDIRECT_URI:}
 
 server:
   port: 8082
