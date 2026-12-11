@@ -1,5 +1,6 @@
 package com.matoo.auth.adapter.out.oauth.google
 
+import com.matoo.auth.adapter.out.oauth.RedirectUris
 import com.matoo.auth.adapter.out.oauth.dto.GoogleIdTokenPayload
 import com.matoo.auth.adapter.out.oauth.dto.GoogleOAuthParams
 import com.matoo.auth.adapter.out.oauth.dto.GoogleTokenResponse

@@ -106,7 +106,7 @@ class AuthApplicationServiceTest {
     private val tokens = TokenProviderPort { member -> IssuedToken("access:${member.id}:${member.role}", 900) }
 
     private val oauthClient =
-        OAuthClientPort { _, _, provider -> OAuthUserInfo(id = "ext-99", email = "oauth@example.com", provider = provider, name = "Kim") }
+        OAuthClientPort { _, _, provider, _ -> OAuthUserInfo(id = "ext-99", email = "oauth@example.com", provider = provider, name = "Kim") }
 
     private val members = Members()
     private val store = MemoryStore()

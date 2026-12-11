@@ -8,6 +8,6 @@ fun interface OAuthClientPort {
         code: String,
         codeVerifier: String,
         provider: OAuthProvider,
-        redirectUri: String? = null,
+        redirectUri: String?,
     ): OAuthUserInfo
 }

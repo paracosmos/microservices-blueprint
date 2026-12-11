@@ -17,7 +17,7 @@ class RedirectUris(
     /** The requested URI when it is allowed, the default when none is requested; 400 otherwise. */
     fun resolve(requested: String?): String {
         if (requested == null) {
-            return uris.firstOrNull() ?: throw IllegalStateException("no redirect URI is configured")
+            return checkNotNull(uris.firstOrNull()) { "no redirect URI is configured" }
         }
         if (requested in uris) return requested
         throw DomainException(ErrorCode.BAD_REQUEST, "redirectUri is not an allowed redirect URI")

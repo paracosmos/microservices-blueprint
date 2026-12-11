@@ -1,5 +1,6 @@
 package com.matoo.auth.adapter.out.oauth.github
 
+import com.matoo.auth.adapter.out.oauth.RedirectUris
 import com.matoo.auth.adapter.out.oauth.dto.GitHubEmail
 import com.matoo.auth.adapter.out.oauth.dto.GitHubTokenResponse
 import com.matoo.auth.adapter.out.oauth.dto.GitHubUser
