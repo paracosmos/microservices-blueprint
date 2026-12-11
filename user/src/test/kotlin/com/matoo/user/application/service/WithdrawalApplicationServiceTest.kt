@@ -3,6 +3,7 @@ package com.matoo.user.application.service
 import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
+import com.matoo.core.support.transaction.TxExecutor
 import com.matoo.user.application.port.out.SessionPort
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
@@ -11,6 +12,7 @@ import com.matoo.user.infrastructure.config.withdrawal.WithdrawalProperties
 import com.matoo.user.support.NoopTxExecutor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -103,6 +105,8 @@ class WithdrawalApplicationServiceTest {
         val held: Boolean = false,
         val lockDown: Boolean = false,
         val unlockDown: Boolean = false,
+        /** Each call suspends first, as a real store does. */
+        val suspending: Boolean = false,
     ) : SessionPort {
         val calls = mutableListOf<String>()
         val locks = mutableListOf<String>()
@@ -110,6 +114,7 @@ class WithdrawalApplicationServiceTest {
         val revoked = mutableSetOf<IdType>()
 
         override suspend fun endAll(memberId: IdType) {
+            if (suspending) yield()
             check(!endDown) { "store down" }
             if (cancelOn == "end") throw CancellationException("cancelled")
             calls += "end"
@@ -117,6 +122,7 @@ class WithdrawalApplicationServiceTest {
         }
 
         override suspend fun revokeAccess(memberId: IdType) {
+            if (suspending) yield()
             check(!revokeDown) { "store down" }
             if (cancelOn == "revoke") throw CancellationException("cancelled")
             calls += "revoke"
@@ -124,6 +130,7 @@ class WithdrawalApplicationServiceTest {
         }
 
         override suspend fun reinstateAccess(memberId: IdType) {
+            if (suspending) yield()
             check(!reinstateDown) { "store down" }
             if (cancelOn == "reinstate") throw CancellationException("cancelled")
             calls += "reinstate"
@@ -131,6 +138,7 @@ class WithdrawalApplicationServiceTest {
         }
 
         override suspend fun lock(memberId: IdType): String? {
+            if (suspending) yield()
             check(!lockDown) { "store down" }
             if (cancelOn == "lock") throw CancellationException("cancelled")
             if (held) return null
@@ -142,19 +150,31 @@ class WithdrawalApplicationServiceTest {
             memberId: IdType,
             token: String,
         ) {
+            if (suspending) yield()
             check(!unlockDown) { "store down" }
             locks += "unlock $token"
         }
     }
 
+    /** Runs the block as is after suspending, as the real executor does when it switches threads. */
+    private class SuspendingTxExecutor : TxExecutor {
+        override suspend fun <T> tx(block: () -> T): T {
+            yield()
+            return block()
+        }
+
+        override suspend fun <T> readTx(block: () -> T): T = tx(block)
+    }
+
     private fun service(
         users: Users,
         sessions: Sessions = Sessions(),
+        tx: TxExecutor = NoopTxExecutor(),
     ) = WithdrawalApplicationService(
         users,
         users,
         sessions,
-        NoopTxExecutor(),
+        tx,
         WithdrawalProperties(withdrawnMemberDays = 30),
         Clock.fixed(now, ZoneOffset.UTC),
     )
@@ -225,6 +245,20 @@ class WithdrawalApplicationServiceTest {
 
             service(users, Sessions(unlockDown = true)).withdraw("u-4")
             assertTrue("u-4" in users.withdrawnAt, "a lock left behind expires on its own")
+        }
+
+    @Test
+    fun `withdrawal and restore through stores that suspend`() =
+        runBlocking {
+            val users = Users()
+            val sessions = Sessions(suspending = true)
+            val suspending = service(users, sessions, SuspendingTxExecutor())
+            suspending.withdraw("u-1")
+            users.withdrawnAt["u-1"] = now
+            assertTrue(suspending.restore("u-1"))
+            assertFalse(suspending.restore("u-1"))
+            assertTrue(sessions.revoked.isEmpty())
+            assertEquals(List(3) { listOf("lock", "unlock token") }.flatten(), sessions.locks)
         }
 
     @Test

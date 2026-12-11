@@ -52,7 +52,6 @@ class WithdrawalApplicationService(
     }
 
     /** Withdraws in the database; an infrastructure failure takes the member off the revocation list again. */
-    @Suppress("TooGenericExceptionCaught")
     private suspend fun deleteOrReinstate(userId: IdType): Boolean {
         val result = runCatching { txExecutor.tx { userCommandPort.deleteById(userId) } }
         val failure = result.exceptionOrNull()
