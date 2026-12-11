@@ -1,6 +1,6 @@
 package com.matoo.board.adapter.`in`.cli
 
-import com.matoo.board.application.port.`in`.PostSearchUseCase
+import com.matoo.board.application.port.`in`.PostIndexUseCase
 import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
 import org.springframework.boot.ApplicationArguments
@@ -37,7 +37,7 @@ object Command {
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class ReindexSearchCommand(
-    private val searchUseCase: PostSearchUseCase,
+    private val indexUseCase: PostIndexUseCase,
     private val context: ConfigurableApplicationContext,
 ) : ApplicationRunner {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -45,7 +45,7 @@ class ReindexSearchCommand(
     override fun run(args: ApplicationArguments) {
         if (Command.current() != Command.REINDEX_SEARCH) return
         val code =
-            runCatching { runBlocking { searchUseCase.rebuild() } }
+            runCatching { runBlocking { indexUseCase.rebuild() } }
                 .onSuccess { log.info("search index rebuilt: posts={}", it) }
                 .onFailure { log.error("search index rebuild failed: {}", it.message) }
                 .fold({ 0 }, { 1 })

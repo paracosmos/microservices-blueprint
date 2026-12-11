@@ -2,7 +2,7 @@ package com.matoo.board.application.service.post
 
 import com.matoo.board.application.port.out.CommentCommandPort
 import com.matoo.board.application.port.out.PostCommandPort
-import com.matoo.board.application.port.out.PostQueryPort
+import com.matoo.board.application.port.out.PostLoadPort
 import com.matoo.board.domain.model.Comment
 import com.matoo.board.domain.model.Post
 import com.matoo.board.testsupport.FakeMemberPort
@@ -27,7 +27,7 @@ import kotlin.test.assertNull
 class PostServiceCascadeDeleteTest {
     private class FakePostPorts(
         private val stored: Post?,
-    ) : PostQueryPort,
+    ) : PostLoadPort,
         PostCommandPort {
         var deletedId: IdType? = null
 

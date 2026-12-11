@@ -1,8 +1,8 @@
 package com.matoo.board.adapter.`in`.web.dto
 
+import com.matoo.board.application.model.CommentView
 import com.matoo.board.application.model.Page
-import com.matoo.board.domain.model.Comment
-import com.matoo.board.domain.model.Post
+import com.matoo.board.application.model.PostView
 import io.swagger.v3.oas.annotations.media.Schema
 
 private const val NICKNAME_NOTE =
@@ -19,11 +19,8 @@ data class PostResponse(
     val createdAt: Long,
 ) {
     companion object {
-        /** [nicknames] maps author ids to their current nicknames. */
-        fun from(
-            post: Post,
-            nicknames: Map<String, String>,
-        ) = PostResponse(post.postId, post.userId, nicknames[post.userId], post.title, post.content, post.createdAt.epochMillis())
+        fun from(post: PostView) =
+            PostResponse(post.id, post.authorId, post.authorNickname, post.title, post.content, post.createdAt.toEpochMilli())
     }
 }
 
@@ -37,17 +34,8 @@ data class CommentResponse(
     val createdAt: Long,
 ) {
     companion object {
-        /** [nicknames] maps author ids to their current nicknames. */
-        fun from(
-            comment: Comment,
-            nicknames: Map<String, String>,
-        ) = CommentResponse(
-            comment.commentId,
-            comment.userId,
-            nicknames[comment.userId],
-            comment.content,
-            comment.createdAt.epochMillis(),
-        )
+        fun from(comment: CommentView) =
+            CommentResponse(comment.id, comment.authorId, comment.authorNickname, comment.body, comment.createdAt.toEpochMilli())
     }
 }
 
@@ -65,6 +53,3 @@ data class PageResponse<T>(
         ) = PageResponse(page.items.map(map), page.page, page.size, page.totalElements)
     }
 }
-
-// Stored rows always carry createdAt; a missing one is a bug, not an empty value.
-private fun java.time.Instant?.epochMillis(): Long = checkNotNull(this) { "createdAt is not set" }.toEpochMilli()

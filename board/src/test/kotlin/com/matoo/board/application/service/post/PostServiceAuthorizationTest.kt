@@ -2,7 +2,7 @@ package com.matoo.board.application.service.post
 
 import com.matoo.board.application.port.out.CommentCommandPort
 import com.matoo.board.application.port.out.PostCommandPort
-import com.matoo.board.application.port.out.PostQueryPort
+import com.matoo.board.application.port.out.PostLoadPort
 import com.matoo.board.domain.model.Comment
 import com.matoo.board.domain.model.Post
 import com.matoo.board.testsupport.FakeMemberPort
@@ -27,7 +27,7 @@ import kotlin.test.assertTrue
 class PostServiceAuthorizationTest {
     private class FakePorts(
         private val stored: Post?,
-    ) : PostQueryPort,
+    ) : PostLoadPort,
         PostCommandPort {
         val saved = mutableListOf<Post>()
         var deletedId: IdType? = null
@@ -150,15 +150,13 @@ class PostServiceAuthorizationTest {
     fun `update by the owner applies changes and saves`() {
         val ports = FakePorts(ownedPost())
 
-        val result =
-            runBlocking {
-                service(ports).update("post-1", userId = "owner", title = "new title", content = "new content")
-            }
+        runBlocking {
+            service(ports).update("post-1", userId = "owner", title = "new title", content = "new content")
+        }
 
+        val result = ports.saved.single()
         assertEquals("new title", result.title)
         assertEquals("new content", result.content)
         assertEquals("owner", result.userId)
-        assertEquals(1, ports.saved.size)
-        assertEquals("new title", ports.saved.single().title)
     }
 }

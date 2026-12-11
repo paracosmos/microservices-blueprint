@@ -1,10 +1,10 @@
 package com.matoo.board.application.service.search
 
+import com.matoo.board.application.model.CommentView
+import com.matoo.board.application.model.PostView
 import com.matoo.board.application.port.out.PostReadPort
 import com.matoo.board.application.port.out.PostSearchPort
 import com.matoo.board.application.port.out.SearchUnavailableException
-import com.matoo.board.domain.model.Comment
-import com.matoo.board.domain.model.Post
 import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
@@ -19,17 +19,21 @@ import kotlin.test.assertTrue
 
 class PostSearchServiceTest {
     private class Db(
-        vararg posts: Post,
+        vararg posts: PostView,
     ) : PostReadPort {
-        val posts = posts.associateBy { it.postId }.toSortedMap()
+        val posts = posts.associateBy { it.id }.toSortedMap()
 
-        override fun findPost(postId: IdType): Post? = posts[postId]
+        override fun findPost(postId: IdType): PostView? = posts[postId]
+
+        override fun postExists(postId: IdType): Boolean = postId in posts
+
+        override fun findComment(commentId: IdType): CommentView? = null
 
         override fun findPosts(
             limit: Int,
             offset: Long,
             createdAt: DateRange?,
-        ): List<Post> = posts.values.toList()
+        ): List<PostView> = posts.values.toList()
 
         override fun countPosts(createdAt: DateRange?): Long = posts.size.toLong()
 
@@ -37,22 +41,22 @@ class PostSearchServiceTest {
             postId: IdType,
             limit: Int,
             offset: Long,
-        ): List<Comment> = emptyList()
+        ): List<CommentView> = emptyList()
 
         override fun countComments(postId: IdType): Long = 0
 
-        override fun findPostsByIds(ids: Collection<IdType>): List<Post> = ids.mapNotNull { posts[it] }
+        override fun findPostsByIds(ids: Collection<IdType>): List<PostView> = ids.mapNotNull { posts[it] }
 
         override fun findPostsAfter(
             after: IdType?,
             limit: Int,
-        ): List<Post> = posts.values.filter { after == null || it.postId > after }.take(limit)
+        ): List<PostView> = posts.values.filter { after == null || it.id > after }.take(limit)
     }
 
     private class Engine(
         var hits: List<String> = emptyList(),
     ) : PostSearchPort {
-        val docs = mutableMapOf<String, Post>()
+        val docs = mutableMapOf<String, PostView>()
         val removed = mutableListOf<String>()
         var down = false
         var failBackfill = false
@@ -64,9 +68,9 @@ class PostSearchServiceTest {
             if (down) throw SearchUnavailableException("down")
         }
 
-        override suspend fun upsert(posts: List<Post>) {
+        override suspend fun upsert(posts: List<PostView>) {
             up()
-            posts.forEach { docs[it.postId] = it }
+            posts.forEach { docs[it.id] = it }
         }
 
         override suspend fun remove(ids: List<String>) {
@@ -87,9 +91,9 @@ class PostSearchServiceTest {
 
         override suspend fun beginRebuild(): String = "posts-2"
 
-        override suspend fun backfill(posts: List<Post>) {
+        override suspend fun backfill(posts: List<PostView>) {
             if (failBackfill) throw SearchUnavailableException("bulk failed")
-            posts.forEach { docs.putIfAbsent(it.postId, it) }
+            posts.forEach { docs.putIfAbsent(it.id, it) }
         }
 
         override suspend fun finishRebuild(index: String) {
@@ -101,17 +105,18 @@ class PostSearchServiceTest {
         }
     }
 
-    private fun post(id: String) = Post(postId = id, userId = "u-1", title = "t $id", content = "c", createdAt = Instant.EPOCH)
+    private fun post(id: String) =
+        PostView(id = id, authorId = "u-1", authorNickname = null, title = "t $id", content = "c", createdAt = Instant.EPOCH)
 
     @Test
-    fun `results come from the database in engine order and a gone post is dropped and removed`() =
+    fun `results come from the database in engine order and a gone post is skipped, not removed`() =
         runBlocking {
             val engine = Engine(hits = listOf("p-2", "gone", "p-1", "p-2"))
             val service = PostSearchService(Db(post("p-1"), post("p-2")), engine, NoopTxExecutor())
             val page = service.search(" hello ", 1, 10)
-            assertEquals(listOf("p-2", "p-1"), page.items.map { it.postId })
+            assertEquals(listOf("p-2", "p-1"), page.items.map { it.id })
             assertEquals(10 to 10, engine.lastWindow)
-            assertEquals(listOf("gone"), engine.removed)
+            assertEquals(emptyList(), engine.removed, "a query changes nothing")
         }
 
     @Test

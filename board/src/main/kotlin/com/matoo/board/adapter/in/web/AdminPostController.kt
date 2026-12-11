@@ -33,8 +33,8 @@ class AdminPostController(
         @PathVariable postId: String,
     ): ResponseEntity<Unit> {
         val adminId = AdminGuard.requireAdmin(userId, role)
-        val post = adminPostUseCase.remove(postId)
-        log.info("admin removed a post: post_id={} author_id={} admin_id={}", postId, post.userId, adminId)
+        val authorId = adminPostUseCase.remove(postId)
+        log.info("admin removed a post: post_id={} author_id={} admin_id={}", postId, authorId, adminId)
         return ResponseEntity.noContent().build()
     }
 }

@@ -1,20 +1,20 @@
 package com.matoo.board.application.port.`in`
 
-import com.matoo.board.domain.model.Post
-
+/** Command side: changes posts. Results are read back through [BoardQueryUseCase]. */
 interface PostUseCase {
+    /** Returns the new post's id. */
     suspend fun create(
         userId: String,
         title: String,
         content: String,
-    ): Post
+    ): String
 
     suspend fun update(
         postId: String,
         userId: String,
         title: String,
         content: String,
-    ): Post
+    )
 
     suspend fun delete(
         postId: String,

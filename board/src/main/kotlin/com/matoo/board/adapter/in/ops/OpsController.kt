@@ -1,6 +1,6 @@
 package com.matoo.board.adapter.`in`.ops
 
-import com.matoo.board.application.port.`in`.PostSearchUseCase
+import com.matoo.board.application.port.`in`.PostIndexUseCase
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import io.swagger.v3.oas.annotations.Hidden
@@ -20,7 +20,7 @@ import java.security.MessageDigest
 @Hidden
 @RestController
 class OpsController(
-    private val searchUseCase: PostSearchUseCase,
+    private val indexUseCase: PostIndexUseCase,
     @Value("\${admin.job-token:}") jobToken: String,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -31,7 +31,7 @@ class OpsController(
         @RequestHeader(HttpHeaders.AUTHORIZATION, required = false) authorization: String?,
     ): Reindexed {
         requireJobToken(authorization)
-        val posts = searchUseCase.rebuild()
+        val posts = indexUseCase.rebuild()
         log.info("search index rebuilt: posts={}", posts)
         return Reindexed(posts)
     }

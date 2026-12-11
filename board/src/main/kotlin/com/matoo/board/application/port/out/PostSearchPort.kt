@@ -1,6 +1,6 @@
 package com.matoo.board.application.port.out
 
-import com.matoo.board.domain.model.Post
+import com.matoo.board.application.model.PostView
 
 /**
  * The search engine. Writes go to the index searches read from, except during a rebuild, when they
@@ -8,7 +8,7 @@ import com.matoo.board.domain.model.Post
  */
 interface PostSearchPort {
     /** Adds or replaces documents. */
-    suspend fun upsert(posts: List<Post>)
+    suspend fun upsert(posts: List<PostView>)
 
     /** Removes documents; a missing one is not an error. */
     suspend fun remove(ids: List<String>)
@@ -24,7 +24,7 @@ interface PostSearchPort {
     suspend fun beginRebuild(): String
 
     /** Adds documents to the new index unless a write already put them there. */
-    suspend fun backfill(posts: List<Post>)
+    suspend fun backfill(posts: List<PostView>)
 
     /** Sends searches to [index] and deletes the older indexes. */
     suspend fun finishRebuild(index: String)

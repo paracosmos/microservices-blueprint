@@ -90,7 +90,7 @@ storage:
     access-key-id: ${APP__STORAGE__S3__ACCESS_KEY_ID:}
     secret-access-key: ${APP__STORAGE__S3__SECRET_ACCESS_KEY:}
 
-# Post search: a search-engine index (OpenSearch) kept from board.events, a CQRS read model.
+# Post search: a search-engine index (OpenSearch), a projection kept from board.events.
 # Off by default (APP__SEARCH__ENABLED): the search endpoint answers 503. On with no URL, startup fails.
 # analyzer: nori (Korean, needs the analysis-nori plugin), icu (managed services without nori), standard.
 search:

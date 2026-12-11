@@ -1,8 +1,6 @@
 package com.matoo.board.adapter.`in`.ops
 
-import com.matoo.board.application.model.Page
-import com.matoo.board.application.port.`in`.PostSearchUseCase
-import com.matoo.board.domain.model.Post
+import com.matoo.board.application.port.`in`.PostIndexUseCase
 import com.matoo.core.support.exception.GlobalExceptionHandler
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpHeaders
@@ -10,14 +8,8 @@ import org.springframework.test.web.reactive.server.WebTestClient
 import kotlin.test.assertEquals
 
 class OpsControllerTest {
-    private class Rebuild : PostSearchUseCase {
+    private class Rebuild : PostIndexUseCase {
         var calls = 0
-
-        override suspend fun search(
-            text: String,
-            page: Int,
-            size: Int,
-        ): Page<Post> = error("unused")
 
         override suspend fun indexPost(postId: String) = Unit
 

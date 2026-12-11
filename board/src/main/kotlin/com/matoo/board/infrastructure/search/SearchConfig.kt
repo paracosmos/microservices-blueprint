@@ -5,7 +5,7 @@ import com.matoo.board.adapter.`in`.event.BoardSearchRedisListener
 import com.matoo.board.adapter.`in`.event.PostChangedHandler
 import com.matoo.board.adapter.out.search.DisabledPostSearch
 import com.matoo.board.adapter.out.search.OpenSearchAdapter
-import com.matoo.board.application.port.`in`.PostSearchUseCase
+import com.matoo.board.application.port.`in`.PostIndexUseCase
 import com.matoo.board.application.port.out.PostSearchPort
 import com.matoo.core.event.EventDispatcher
 import com.matoo.core.event.EventsProperties
@@ -97,12 +97,12 @@ class SearchConfig(
     fun searchEventsListener(
         connectionFactory: ConnectionFactory,
         rabbitTemplate: RabbitTemplate,
-        searchUseCase: PostSearchUseCase,
+        indexUseCase: PostIndexUseCase,
     ): SimpleMessageListenerContainer =
         AmqpConsumers.listener(
             connectionFactory,
             rabbitTemplate,
-            searchDispatcher(searchUseCase),
+            searchDispatcher(indexUseCase),
             EventStreams.BOARD_EVENTS,
             GROUP,
             events.amqp.prefetch,
@@ -110,7 +110,7 @@ class SearchConfig(
         )
 
     /** Only the indexer's handler: the other handlers belong to the user.events consumer. */
-    fun searchDispatcher(searchUseCase: PostSearchUseCase): EventDispatcher = EventDispatcher(listOf(PostChangedHandler(searchUseCase)))
+    fun searchDispatcher(indexUseCase: PostIndexUseCase): EventDispatcher = EventDispatcher(listOf(PostChangedHandler(indexUseCase)))
 
     companion object {
         /** The indexer's consumer group on board.events. */

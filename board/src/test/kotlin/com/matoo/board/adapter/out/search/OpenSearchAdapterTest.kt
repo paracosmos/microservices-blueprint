@@ -1,6 +1,6 @@
 package com.matoo.board.adapter.out.search
 
-import com.matoo.board.domain.model.Post
+import com.matoo.board.application.model.PostView
 import com.matoo.board.infrastructure.search.SearchConfig
 import com.matoo.board.infrastructure.search.SearchProperties
 import kotlinx.coroutines.reactor.awaitSingle
@@ -43,7 +43,14 @@ class OpenSearchAdapterTest {
         id: String,
         title: String,
         content: String,
-    ) = Post(postId = id, userId = "a", title = title, content = content, createdAt = Instant.ofEpochMilli(1_700_000_000_000))
+    ) = PostView(
+        id = id,
+        authorId = "a",
+        authorNickname = null,
+        title = title,
+        content = content,
+        createdAt = Instant.ofEpochMilli(1_700_000_000_000),
+    )
 
     /** Runs against a real engine when TEST_OPENSEARCH_URL is set (no credentials), with the standard analyzer. */
     @Test

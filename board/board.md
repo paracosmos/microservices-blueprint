@@ -3,8 +3,16 @@ com.matoo.board
 │
 ├─ adapter
 │   ├─ in
+│   │   ├─ cli
+│   │   │   └─ Command.kt
+│   │   ├─ event
+│   │   │   ├─ BoardRedisEventListener.kt
+│   │   │   ├─ BoardSearchRedisListener.kt
+│   │   │   ├─ MemberChangedHandler.kt
+│   │   │   └─ PostChangedHandler.kt
+│   │   ├─ ops
+│   │   │   └─ OpsController.kt
 │   │   ├─ scheduler
-│   │   │   ├─ OutboxRelayRunner.kt
 │   │   │   └─ PendingFileSweepRunner.kt
 │   │   └─ web
 │   │       ├─ AdminPostController.kt
@@ -21,11 +29,12 @@ com.matoo.board
 │       │   └─ dto
 │       │       └─ SignedUploadResponse.kt
 │       ├─ event
-│       │   ├─ amqp
-│       │   │   └─ AmqpEventPublisher.kt
-│       │   └─ redis
-│       │       └─ RedisEventPublisher.kt
+│       │   └─ amqp
 │       ├─ persistence
+│       │   ├─ author
+│       │   │   ├─ AuthorProfilePersistenceAdapter.kt
+│       │   │   ├─ MemberProfileEntity.kt
+│       │   │   └─ MemberProfileJpaRepository.kt
 │       │   ├─ comment
 │       │   │   ├─ CommentEntity.kt
 │       │   │   ├─ CommentJpaRepository.kt
@@ -37,9 +46,6 @@ com.matoo.board
 │       │   │   ├─ FileMapper.kt
 │       │   │   └─ FilePersistenceAdapter.kt
 │       │   ├─ outbox
-│       │   │   ├─ OutboxEventEntity.kt
-│       │   │   ├─ OutboxJpaRepository.kt
-│       │   │   └─ OutboxPersistenceAdapter.kt
 │       │   └─ post
 │       │       ├─ PostEntity.kt
 │       │       ├─ PostJpaRepository.kt
@@ -47,16 +53,21 @@ com.matoo.board
 │       │       ├─ PostQueryDslAdapter.kt
 │       │       └─ PostRepositoryAdapter.kt
 │       ├─ redis
-│       │   └─ MemberRevocationRedisAdapter.kt  (refuses withdrawn members)
+│       │   └─ MemberRevocationRedisAdapter.kt
+│       ├─ search
+│       │   ├─ DisabledPostSearch.kt
+│       │   └─ OpenSearchAdapter.kt
 │       └─ storage
 │           ├─ S3StorageAdapter.kt
 │           └─ SupabaseStorageAdapter.kt
 │
 ├─ application
 │   ├─ model
+│   │   ├─ AuthorSnapshot.kt
 │   │   ├─ FileInfo.kt
-│   │   ├─ OutboxEvent.kt
+│   │   ├─ InvalidSnapshotException.kt
 │   │   ├─ Page.kt
+│   │   ├─ PostView.kt
 │   │   ├─ PresignCommand.kt
 │   │   ├─ PresignResult.kt
 │   │   ├─ StoredObjectHead.kt
@@ -64,34 +75,39 @@ com.matoo.board
 │   ├─ port
 │   │   ├─ in
 │   │   │   ├─ AdminPostUseCase.kt
+│   │   │   ├─ AuthorUseCase.kt
 │   │   │   ├─ BoardQueryUseCase.kt
 │   │   │   ├─ CommentUseCase.kt
 │   │   │   ├─ FileUseCase.kt
+│   │   │   ├─ PostIndexUseCase.kt
+│   │   │   ├─ PostSearchUseCase.kt
 │   │   │   └─ PostUseCase.kt
 │   │   └─ out
+│   │       ├─ AuthorProfilePort.kt
 │   │       ├─ CommentCommandPort.kt
-│   │       ├─ CommentQueryPort.kt
-│   │       ├─ EventStreamPort.kt
 │   │       ├─ MemberPort.kt
-│   │       ├─ OutboxPort.kt
 │   │       ├─ PostCommandPort.kt
-│   │       ├─ PostQueryPort.kt
+│   │       ├─ PostLoadPort.kt
 │   │       ├─ PostReadPort.kt
+│   │       ├─ PostSearchPort.kt
 │   │       └─ file
 │   │           ├─ FileCommandPort.kt
 │   │           ├─ FileQueryPort.kt
 │   │           └─ FileStoragePort.kt
 │   └─ service
+│       ├─ AuthorService.kt
 │       ├─ BoardQueryService.kt
 │       ├─ comment
 │       │   └─ CommentService.kt
 │       ├─ file
 │       │   └─ FileService.kt
 │       ├─ outbox
-│       │   └─ OutboxRelayService.kt
-│       └─ post
-│           ├─ AdminPostService.kt
-│           └─ PostService.kt
+│       ├─ post
+│       │   ├─ AdminPostService.kt
+│       │   ├─ PostEvents.kt
+│       │   └─ PostService.kt
+│       └─ search
+│           └─ PostSearchService.kt
 │
 ├─ domain
 │   └─ model
@@ -109,8 +125,10 @@ com.matoo.board
     │   ├─ BoardModuleConfig.kt
     │   ├─ BrokerConfig.kt
     │   ├─ OpenApiConfig.kt
-    │   ├─ OutboxProperties.kt
     │   └─ QueryDslConfig.kt
+    ├─ search
+    │   ├─ SearchConfig.kt
+    │   └─ SearchProperties.kt
     └─ storage
         ├─ StorageConfig.kt
         ├─ StorageOffFilter.kt

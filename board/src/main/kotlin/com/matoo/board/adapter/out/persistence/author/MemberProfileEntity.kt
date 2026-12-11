@@ -6,7 +6,7 @@ import jakarta.persistence.Id
 import jakarta.persistence.Table
 import java.time.Instant
 
-/** A row of the member_profiles read model; written only through [MemberProfileJpaRepository]'s conditional queries. */
+/** A row of the author copy (member_profiles); written only through [MemberProfileJpaRepository]'s conditional queries. */
 @Entity
 @Table(name = "member_profiles")
 class MemberProfileEntity(

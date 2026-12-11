@@ -1,14 +1,14 @@
 package com.matoo.board.adapter.out.search
 
+import com.matoo.board.application.model.PostView
 import com.matoo.board.application.port.out.PostSearchPort
 import com.matoo.board.application.port.out.SearchUnavailableException
-import com.matoo.board.domain.model.Post
 
 /** The search engine while search is off (APP__SEARCH__ENABLED=false): every call is unavailable. */
 class DisabledPostSearch : PostSearchPort {
     private fun off(): Nothing = throw SearchUnavailableException("search is off")
 
-    override suspend fun upsert(posts: List<Post>) = off()
+    override suspend fun upsert(posts: List<PostView>) = off()
 
     override suspend fun remove(ids: List<String>) = off()
 
@@ -20,7 +20,7 @@ class DisabledPostSearch : PostSearchPort {
 
     override suspend fun beginRebuild(): String = off()
 
-    override suspend fun backfill(posts: List<Post>) = off()
+    override suspend fun backfill(posts: List<PostView>) = off()
 
     override suspend fun finishRebuild(index: String) = off()
 
