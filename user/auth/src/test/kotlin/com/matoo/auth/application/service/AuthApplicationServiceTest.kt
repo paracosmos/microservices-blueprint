@@ -106,7 +106,7 @@ class AuthApplicationServiceTest {
     private val tokens = TokenProviderPort { member -> IssuedToken("access:${member.id}:${member.role}", 900) }
 
     private val oauthClient =
-        OAuthClientPort { _, _, provider -> OAuthUserInfo(id = "ext-99", email = "oauth@example.com", provider = provider) }
+        OAuthClientPort { _, _, provider -> OAuthUserInfo(id = "ext-99", email = "oauth@example.com", provider = provider, name = "Kim") }
 
     private val members = Members()
     private val store = MemoryStore()
@@ -172,7 +172,7 @@ class AuthApplicationServiceTest {
         val e = assertFailsWith<DomainException> { runBlocking { service.oauth(bad) } }
         assertEquals(ErrorCode.BAD_REQUEST, e.errorCode)
 
-        val ok = bad.copy(codeVerifier = "a".repeat(43), name = "Kim")
+        val ok = bad.copy(codeVerifier = "a".repeat(43))
         val session = runBlocking { service.oauth(ok) }
         assertEquals("access:m-1:null", session.access.token)
         assertEquals("ext-99", members.oauthRequest?.providerUid)

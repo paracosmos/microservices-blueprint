@@ -80,7 +80,7 @@ The images are kept as run artifacts for 7 days. To deploy them from your own ma
 | `EVENTS_PROVIDER` (`rabbitmq` by default, or `redis`) | `APP__EVENTS__PROVIDER` |
 | `AMQP_URL` (`amqps://`) | `APP__EVENTS__AMQP__URL`, split into `spring.rabbitmq.*` by `AppEnvironment`; required with `rabbitmq` |
 | `APP__AUTH__JWT__PRIVATE_KEY_PEM` (optional, one line with `\n`) | As it is. Empty: generated once in `.keys/` (`scripts/gen-jwt-keys.sh`, the same script as Rust). Set it for the workflow, where `.keys/` does not persist, or every deploy signs everyone out |
-| `APP__AUTH__OAUTH__GOOGLE__*`, `APP__AUTH__OAUTH__APPLE__*` | As they are (user) |
+| `APP__AUTH__OAUTH__GOOGLE__*`, `APP__AUTH__OAUTH__GITHUB__*` | As they are (user) |
 | `OTLP_ENDPOINT`, `OTLP_AUTHORIZATION` | Sidecar: `GRAFANA_OTLP_*` for Alloy only. Direct: `APP__TELEMETRY__OTLP__*`. Sampling 1.0 |
 | `OPENSEARCH_URL` | `APP__TELEMETRY__LOG__OPENSEARCH__URL`, retention 3 days |
 | (from the keys above) | `APP__TELEMETRY__LOG__SINK`: stdout, plus otlp and opensearch when set |
@@ -92,7 +92,7 @@ The images are kept as run artifacts for 7 days. To deploy them from your own ma
 
 - The services read `APP_PROFILE`, `APP__DATABASE__URL` and `APP__EVENTS__REDIS__URL` themselves (`core/.../support/env/AppEnvironment.kt`), as the Rust services do. Without `APP_PROFILE` a service does not start.
 - A feature only one runtime has keeps its keys in both files, behind a flag that is off by default. Mail and web push go to user in both; the SES keys are not used to send by either yet.
-- Sign-in with Google and Apple is off unless `APP__AUTH__OAUTH__<PROVIDER>__ENABLED=true`; a disabled provider answers 404. An enabled provider with a missing key stops user at startup.
+- Sign-in with Google and GitHub is off unless `APP__AUTH__OAUTH__<PROVIDER>__ENABLED=true`; a disabled provider answers 404. An enabled provider with a missing key stops user at startup.
 - The flags, and the storage provider, are read at runtime, not as bean conditions: a native image fixes bean conditions at build time.
 - With separate schemas, this repository can share the Rust services' databases.
 

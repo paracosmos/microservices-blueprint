@@ -4,7 +4,7 @@ import com.matoo.core.dto.OAuthProvider
 
 enum class ProviderKey {
     GOOGLE,
-    APPLE,
+    GITHUB,
     LOCAL,
     ;
 
@@ -12,7 +12,7 @@ enum class ProviderKey {
         fun fromOAuthProvider(provider: OAuthProvider): ProviderKey =
             when (provider) {
                 OAuthProvider.GOOGLE -> GOOGLE
-                OAuthProvider.APPLE -> APPLE
+                OAuthProvider.GITHUB -> GITHUB
             }
     }
 }

@@ -11,7 +11,7 @@ class ProviderKeyConverterTest {
     @Test
     fun `providers are stored by the Rust services' names`() {
         assertEquals(
-            listOf("google", "apple", "local"),
+            listOf("google", "github", "local"),
             ProviderKey.entries.map { converter.convertToDatabaseColumn(it) },
         )
         ProviderKey.entries.forEach { assertEquals(it, converter.convertToEntityAttribute(converter.convertToDatabaseColumn(it))) }
@@ -19,6 +19,6 @@ class ProviderKeyConverterTest {
 
     @Test
     fun `an unknown stored value is an error`() {
-        assertFailsWith<IllegalArgumentException> { converter.convertToEntityAttribute("github") }
+        assertFailsWith<IllegalArgumentException> { converter.convertToEntityAttribute("apple") }
     }
 }

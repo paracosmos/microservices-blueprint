@@ -24,12 +24,21 @@ class ExternalWebClientConfig(
             .build()
 
     @Bean
-    fun appleOAuthWebClient(
-        @Value("\${apple.oauth.uri:https://appleid.apple.com}")
+    fun githubOAuthWebClient(
+        @Value("\${github.oauth.uri:https://github.com}")
+        baseUrl: String,
+    ): WebClient = externalBuilder.baseUrl(baseUrl).build()
+
+    /** GitHub's REST API, which refuses calls without a User-Agent. */
+    @Bean
+    fun githubApiWebClient(
+        @Value("\${github.oauth.api-uri:https://api.github.com}")
         baseUrl: String,
     ): WebClient =
         externalBuilder
             .baseUrl(baseUrl)
-            .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+            .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
+            .defaultHeader(HttpHeaders.USER_AGENT, "microservices-blueprint")
+            .defaultHeader("X-GitHub-Api-Version", "2026-03-10")
             .build()
 }

@@ -152,7 +152,7 @@ class UserWithdrawalPersistenceTest {
 
         assertEquals("linked", found?.userId)
         assertEquals(listOf(ProviderKey.GOOGLE), found?.providers()?.map { it.providerKey })
-        assertNull(adapter.findByIdentity(ProviderKey.APPLE, "p-linked"), "another provider")
+        assertNull(adapter.findByIdentity(ProviderKey.GITHUB, "p-linked"), "another provider")
         assertNull(adapter.findByIdentity(ProviderKey.GOOGLE, "p-gone"), "a withdrawn member")
     }
 

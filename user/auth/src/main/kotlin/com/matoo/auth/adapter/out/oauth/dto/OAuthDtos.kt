@@ -31,18 +31,23 @@ data class GoogleTokenResponse(
     val scope: String,
 )
 
-data class AppleTokenResponse(
-    @param:JsonProperty("id_token") val idToken: String,
+/** GitHub's token endpoint answers 200 with `error` when it refuses the code. */
+data class GitHubTokenResponse(
+    @param:JsonProperty("access_token") val accessToken: String? = null,
+    val error: String? = null,
 )
 
-/** Apple has sent `email_verified` both as a boolean and as a string, so it is read as text. */
-data class AppleIdTokenPayload(
-    val iss: String,
-    val aud: String,
-    val sub: String,
-    val exp: Long,
-    val email: String? = null,
-    @param:JsonProperty("email_verified") val emailVerified: String? = null,
+data class GitHubUser(
+    val id: Long,
+    val login: String,
+    val name: String? = null,
+    @param:JsonProperty("avatar_url") val avatarUrl: String? = null,
+)
+
+data class GitHubEmail(
+    val email: String,
+    val primary: Boolean,
+    val verified: Boolean,
 )
 
 data class GoogleIdTokenPayload(

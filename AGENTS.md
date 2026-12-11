@@ -11,7 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | Module  | Package          | Port | Role |
 |---------|------------------|------|------|
 | `core`  | `com.matoo.core` | —    | Shared library (no bootJar) — events, ports, JWT, tracing, logging, exception handling, WebClient config |
-| `auth`  | `com.matoo.auth` | —    | Library (no bootJar) packaged into `user` — login, OAuth (Google, Apple), token issuance, JWKS |
+| `auth`  | `com.matoo.auth` | —    | Library (no bootJar) packaged into `user` — login, OAuth (Google, GitHub), token issuance, JWKS |
 | `user`  | `com.matoo.user` | 8082 | Users, terms, email (SMTP), web push; hosts `auth` |
 | `board` | `com.matoo.board`| 8083 | Posts, comments, file uploads (S3/Supabase), commands and queries split (command services with `PostLoadPort`, `BoardQueryService` with `PostReadPort` views), author copy (member nicknames kept from user's events, Event-Carried State Transfer), post search (OpenSearch index kept from its own events, `APP__SEARCH__*`) |
 

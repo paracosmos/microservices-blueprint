@@ -86,6 +86,17 @@ Clean up:
 docker compose -f deploy/compose/dev.yml down -v
 ```
 
+### 3-1a. Google and GitHub sign-in (optional)
+
+Both are off by default; a disabled provider answers 404 on `/api/v1/auth/oauth/<provider>`. Turned on with a key missing, user stops at startup.
+
+| Provider | Turn on with | Also required |
+|---|---|---|
+| Google | `APP__AUTH__OAUTH__GOOGLE__ENABLED=true` | `..._CLIENT_ID`, `..._CLIENT_SECRET`, `..._REDIRECT_URI` |
+| GitHub | `APP__AUTH__OAUTH__GITHUB__ENABLED=true` | `..._CLIENT_ID`, `..._CLIENT_SECRET`, `..._REDIRECT_URI` |
+
+Google needs an OAuth client (web application) in the Google Cloud console; GitHub needs an OAuth app (Settings > Developer settings > OAuth Apps). The front end starts the sign-in, so the redirect URI is `<web origin>/api/auth/oauth/<provider>/callback`, registered with the provider and set in `REDIRECT_URI`; a GitHub OAuth app takes one callback URL, so use one app per environment. The front end sends a `state` and a PKCE challenge (S256), checks the `state` on the way back and posts `{"code", "codeVerifier"}`. GitHub has no ID token for OAuth apps, so user reads the numeric account id (`GET /user`) and the primary verified email (`GET /user/emails`, scope `user:email`) and keeps no GitHub token; without a verified primary email the sign-in answers 401. The same keys and behaviour as the Rust services. Upgrading removes Apple identities (migration V12), since Sign in with Apple is gone.
+
 ### 3-2. Admin accounts
 
 There is no default admin account and no API that grants the role. Pick one of three ways; the member signs in again (or refreshes) and the access token gets `"role":"admin"`.
