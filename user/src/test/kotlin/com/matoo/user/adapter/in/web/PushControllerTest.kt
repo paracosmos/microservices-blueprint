@@ -34,6 +34,7 @@ class PushControllerTest {
             userId: String,
             title: String,
             body: String,
+            url: String?,
         ) {
             calls.add("send $userId $title")
         }

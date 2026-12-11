@@ -108,6 +108,7 @@ class CommentNotificationApplicationService(
                 userId = postAuthorId,
                 title = "댓글이 달렸어요",
                 body = "$commenterName 님이 댓글을 남겼습니다.",
+                url = "/posts/$postId",
             )
         } catch (e: Exception) {
             logger.warn(

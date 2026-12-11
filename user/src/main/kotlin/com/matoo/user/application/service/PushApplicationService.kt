@@ -68,6 +68,7 @@ class PushApplicationService(
         userId: String,
         title: String,
         body: String,
+        url: String?,
     ) {
         val targets =
             txExecutor.readTx {
@@ -79,7 +80,14 @@ class PushApplicationService(
                 }
             }
         if (targets.isEmpty()) return
-        val payload = objectMapper.writeValueAsString(mapOf("title" to title, "body" to body))
+        val payload =
+            objectMapper.writeValueAsString(
+                buildMap {
+                    put("title", title)
+                    put("body", body)
+                    if (url != null) put("url", url)
+                },
+            )
         val outcomes =
             coroutineScope {
                 targets
