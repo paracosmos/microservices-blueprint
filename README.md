@@ -44,7 +44,7 @@ package tree in its own `*.md` (`user/auth/auth.md`, `user/user.md`, `board/boar
 - Java 21, Kotlin 2.5, Spring Boot 4.2 (no Spring Cloud)
 - Reactive web: Spring WebFlux and Kotlin coroutines
 - Persistence: JPA/Hibernate over PostgreSQL, schema by Flyway at startup; board reads use QueryDSL
-- Events: transactional outbox in board's database, relayed to Redis Streams (`core.event.*`); delivery is at least once, so consumers deduplicate
+- Events: transactional outbox in board's database, relayed to RabbitMQ (AMQP; Redis Streams with `events.provider: redis`, `core.event.*`); delivery is at least once, so consumers deduplicate
 - Edge: Envoy verifies RS256 access tokens against user's JWKS (`/.well-known/jwks.json`)
 - Images: JVM (local, Kubernetes); GraalVM native image for fly.io (Spring AOT, Native Build Tools)
 - Build: Gradle multi-project, version catalog in `gradle/libs.versions.toml`, dependency verification (sha256)
@@ -76,7 +76,7 @@ git submodule update --init --remote   # in an existing clone; --remote takes th
 
 ```bash
 ./gradlew build                                              # tests, ktlint, detekt, ArchUnit
-docker compose -f deploy/compose/dev.yml up -d --wait        # PostgreSQL, Redis, Envoy (:8080)
+docker compose -f deploy/compose/dev.yml up -d --wait        # PostgreSQL, RabbitMQ, Redis, Envoy (:8080)
 set -a; . ./.env; set +a                                     # the services read env vars, not .env
 ./gradlew :user:bootRun --args=--spring.profiles.active=local
 ./gradlew :board:bootRun --args=--spring.profiles.active=local

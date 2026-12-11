@@ -46,6 +46,9 @@ object EventSerde {
     /** The event type of an envelope, or null when the JSON is not one. */
     fun eventType(json: String): String? = runCatching { mapper.readTree(json).get("eventType")?.asString() }.getOrNull()
 
+    /** The event id of an envelope, or null when the JSON is not one. */
+    fun eventId(json: String): String? = runCatching { mapper.readTree(json).get("eventId")?.asString() }.getOrNull()
+
     fun <T : EventDto> deserializeEnvelope(
         json: String,
         dataType: Class<T>,

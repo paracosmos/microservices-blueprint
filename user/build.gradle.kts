@@ -28,6 +28,7 @@ dependencies {
     implementation(libs.bundles.springFramework)
 
     implementation("org.springframework.boot:spring-boot-starter-data-redis-reactive")
+    implementation("org.springframework.boot:spring-boot-starter-rabbitmq")
 
     // openapi (swagger)
     implementation("org.springdoc:springdoc-openapi-starter-webflux-ui:${property("springdoc")}")

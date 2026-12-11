@@ -13,3 +13,8 @@ server:
   # fly's private network (6PN) is IPv6; "::" accepts IPv6 and IPv4, which
   # covers both <app>.internal and Flycast addresses.
   address: "::"
+
+# CloudAMQP's free plan runs LavinMQ, which has no quorum queues.
+events:
+  amqp:
+    queue-type: ${APP__EVENTS__AMQP__QUEUE_TYPE:classic}

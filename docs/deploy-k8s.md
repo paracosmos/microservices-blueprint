@@ -10,7 +10,7 @@ The entry point is the Envoy that Envoy Gateway creates. It does the same job as
 |---|---|
 | `services.yaml` | A Deployment + Service per service. Probes `/actuator/health/liveness`, `/actuator/health/readiness`. Non-root (65532), read-only root filesystem (only `/tmp` as `emptyDir`), capabilities dropped |
 | `gateway.yaml` | Gateway (`matoo.local`:80), two HTTPRoutes (`-public`: token optional, `-members`: token required), a SecurityPolicy for each (JWT, claims `sub` -> `x-user-id` and `role` -> `x-user-role`, CORS), ClientTrafficPolicy (early `x-user-id` and `x-user-role` removal), HTTPRouteFilter (404 for internal paths) |
-| `networkpolicy.yaml` | Deny by default, then allow only the needed paths. Ingress: Envoy Gateway namespace -> user, board HTTP; board -> user gRPC. Egress: DNS, service to service, and external database, Redis, 443 and 587 only |
+| `networkpolicy.yaml` | Deny by default, then allow only the needed paths. Ingress: Envoy Gateway namespace -> user, board HTTP; board -> user gRPC. Egress: DNS, service to service, and external database, Redis, AMQP, 443 and 587 only |
 | `pdb.yaml` | A PodDisruptionBudget (`minAvailable: 1`) for services with two or more replicas |
 | `hpa.yaml` | An HPA (`autoscaling/v2`, CPU 70%) only when `autoscaling.enabled=true`. Off by default. Needs metrics-server |
 
@@ -21,7 +21,7 @@ Each service runs its own database migration with Flyway at startup. There is no
 The defaults follow the configurations the official Kubernetes docs recommend ([Pod Security Standards](https://kubernetes.io/docs/concepts/security/pod-security-standards/), [NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/), [PodDisruptionBudget](https://kubernetes.io/docs/tasks/run-application/configure-pdb/)).
 
 - **Pod Security Admission `restricted`**: `scripts/k8s/deploy.sh` labels the namespace `pod-security.kubernetes.io/enforce=restricted` (Argo CD uses `managedNamespaceMetadata`). Services run non-root (65532), with no privilege escalation, capabilities dropped, seccomp `RuntimeDefault` and a read-only root filesystem. Logs go to stdout only (`core/src/main/resources/logback-spring.xml`).
-- **NetworkPolicy**: the CNI enforces it. minikube's default CNI does not, so create the cluster with `--cni=calico`. `deploy.sh` takes the external ports from the database and Redis URLs in `.env.k8s`. With Argo CD, write them in `networkPolicy.externalEgressPorts` in `deploy/argocd/application.yaml`.
+- **NetworkPolicy**: the CNI enforces it. minikube's default CNI does not, so create the cluster with `--cni=calico`. `deploy.sh` takes the external ports from the database, Redis and AMQP URLs in `.env.k8s`. With Argo CD, write them in `networkPolicy.externalEgressPorts` in `deploy/argocd/application.yaml`.
 - **Two replicas + PDB + topologySpread**: each service runs two pods spread across nodes and zones. minikube has one node, so `ScheduleAnyway` is the default; on a multi-zone cluster, switch to `topologySpread.whenUnsatisfiable=DoNotSchedule`.
 - **HPA**: off by default. When on, the Deployment's `replicas` is not rendered.
 - **Shutdown**: `server.shutdown: graceful`, 30 seconds per phase. In-flight requests finish before the pod goes down.
@@ -37,10 +37,10 @@ minikube addons enable registry
 # Envoy Gateway (with the Gateway API CRDs) and the GatewayClass, once per cluster
 helm install eg oci://docker.io/envoyproxy/gateway-helm --version v1.10.0 -n envoy-gateway-system --create-namespace
 kubectl apply -f deploy/k8s/gatewayclass.yaml
-cp .env.k8s.sample .env.k8s  # database and Redis URLs; the JWT key is made in .keys/
+cp .env.k8s.sample .env.k8s  # database, Redis and AMQP URLs; the JWT key is made in .keys/
 ```
 
-Use the database and Redis started on the host with `docker compose -f deploy/compose/dev.yml up -d`, through `host.minikube.internal`.
+Use the database, RabbitMQ and Redis started on the host with `docker compose -f deploy/compose/dev.yml up -d`, through `host.minikube.internal`.
 
 ## Deploy
 

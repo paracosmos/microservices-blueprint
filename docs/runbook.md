@@ -7,7 +7,7 @@ Local run, image builds, Kubernetes, fly.io and CI/CD, in order. Deployment deta
 | Tool | Used for |
 |---|---|
 | JDK 21 | Build and run. Gradle fetches the toolchain through foojay |
-| Docker | Local database, Redis, Envoy, JVM image builds (about 2GB while building; minikube needs 6GB more) |
+| Docker | Local database, RabbitMQ, Redis, Envoy, JVM image builds (about 2GB while building; minikube needs 6GB more) |
 | minikube, kubectl, Helm | Section 5 |
 | flyctl | Section 5 |
 | jq, curl | `scripts/e2e/smoke.sh` |
@@ -37,7 +37,7 @@ Every secret is an environment variable (Twelve-Factor). The keys are listed in 
 ## 3. Run locally
 
 ```sh
-docker compose -f deploy/compose/dev.yml up -d --wait   # PostgreSQL, Redis, Envoy (:8080)
+docker compose -f deploy/compose/dev.yml up -d --wait   # PostgreSQL, RabbitMQ, Redis, Envoy (:8080)
 set -a; . ./.env; set +a                                # export .env (APP_PROFILE=local and the rest)
 eval "$(scripts/gen-jwt-keys.sh)"                       # JWT key, made once in .keys/
 APP__DATABASE__URL=postgres://user:user@localhost:5432/user \
@@ -71,7 +71,7 @@ Tokens: `{accessToken, tokenType: "Bearer", expiresIn, refreshToken, refreshExpi
 
 Limits: Envoy allows 20 calls a minute to `/api/v1/auth/*` and to recovery, and 5 sign-ups a minute, per client address (`ENVOY_AUTH_RATE_PER_MINUTE`, `ENVOY_SIGN_UP_RATE_PER_MINUTE`; Helm `gateway.rateLimit`), then answers 429. user also locks an email for the rest of a 15-minute window after more than 5 sign-in attempts without a success (`APP__AUTH__SIGN_IN__*`). Passwords need 15 to 128 characters (NIST SP 800-63B-4). COMPROMISE: anyone who knows an email can keep it locked with wrong passwords; larger systems add per-device trust or a CAPTCHA.
 
-Redis keeps the sessions, so keep its eviction policy at `noeviction` (the Redis Cloud default) and use a single-node database, not Redis Cluster: the scripts build key names at run time. Each rotation leaves a small spent-token record for the refresh lifetime, so an active session holds about one key per refresh (roughly 1,300 over 14 days at one refresh every 15 minutes).
+Redis keeps the sessions, so set its eviction policy to `noeviction` and use a single-node database, not Redis Cluster: the scripts build key names at run time. Each rotation leaves a small spent-token record for the refresh lifetime, so an active session holds about one key per refresh (roughly 1,300 over 14 days at one refresh every 15 minutes). Every key has a TTL, so a free Redis Cloud database, created with `volatile-lru`, would evict refresh tokens once its 30 MB are full and sign members out; with `noeviction` a full database refuses new writes instead. Set Database > Configuration > Data eviction policy to `noeviction` and check it with `docker run --rm -e U="$REDIS_URL" redis:8-alpine sh -c 'redis-cli -u "$U" --no-auth-warning INFO memory | grep maxmemory_policy'` (expected `maxmemory_policy:noeviction`).
 
 Access tokens already issued stay valid until they expire (15 minutes), also after a password change. A password change ends the refresh sessions it can find: a session started before this version was deployed is indexed at its first refresh, and a sign-in that checked the old password at the same moment as the change can still start one. Both are short windows; sign out on other devices if in doubt.
 
@@ -242,8 +242,8 @@ scripts/e2e/images.sh localhost:5000/matoo-user:dev localhost:5000/matoo-board:d
 GitHub Actions builds the images, tests them and deploys them, so your own machine needs nothing but a browser.
 
 1. Fork this repository on GitHub. In the fork, open the Actions tab and enable workflows.
-2. Create the free services: a fly.io account (`fly tokens create org` gives the deploy token), two Supabase projects (user, board) and a Redis Cloud database.
-3. Copy `.env.fly.sample` to a text file and fill it in: `FLY_API_TOKEN`, the database and Redis URLs, and a `FLY_APP_PREFIX` of your own (fly app names are global).
+2. Create the free services: a fly.io account (`fly tokens create org` gives the deploy token), two Supabase projects (user, board) a Redis Cloud database and a CloudAMQP instance.
+3. Copy `.env.fly.sample` to a text file and fill it in: `FLY_API_TOKEN`, the database, Redis and AMQP URLs, and a `FLY_APP_PREFIX` of your own (fly app names are global).
 4. In the fork: Settings > Secrets and variables > Actions > New repository secret. Name `ENV_FLY`, value the whole file.
 5. Actions > fly > Run workflow. It takes about 20 minutes (native build, test, deploy).
 6. The run summary shows the address, `https://<prefix>-edge.fly.dev`. Check it with `EDGE=https://<prefix>-edge.fly.dev scripts/e2e/smoke.sh`.

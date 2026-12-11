@@ -5,6 +5,19 @@ spring:
   lifecycle:
     timeout-per-shutdown-phase: 30s
 
+  rabbitmq:
+    # APP__EVENTS__AMQP__URL sets host, port, credentials, virtual host and TLS (AppEnvironment),
+    # which win over these throwaway local values (deploy/compose/dev.yml).
+    host: localhost
+    port: 5672
+    username: blueprint
+    password: blueprint
+    # Publisher confirms and returns: a publish counts only once the broker stored and routed it.
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+
   data:
     redis:
       # APP__EVENTS__REDIS__URL sets spring.data.redis.url (AppEnvironment), which wins over these.
@@ -35,8 +48,14 @@ spring:
         format_sql: true
         default_schema: public
 
-# Outbox relay (the same keys as the Rust board service).
+# Broker and outbox relay (the same keys as the Rust board service).
 events:
+  # Broker: rabbitmq (AMQP: RabbitMQ, or LavinMQ on CloudAMQP) or redis (Redis Streams).
+  provider: ${APP__EVENTS__PROVIDER:rabbitmq}
+  amqp:
+    # quorum on RabbitMQ; classic on brokers without quorum queues (LavinMQ).
+    queue-type: ${APP__EVENTS__AMQP__QUEUE_TYPE:quorum}
+    prefetch: ${APP__EVENTS__AMQP__PREFETCH:16}
   redis:
     stream-max-len: ${APP__EVENTS__REDIS__STREAM_MAX_LEN:10000}
   relay-interval-ms: ${APP__EVENTS__RELAY_INTERVAL_MS:1000}
@@ -77,6 +96,10 @@ storage:
 
 # Observability (safe operational defaults). local profile widens exposure.
 management:
+  # Readiness follows the Rust services (database only): the broker clients reconnect on their own.
+  health:
+    rabbit:
+      enabled: false
   endpoints:
     web:
       exposure:

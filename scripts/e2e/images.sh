@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Runs two built images (user, board) with PostgreSQL, Redis and Envoy from
+# Runs two built images (user, board) with PostgreSQL, RabbitMQ, Redis and Envoy from
 # deploy/compose/dev.yml, then the smoke test. The fly workflow
 # (.github/workflows/fly.yml) uses it to test the images before deploying
 # them; it works the same locally.

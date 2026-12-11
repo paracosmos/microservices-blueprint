@@ -5,7 +5,7 @@
 | App | Exposure | Contents | Machine policy |
 |---|---|---|---|
 | `matoo-edge` | Public (`https://matoo-edge.fly.dev`) | Envoy: routing, JWT verification, `x-user-id` injection, CORS (`deploy/envoy`) | Stops when idle, starts on request |
-| `matoo-user` | Private (Flycast `matoo-user.flycast`) | REST :80 (members, sign-in, tokens, JWKS), gRPC :50051 (member checks for board), Redis Streams consumer | One always on (keeps the consumer running) |
+| `matoo-user` | Private (Flycast `matoo-user.flycast`) | REST :80 (members, sign-in, tokens, JWKS), gRPC :50051 (member checks for board), event consumer (RabbitMQ) | One always on (keeps the consumer running) |
 | `matoo-board` | Private (Flycast `matoo-board.flycast`) | REST :80, member check with user over gRPC | Stops when idle |
 
 - Region: `nrt` (Tokyo). fly has no Seoul region.
@@ -67,8 +67,9 @@ The images are kept as run artifacts for 7 days. To deploy them from your own ma
 
 1. `brew install flyctl`, then `fly auth login`. To deploy to a fly account other than the Rust services' account, put that account's `fly tokens create org` value in `FLY_API_TOKEN` in `.env.fly`, quoted. The script uses that token instead of the signed-in account (since 2026-12-10 the Rust and Kotlin repositories use separate fly accounts, because of the trial's three-machine limit)
 2. Two Supabase projects (user, board) in the Tokyo region. Session pooler (5432) connection details.
-3. A free Redis Cloud database (Tokyo recommended).
-4. Copy `.env.fly.sample` to `.env.fly` and fill it in. `.env.fly` and `.keys/` are not committed.
+3. A free Redis Cloud database (Tokyo recommended). It holds sessions, sign-in counts and recovery codes.
+4. A free CloudAMQP instance (Seoul or Tokyo). Its AMQP URL (`AMQP_URL`) is the event broker.
+5. Copy `.env.fly.sample` to `.env.fly` and fill it in. `.env.fly` and `.keys/` are not committed.
 
 `.env.fly` has the same keys, in the same order, as the Rust repository's; only `FLY_APP_PREFIX` differs. `scripts/fly/deploy.sh` turns them into each service's environment, with the Rust services' names (`scripts/lib/spring-env.sh`), and puts them in fly secrets. Board's user gRPC address (`APP__MEMBERS__USER_GRPC_URL`) follows `FLY_APP_PREFIX`.
 
@@ -76,6 +77,8 @@ The images are kept as run artifacts for 7 days. To deploy them from your own ma
 |---|---|
 | `USER_DATABASE_URL`, `BOARD_DATABASE_URL` (`postgres://`) | `APP__DATABASE__URL`, with `currentSchema=<prefix>_user` or `<prefix>_board` added |
 | `REDIS_URL` | `APP__EVENTS__REDIS__URL` |
+| `EVENTS_PROVIDER` (`rabbitmq` by default, or `redis`) | `APP__EVENTS__PROVIDER` |
+| `AMQP_URL` (`amqps://`) | `APP__EVENTS__AMQP__URL`, split into `spring.rabbitmq.*` by `AppEnvironment`; required with `rabbitmq` |
 | `APP__AUTH__JWT__PRIVATE_KEY_PEM` (optional, one line with `\n`) | As it is. Empty: generated once in `.keys/` (`scripts/gen-jwt-keys.sh`, the same script as Rust). Set it for the workflow, where `.keys/` does not persist, or every deploy signs everyone out |
 | `APP__AUTH__OAUTH__GOOGLE__*`, `APP__AUTH__OAUTH__APPLE__*` | As they are (user) |
 | `OTLP_ENDPOINT`, `OTLP_AUTHORIZATION` | Sidecar: `GRAFANA_OTLP_*` for Alloy only. Direct: `APP__TELEMETRY__OTLP__*`. Sampling 1.0 |
@@ -152,6 +155,7 @@ The same telemetry modes as the Rust repository (`FLY_TELEMETRY` in `.env.fly`):
 
 ## Known limits
 
+- CloudAMQP's free plan (Loyal Lemming) runs LavinMQ, not RabbitMQ: AMQP 0-9-1 with TLS, but no quorum queues, so the fly profile sets `events.amqp.queue-type: classic`. Limits: 40 connections, 200 queues, 20,000 queued messages and 2 million messages a month ([pricing](https://www.cloudamqp.com/pricing)). Each user and board machine holds one connection (Spring AMQP's cached connection), and the topology uses three queues. A RabbitMQ plan only changes the URL and the queue type.
 - The free Redis Cloud plan has no TLS (a trade-off). Turn TLS on after moving to a paid plan or ElastiCache.
 - The Supabase connection uses `sslmode=require` (encrypted, certificate not verified).
 - board has a cold-start delay on the first request (about 50 s in 256MB); the edge waits for it.

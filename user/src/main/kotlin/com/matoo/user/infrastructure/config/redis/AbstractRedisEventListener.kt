@@ -43,6 +43,9 @@ abstract class AbstractRedisEventListener<T : EventDto>(
     protected abstract val streamKeys: List<String>
     protected abstract val group: String
 
+    /** False leaves the consumer idle (another broker is in use). */
+    protected open val enabled: Boolean = true
+
     companion object {
         private const val MAX_BACKOFF_SECONDS = 30L
         private val deadLetterOptions =
@@ -69,7 +72,7 @@ abstract class AbstractRedisEventListener<T : EventDto>(
     @PostConstruct
     fun consumeStream() {
         // A one-shot command must not take stream entries it would leave pending.
-        if (Command.current() != null) return
+        if (Command.current() != null || !enabled) return
         consumerScope.launch {
             // A restarted instance must reuse its consumer name to inherit its pending entries.
             val consumerName =
