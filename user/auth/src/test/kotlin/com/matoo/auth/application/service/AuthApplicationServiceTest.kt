@@ -238,7 +238,8 @@ class AuthApplicationServiceTest {
                 "g-7",
                 members.links
                     .single()
-                    .second.providerUid,
+                    .second
+                    .providerUid,
             )
             assertEquals(
                 null,
