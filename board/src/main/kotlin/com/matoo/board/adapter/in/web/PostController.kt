@@ -5,9 +5,11 @@ import com.matoo.board.adapter.`in`.web.dto.CommentResponse
 import com.matoo.board.adapter.`in`.web.dto.PageResponse
 import com.matoo.board.adapter.`in`.web.dto.PostCreateRequest
 import com.matoo.board.adapter.`in`.web.dto.PostResponse
+import com.matoo.board.application.port.`in`.AuthorUseCase
 import com.matoo.board.application.port.`in`.BoardQueryUseCase
 import com.matoo.board.application.port.`in`.CommentUseCase
 import com.matoo.board.application.port.`in`.PostUseCase
+import com.matoo.board.domain.model.Post
 import com.matoo.board.infrastructure.config.OpenApiConfig
 import com.matoo.core.constant.TraceConstants
 import com.matoo.core.support.exception.DomainException
@@ -42,6 +44,7 @@ class PostController(
     private val boardQueryUseCase: BoardQueryUseCase,
     private val postUseCase: PostUseCase,
     private val commentUseCase: CommentUseCase,
+    private val authorUseCase: AuthorUseCase,
 ) {
     @Operation(
         summary = "List posts",
@@ -55,14 +58,16 @@ class PostController(
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) to: LocalDate?,
     ): PageResponse<PostResponse> {
         val range = if (from == null && to == null) null else DateRange(from, to, CREATED_LABEL)
-        return PageResponse.from(boardQueryUseCase.listPosts(page, size, range), PostResponse::from)
+        val posts = boardQueryUseCase.listPosts(page, size, range)
+        val names = authorUseCase.nicknames(posts.items.map { it.userId })
+        return PageResponse.from(posts) { PostResponse.from(it, names) }
     }
 
     @Operation(summary = "Get a post", description = "404 when the post does not exist or was deleted.")
     @GetMapping("/{postId}")
     suspend fun get(
         @PathVariable postId: String,
-    ): PostResponse = PostResponse.from(boardQueryUseCase.getPost(postId))
+    ): PostResponse = withNickname(boardQueryUseCase.getPost(postId))
 
     @Operation(summary = "Create a post")
     @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
@@ -72,7 +77,7 @@ class PostController(
         @Valid @RequestBody req: PostCreateRequest,
     ): ResponseEntity<PostResponse> {
         val post = postUseCase.create(member(userId), req.title, req.content)
-        return ResponseEntity.status(HttpStatus.CREATED).body(PostResponse.from(post))
+        return ResponseEntity.status(HttpStatus.CREATED).body(withNickname(post))
     }
 
     @Operation(summary = "Update a post", description = "Author only.")
@@ -82,7 +87,7 @@ class PostController(
         @RequestHeader(TraceConstants.HEADER_USER_ID, required = false) userId: String?,
         @PathVariable postId: String,
         @Valid @RequestBody req: PostCreateRequest,
-    ): PostResponse = PostResponse.from(postUseCase.update(postId, member(userId), req.title, req.content))
+    ): PostResponse = withNickname(postUseCase.update(postId, member(userId), req.title, req.content))
 
     @Operation(summary = "Delete a post", description = "Author only; its comments go with it.")
     @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
@@ -101,7 +106,11 @@ class PostController(
         @PathVariable postId: String,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "0") size: Int,
-    ): PageResponse<CommentResponse> = PageResponse.from(boardQueryUseCase.listComments(postId, page, size), CommentResponse::from)
+    ): PageResponse<CommentResponse> {
+        val comments = boardQueryUseCase.listComments(postId, page, size)
+        val names = authorUseCase.nicknames(comments.items.map { it.userId })
+        return PageResponse.from(comments) { CommentResponse.from(it, names) }
+    }
 
     @Operation(summary = "Add a comment")
     @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
@@ -112,8 +121,11 @@ class PostController(
         @Valid @RequestBody req: CommentCreateRequest,
     ): ResponseEntity<CommentResponse> {
         val comment = commentUseCase.addComment(postId, member(userId), req.body)
-        return ResponseEntity.status(HttpStatus.CREATED).body(CommentResponse.from(comment))
+        val names = authorUseCase.nicknames(listOf(comment.userId))
+        return ResponseEntity.status(HttpStatus.CREATED).body(CommentResponse.from(comment, names))
     }
+
+    private suspend fun withNickname(post: Post): PostResponse = PostResponse.from(post, authorUseCase.nicknames(listOf(post.userId)))
 
     // The edge sets x-user-id only for a verified token, so its absence means an anonymous caller.
     private fun member(userId: String?): String =

@@ -1,11 +1,18 @@
 package com.matoo.board.adapter.out.persistence.outbox
 
-import com.matoo.board.application.model.OutboxEvent
+import com.matoo.board.BoardApplication
 import com.matoo.core.event.dto.UserEventTopic
+import com.matoo.core.event.outbox.OutboxEvent
+import com.matoo.core.event.outbox.jpa.OutboxJpa
+import com.matoo.core.event.outbox.jpa.OutboxJpaRepository
+import com.matoo.core.event.outbox.jpa.OutboxPersistenceAdapter
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase
+import org.springframework.boot.persistence.autoconfigure.EntityScan
+import org.springframework.boot.test.context.TestConfiguration
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories
 import org.springframework.test.context.ActiveProfiles
 import java.time.Duration
 import java.time.Instant
@@ -16,6 +23,12 @@ import kotlin.test.assertEquals
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("test")
 class OutboxPersistenceAdapterTest {
+    // The slice scans board's package only; the outbox lives in core, as BoardModuleConfig registers it.
+    @TestConfiguration
+    @EntityScan(basePackageClasses = [BoardApplication::class, OutboxJpa::class])
+    @EnableJpaRepositories(basePackageClasses = [BoardApplication::class, OutboxJpa::class])
+    class OutboxJpaConfig
+
     @Autowired
     lateinit var repository: OutboxJpaRepository
 

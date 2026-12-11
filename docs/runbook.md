@@ -65,6 +65,7 @@ The auth API is the same as in the Rust repository, so one front end works with 
 | `POST /api/v1/auth/signout` | `{refreshToken}` | 204 |
 | `POST /api/v1/auth/password` (token) | `{currentPassword, newPassword}` | 204 and every refresh session ends; 403 wrong current password, 400 new password outside 15 to 128 characters, 409 OAuth-only account, 429 after more than 5 failures in 15 minutes per member, 503 changed but other sessions not ended (sign out elsewhere) |
 | `GET` / `DELETE /api/v1/users/me` | | profile / 204 (withdraw, 3-5) |
+| `PATCH /api/v1/users/me` (token) | `{nickname}` | 200 profile with the new nickname; 400 for an invalid one (3-7) |
 | `POST /api/v1/users/me/restore` (token) | | 204 within the retention; 404 otherwise (3-5) |
 
 Tokens: `{accessToken, tokenType: "Bearer", expiresIn, refreshToken, refreshExpiresIn}` with `Cache-Control: no-store`. The access token lasts 15 minutes; the refresh token is opaque, lasts 14 days and is replaced on every use. A spent refresh token used again after 10 seconds ends the whole session (RFC 9700 section 4.14.2).
@@ -214,6 +215,24 @@ user sends only to `https` endpoints of the known push services (FCM, Mozilla, W
 
 To send, set `APP__PUSH__ENABLED=true` with a VAPID key pair in `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`, and optionally a contact in `APP__PUSH__SUBJECT` (`mailto:` or `https://`, default `mailto:admin@example.com`). `npx web-push generate-vapid-keys` prints a pair in the expected form. Push on with a key missing, keys that do not form a pair, or another subject form stops user at startup. Off, user logs `Web push is off` instead of sending.
 
+### 3-7. Author nicknames (read model)
+
+Posts and comments carry `authorNickname`, the author's current nickname. board does not call user for it: user records every member change (sign-up, nickname change, withdrawal, restore, purge) as a `user.member.changed` event in its outbox, in the same transaction as the change, and board keeps a copy of each member's public profile in its own table `member_profiles` (CQRS read model, Event-Carried State Transfer). Each event carries the whole snapshot and a version (`users.profile_version`) that grows by one per change; board keeps a snapshot only if its version is higher than the stored one, so redelivered or reordered events change nothing. The events, the table and the rules are the same as the Rust services'.
+
+```sh
+curl -s -X PATCH localhost:8080/api/v1/users/me -H "Authorization: Bearer $AT" \
+  -H 'content-type: application/json' -d '{"nickname":"lee"}'      # 200, the member with the new nickname
+curl -s localhost:8080/api/v1/posts | jq '.items[0].authorNickname'  # "lee", a moment later
+```
+
+- **Eventual consistency**: the new nickname shows once the relay (every `events.relay-interval-ms`) and board's consumer have passed it on, normally within a few seconds. If board is stopped (fly.io stops it when idle), the events wait in its queue and apply when it starts.
+- `authorNickname` is `null` when the author withdrew (until a restore), was purged, or is not in the copy yet. The front end then shows a placeholder.
+- The access token keeps the old `nickname` claim until the next refresh.
+- **Filling a new copy**: board's table starts empty, so authors who signed up before it existed have no nickname. Run once against user's database: `java -jar user/build/libs/user-*.jar republish-members` (Kubernetes: run the user image with the argument `republish-members`), or, where only the native image runs (fly.io), `POST /internal/v1/users/republish-members` with `authorization: Bearer $APP__ADMIN__JOB_TOKEN` (answers `{"batches": n}`, as the purge API in 3-5). It records every member's snapshot again and the relay publishes them; running it twice is harmless.
+- Only the nickname crosses the service boundary: email and other personal data stay in user. After a purge, earlier events with the nickname remain in user's outbox until `events.outbox-retention-days` and in a dead-letter queue until someone empties it. If board dead-letters a member's `deleted` event, replay it from `user.events.dlq` (RabbitMQ management UI, "Move messages"); `republish-members` cannot resend it because the member is gone.
+- A nickname is 1 to 50 characters, without control characters or ones that render blank (zero-width, bidirectional controls, Hangul fillers, variation selectors and the like), so it cannot disguise itself as another name. user V11 removes such characters from existing nicknames, cuts longer ones to 50 characters and gives an empty one `member`. An OAuth member starts with the provider's name, or `member` without a usable one; the email is never used, since the nickname is public.
+- Each member event costs about three statements, so `republish-members` suits an operations run, not a request path; a one-shot run sends up to 5,000 events before it exits and the serving process sends the rest.
+
 ## 4. Images
 
 ```sh
@@ -307,5 +326,6 @@ Verification status (2026-12-10): a Jenkins run on `main` passed Verify, Images 
 | `404` on an internal path (`/internal/...`) | Intended | Service-to-service calls do not go through Envoy |
 | `ClassNotFoundException` or `MissingReflectionRegistrationError` in a native image | Reflection not registered at build time | Add a hint with a `RuntimeHintsRegistrar` and rebuild |
 | Native build ends with `Exit code 137` | Not enough build memory | Set memory to 12GB in Docker Desktop > Settings > Resources |
+| `authorNickname` stays `null` or old | board's consumer is not running, or the copy was never filled | Check board's log for the listener on `user.events.board-service` (dead letters in `user.events.dlq`); for members from before the copy, run `republish-members` (3-7) |
 | Flyway `checksum mismatch` | An applied V file was edited | Revert the edit and add a new `V<n>__*.sql` |
 | `relation "post" does not exist` or `column "user_id" does not exist` | An image older than user V9 / board V5 runs on the renamed schema | Deploy the current image, or restore the backup (5-2) |

@@ -1,78 +1,87 @@
 package com.matoo.user.infrastructure.config.amqp
 
-import com.matoo.core.event.amqp.AmqpTopology
+import com.matoo.core.event.EventDispatcher
+import com.matoo.core.event.EventsProperties
+import com.matoo.core.event.TopicHandler
+import com.matoo.core.event.amqp.AmqpConsumers
 import com.matoo.core.event.dto.EventStreams
+import com.matoo.core.event.outbox.EventPublishers
+import com.matoo.core.event.outbox.EventStreamPort
+import com.matoo.core.event.outbox.OutboxPort
+import com.matoo.core.event.outbox.OutboxRelayRunner
+import com.matoo.core.event.outbox.OutboxRelayService
+import com.matoo.core.event.outbox.jpa.OutboxJpaRepository
+import com.matoo.core.event.outbox.jpa.OutboxPersistenceAdapter
+import com.matoo.core.support.transaction.TxExecutor
 import com.matoo.user.adapter.`in`.cli.Command
-import com.matoo.user.adapter.`in`.event.UserEventDispatcher
-import com.matoo.user.adapter.`in`.event.amqp.UserAmqpEventListener
 import com.matoo.user.adapter.`in`.event.redis.UserRedisRedisEventListener
-import com.matoo.user.infrastructure.config.event.UserEventsProperties
-import org.springframework.amqp.core.AcknowledgeMode
-import org.springframework.amqp.core.BindingBuilder
 import org.springframework.amqp.core.Declarables
-import org.springframework.amqp.core.FanoutExchange
-import org.springframework.amqp.core.Queue
 import org.springframework.amqp.core.TopicExchange
 import org.springframework.amqp.rabbit.connection.ConnectionFactory
 import org.springframework.amqp.rabbit.core.RabbitTemplate
 import org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
-import java.net.InetAddress
-import java.util.UUID
+import org.springframework.data.redis.core.ReactiveRedisTemplate
 
 /**
- * The board-events topology of user's consumer group and its listener. The listener starts only
- * with `events.provider: rabbitmq` (the default), checked at run time: a native image fixes bean
- * conditions at build time. RabbitAdmin declares the [Declarables] once a connection opens.
+ * user's events: the member events it publishes from its outbox to `user.events`, and the board
+ * events its consumer group takes. The listener starts only with `events.provider: rabbitmq` (the
+ * default), checked at run time: a native image fixes bean conditions at build time. RabbitAdmin
+ * declares the exchanges and queues once a connection opens.
  */
 @Configuration
 class UserAmqpConfig(
-    private val properties: UserEventsProperties,
+    private val properties: EventsProperties,
 ) {
-    private val stream = EventStreams.BOARD_EVENTS
+    private val consumed = EventStreams.BOARD_EVENTS
     private val group = UserRedisRedisEventListener.GROUP
-    private val queue = AmqpTopology.queue(stream, group)
 
     @Bean
-    fun boardEventsTopology(): Declarables {
-        val type = properties.amqp.queueType
-        val exchange = TopicExchange(stream, true, false)
-        val dlx = FanoutExchange(AmqpTopology.deadLetterExchange(stream), true, false)
-        val dlq = Queue(AmqpTopology.deadLetterQueue(stream), true, false, false, AmqpTopology.typeArguments(type))
-        val main = Queue(queue, true, false, false, AmqpTopology.groupQueueArguments(stream, type))
-        val retry =
-            Queue(AmqpTopology.retryQueue(stream, group), true, false, false, AmqpTopology.retryQueueArguments(stream, group, type))
-        return Declarables(
-            exchange,
-            dlx,
-            dlq,
-            main,
-            retry,
-            BindingBuilder.bind(dlq).to(dlx),
-            BindingBuilder.bind(main).to(exchange).with("#"),
+    fun eventStreamPort(
+        rabbitTemplate: RabbitTemplate,
+        redisTemplate: ReactiveRedisTemplate<String, String>,
+    ): EventStreamPort = EventPublishers.forProvider(properties, rabbitTemplate, redisTemplate)
+
+    @Bean
+    fun outboxPort(repository: OutboxJpaRepository): OutboxPort = OutboxPersistenceAdapter(repository)
+
+    @Bean
+    fun outboxRelayRunner(
+        outboxPort: OutboxPort,
+        eventStreamPort: EventStreamPort,
+        txExecutor: TxExecutor,
+    ): OutboxRelayRunner =
+        OutboxRelayRunner(
+            OutboxRelayService(outboxPort, eventStreamPort, txExecutor, EventStreams.USER_EVENTS),
+            properties.relayIntervalMs,
+            properties.outboxRetentionDays,
         )
-    }
+
+    /** The exchange user publishes to; board declares its queue. */
+    @Bean
+    fun userEventsExchange(): TopicExchange = TopicExchange(EventStreams.USER_EVENTS, true, false)
+
+    @Bean
+    fun eventDispatcher(handlers: List<TopicHandler>): EventDispatcher = EventDispatcher(handlers)
+
+    @Bean
+    fun boardEventsTopology(): Declarables = AmqpConsumers.topology(consumed, group, properties.amqp.queueType)
 
     @Bean
     fun boardEventsListener(
         connectionFactory: ConnectionFactory,
-        dispatcher: UserEventDispatcher,
+        dispatcher: EventDispatcher,
         rabbitTemplate: RabbitTemplate,
     ): SimpleMessageListenerContainer =
-        SimpleMessageListenerContainer(connectionFactory).apply {
-            setQueueNames(queue)
-            acknowledgeMode = AcknowledgeMode.MANUAL
-            setPrefetchCount(properties.amqp.prefetch)
-            setMessageListener(UserAmqpEventListener(dispatcher, rabbitTemplate, AmqpTopology.retryQueue(stream, group)))
-            setConsumerTagStrategy { consumerName() }
-            // The queue is declared on connect; a broker that is down is retried, not fatal.
-            setMissingQueuesFatal(false)
+        AmqpConsumers.listener(
+            connectionFactory,
+            rabbitTemplate,
+            dispatcher,
+            consumed,
+            group,
+            properties.amqp.prefetch,
             // A one-shot command must not take events.
-            isAutoStartup = properties.provider == UserEventsProperties.RABBITMQ && Command.current() == null
-        }
-
-    private fun consumerName(): String =
-        runCatching { "${InetAddress.getLocalHost().hostName}-${ProcessHandle.current().pid()}" }
-            .getOrElse { UUID.randomUUID().toString() }
+            autoStartup = properties.provider == EventsProperties.RABBITMQ && Command.current() == null,
+        )
 }

@@ -1,10 +1,8 @@
 package com.matoo.board.application.service.comment
 
-import com.matoo.board.application.model.OutboxEvent
 import com.matoo.board.application.port.`in`.CommentUseCase
 import com.matoo.board.application.port.out.CommentCommandPort
 import com.matoo.board.application.port.out.MemberPort
-import com.matoo.board.application.port.out.OutboxPort
 import com.matoo.board.application.port.out.PostQueryPort
 import com.matoo.board.application.port.out.requireActive
 import com.matoo.board.domain.model.Comment
@@ -12,6 +10,8 @@ import com.matoo.core.event.EventSerde
 import com.matoo.core.event.dto.CommentCreatedEvent
 import com.matoo.core.event.dto.EventEnvelope
 import com.matoo.core.event.dto.UserEventTopic
+import com.matoo.core.event.outbox.OutboxEvent
+import com.matoo.core.event.outbox.OutboxPort
 import com.matoo.core.support.exception.orNotFound
 import com.matoo.core.support.transaction.TxExecutor
 import com.matoo.core.util.CoreUtil

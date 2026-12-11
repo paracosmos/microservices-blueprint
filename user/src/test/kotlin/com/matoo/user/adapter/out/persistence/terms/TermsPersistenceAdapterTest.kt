@@ -84,7 +84,7 @@ class TermsPersistenceAdapterTest {
 
     @Test
     fun `password update needs the hash it checked and stamps the change`() {
-        users.saveAndFlush(UserEntity(userId = "u-1", email = "a@example.com", name = null, password = "enc:old", createdAt = t0))
+        users.saveAndFlush(UserEntity(userId = "u-1", email = "a@example.com", name = "member", password = "enc:old", createdAt = t0))
         assertEquals(0, users.updatePassword("u-1", "enc:other", "enc:new", t0))
         assertNull(users.findById("u-1").get().passwordChangedAt)
         assertEquals(1, users.updatePassword("u-1", "enc:old", "enc:new", t0))

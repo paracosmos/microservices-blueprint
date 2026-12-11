@@ -1,10 +1,11 @@
 package com.matoo.user.adapter.`in`.event.redis
 
+import com.matoo.core.event.EventDispatcher
+import com.matoo.core.event.EventsProperties
 import com.matoo.core.event.dto.EventStreams
 import com.matoo.core.event.dto.UserEventDto
-import com.matoo.user.adapter.`in`.event.UserEventDispatcher
-import com.matoo.user.infrastructure.config.event.UserEventsProperties
-import com.matoo.user.infrastructure.config.redis.AbstractRedisEventListener
+import com.matoo.core.event.redis.AbstractRedisEventListener
+import com.matoo.user.adapter.`in`.cli.Command
 import org.springframework.data.redis.connection.stream.MapRecord
 import org.springframework.data.redis.core.ReactiveRedisTemplate
 import org.springframework.data.redis.stream.StreamReceiver
@@ -15,8 +16,8 @@ import org.springframework.stereotype.Component
 class UserRedisRedisEventListener(
     streamReceiver: StreamReceiver<String, MapRecord<String, String, String>>,
     redisTemplate: ReactiveRedisTemplate<String, String>,
-    private val userEventDispatcher: UserEventDispatcher,
-    properties: UserEventsProperties,
+    private val eventDispatcher: EventDispatcher,
+    properties: EventsProperties,
 ) : AbstractRedisEventListener<UserEventDto>(streamReceiver, redisTemplate) {
     companion object {
         /** The consumer group, shared by every user instance. */
@@ -25,10 +26,12 @@ class UserRedisRedisEventListener(
 
     override val streamKeys: List<String> = listOf(EventStreams.BOARD_EVENTS)
     override val group: String = GROUP
-    override val enabled: Boolean = properties.provider == UserEventsProperties.REDIS
+
+    // A one-shot command must not take stream entries it would leave pending.
+    override val enabled: Boolean = properties.provider == EventsProperties.REDIS && Command.current() == null
 
     override suspend fun handleMessage(
         streamKey: String,
         fields: Map<String, String>,
-    ): Boolean = userEventDispatcher.dispatch(fields)
+    ): Boolean = eventDispatcher.dispatch(fields)
 }

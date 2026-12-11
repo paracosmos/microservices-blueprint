@@ -2,6 +2,7 @@ package com.matoo.user.adapter.`in`.ops
 
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
+import com.matoo.user.application.port.`in`.UserUseCase
 import com.matoo.user.application.port.`in`.WithdrawalUseCase
 import io.swagger.v3.oas.annotations.Hidden
 import org.slf4j.LoggerFactory
@@ -20,6 +21,7 @@ import java.security.MessageDigest
 @RestController
 class OpsController(
     private val withdrawalUseCase: WithdrawalUseCase,
+    private val userUseCase: UserUseCase,
     @Value("\${admin.job-token:}") jobToken: String,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -29,19 +31,39 @@ class OpsController(
     suspend fun purgeWithdrawn(
         @RequestHeader(HttpHeaders.AUTHORIZATION, required = false) authorization: String?,
     ): Purged {
+        requireJobToken(authorization)
+        val purged = withdrawalUseCase.purgeWithdrawn()
+        log.info("purged withdrawn members: count={}", purged)
+        return Purged(purged)
+    }
+
+    /** The republish-members command for a process that cannot run it, such as the native image. */
+    @PostMapping("/internal/v1/users/republish-members")
+    suspend fun republishMembers(
+        @RequestHeader(HttpHeaders.AUTHORIZATION, required = false) authorization: String?,
+    ): Republished {
+        requireJobToken(authorization)
+        val batches = userUseCase.republishMembers()
+        log.info("republished members: batches={}", batches)
+        return Republished(batches)
+    }
+
+    /** NOT_FOUND without a configured token, UNAUTHORIZED unless [authorization] carries it. */
+    private fun requireJobToken(authorization: String?) {
         val expected = tokenDigest ?: throw DomainException(ErrorCode.NOT_FOUND)
         val given = authorization?.removePrefix(BEARER)?.takeIf { authorization.startsWith(BEARER) }
         // Compares digests, so the time taken does not depend on how much of the token matched.
         if (given == null || !MessageDigest.isEqual(digest(given), expected)) {
             throw DomainException(ErrorCode.UNAUTHORIZED)
         }
-        val purged = withdrawalUseCase.purgeWithdrawn()
-        log.info("purged withdrawn members: count={}", purged)
-        return Purged(purged)
     }
 
     data class Purged(
         val purged: Int,
+    )
+
+    data class Republished(
+        val batches: Int,
     )
 
     private companion object {

@@ -72,6 +72,16 @@ class UserApplicationServiceSigninLocalTest {
 
         override fun deleteById(id: IdType): Boolean = false
 
+        override fun updateNickname(
+            userId: IdType,
+            nickname: String,
+        ): Boolean = false
+
+        override fun republishAfter(
+            after: IdType?,
+            limit: Int,
+        ): IdType? = null
+
         override fun restoreWithdrawn(
             userId: IdType,
             since: java.time.Instant,

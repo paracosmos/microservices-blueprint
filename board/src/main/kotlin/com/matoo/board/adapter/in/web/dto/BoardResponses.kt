@@ -5,16 +5,25 @@ import com.matoo.board.domain.model.Comment
 import com.matoo.board.domain.model.Post
 import io.swagger.v3.oas.annotations.media.Schema
 
+private const val NICKNAME_NOTE =
+    "The author's current nickname; null until board has the member's profile, and for withdrawn or purged members"
+
 @Schema(description = "A post; createdAt is epoch milliseconds")
 data class PostResponse(
     val id: String,
     val authorId: String,
+    @field:Schema(description = NICKNAME_NOTE, nullable = true)
+    val authorNickname: String?,
     val title: String,
     val content: String,
     val createdAt: Long,
 ) {
     companion object {
-        fun from(post: Post) = PostResponse(post.postId, post.userId, post.title, post.content, post.createdAt.epochMillis())
+        /** [nicknames] maps author ids to their current nicknames. */
+        fun from(
+            post: Post,
+            nicknames: Map<String, String>,
+        ) = PostResponse(post.postId, post.userId, nicknames[post.userId], post.title, post.content, post.createdAt.epochMillis())
     }
 }
 
@@ -22,11 +31,23 @@ data class PostResponse(
 data class CommentResponse(
     val id: String,
     val authorId: String,
+    @field:Schema(description = NICKNAME_NOTE, nullable = true)
+    val authorNickname: String?,
     val body: String,
     val createdAt: Long,
 ) {
     companion object {
-        fun from(comment: Comment) = CommentResponse(comment.commentId, comment.userId, comment.content, comment.createdAt.epochMillis())
+        /** [nicknames] maps author ids to their current nicknames. */
+        fun from(
+            comment: Comment,
+            nicknames: Map<String, String>,
+        ) = CommentResponse(
+            comment.commentId,
+            comment.userId,
+            nicknames[comment.userId],
+            comment.content,
+            comment.createdAt.epochMillis(),
+        )
     }
 }
 

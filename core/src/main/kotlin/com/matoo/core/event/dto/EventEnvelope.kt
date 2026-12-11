@@ -10,6 +10,6 @@ data class EventEnvelope<T : EventDto>(
     val version: Int = 1,
     val occurredAt: Instant = Instant.now(),
     val source: String,
-    /** Ids only: consumers look up what they show. */
+    /** Ids only, except the public nickname in member snapshots ([MemberChangedEvent]). */
     val payload: T,
 )

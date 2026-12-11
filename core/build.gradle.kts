@@ -3,6 +3,9 @@ plugins {
     alias(libs.plugins.kotlin.spring)
     alias(libs.plugins.spring.boot)
     alias(libs.plugins.spring.dependency.management)
+    // No-arg constructors for the outbox entity (event/outbox/jpa).
+    alias(libs.plugins.kotlin.jpa)
+    alias(libs.plugins.kotlin.allopen)
 
     // Publishes the shared ArchUnit hexagonal rules as a test-fixtures artifact
     // consumed by auth/user/board via testFixtures(project(":core")).
@@ -57,8 +60,14 @@ dependencies {
     testFixturesImplementation(libs.archunit.junit5)
 
     compileOnly("com.querydsl:querydsl-core")
+    // Event publishers and consumers shared by user and board; both services bring these.
+    compileOnly("org.springframework.boot:spring-boot-starter-rabbitmq")
+    compileOnly("org.springframework.boot:spring-boot-starter-data-redis-reactive")
+    compileOnly("org.springframework.boot:spring-boot-starter-data-jpa")
 
     testImplementation(libs.bundles.test)
+    testImplementation("org.springframework.boot:spring-boot-starter-rabbitmq")
+    testImplementation("org.springframework.boot:spring-boot-starter-data-redis-reactive")
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
@@ -81,4 +90,8 @@ tasks.jar {
 
 tasks.bootJar {
     enabled = false
+}
+
+allOpen {
+    annotation("jakarta.persistence.Entity")
 }

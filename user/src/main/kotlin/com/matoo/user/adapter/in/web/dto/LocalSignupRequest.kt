@@ -20,9 +20,14 @@ data class LocalSignupRequest(
         requiredMode = Schema.RequiredMode.REQUIRED,
     )
     val password: PasswordType,
+    // A loose cap on the raw input; Nickname decides (1 to 50 characters after trimming).
     @field:NotBlank
-    @field:Size(max = 50)
-    @Schema(description = "Display name, 1 to 50 characters", example = "kim", requiredMode = Schema.RequiredMode.REQUIRED)
+    @field:Size(max = 200)
+    @Schema(
+        description = "Display name, 1 to 50 characters without control or invisible characters",
+        example = "kim",
+        requiredMode = Schema.RequiredMode.REQUIRED,
+    )
     val nickname: String,
     @Schema(description = "Ids of the terms versions agreed to; every required version in effect must be listed")
     @field:Size(max = TermsApplicationService.MAX_CONSENT_ITEMS)
