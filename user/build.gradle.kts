@@ -114,9 +114,8 @@ tasks.bootBuildImage {
     environment.put("BP_JVM_VERSION", "25")
 }
 
-// COMPROMISE: Netty on Java 25 frees direct buffers through Arena.ofShared, which a
-// native image supports only with this experimental option; without it Netty logs
-// "Failed to release a ByteBuf" and leaves the buffer to the garbage collector.
+// COMPROMISE: relies on an experimental GraalVM option that may change between releases;
+// without it Netty on Java 25 cannot free direct buffers (Arena.ofShared) in a native image.
 graalvmNative {
     binaries.named("main") {
         buildArgs.addAll("-H:+UnlockExperimentalVMOptions", "-H:+SharedArenaSupport")

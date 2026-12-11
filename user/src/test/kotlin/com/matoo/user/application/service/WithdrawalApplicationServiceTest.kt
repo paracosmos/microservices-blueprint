@@ -190,6 +190,12 @@ class WithdrawalApplicationServiceTest {
                 service(Users(deleteFails = IllegalStateException("database down")), down).withdraw("u-3")
             }
             assertEquals(setOf("u-3"), down.revoked, "a failed reinstate leaves the entry to expire")
+
+            val refused = Sessions()
+            assertFailsWith<DomainException> {
+                service(Users(deleteFails = DomainException(ErrorCode.CONFLICT)), refused).withdraw("u-4")
+            }
+            assertEquals(setOf("u-4"), refused.revoked, "a domain refusal leaves the member revoked")
         }
 
     @Test
@@ -208,11 +214,14 @@ class WithdrawalApplicationServiceTest {
 
             val sessions = Sessions()
             service(users, sessions).withdraw("u-1")
-            assertFailsWith<DomainException> { service(users, Sessions(revokeDown = true)).withdraw("u-2") }
             val failed = Sessions(revokeDown = true)
             assertFailsWith<DomainException> { service(users, failed).withdraw("u-3") }
             assertEquals(listOf("lock", "unlock token"), sessions.locks)
             assertEquals(listOf("lock", "unlock token"), failed.locks)
+
+            val notRestorable = Sessions()
+            assertFalse(service(users, notRestorable).restore("nobody"))
+            assertEquals(listOf("lock", "unlock token"), notRestorable.locks)
 
             service(users, Sessions(unlockDown = true)).withdraw("u-4")
             assertTrue("u-4" in users.withdrawnAt, "a lock left behind expires on its own")
@@ -233,7 +242,9 @@ class WithdrawalApplicationServiceTest {
     fun `cancellation passes through every step and leaves the member revoked`() =
         runBlocking {
             for (step in listOf("lock", "revoke", "end")) {
-                assertFailsWith<CancellationException> { service(Users(), Sessions(cancelOn = step)).withdraw("u-$step") }
+                val cancelled = Sessions(cancelOn = step)
+                assertFailsWith<CancellationException> { service(Users(), cancelled).withdraw("u-$step") }
+                if (step != "lock") assertEquals(listOf("lock", "unlock token"), cancelled.locks, "released after $step")
             }
             val sessions = Sessions()
             assertFailsWith<CancellationException> {

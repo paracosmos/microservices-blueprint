@@ -53,16 +53,16 @@ class WithdrawalApplicationService(
 
     /** Withdraws in the database; an infrastructure failure takes the member off the revocation list again. */
     @Suppress("TooGenericExceptionCaught")
-    private suspend fun deleteOrReinstate(userId: IdType): Boolean =
-        try {
-            txExecutor.tx { userCommandPort.deleteById(userId) }
-        } catch (e: CancellationException) {
-            // The commit may have gone through: stay revoked.
-            throw e
-        } catch (e: RuntimeException) {
+    private suspend fun deleteOrReinstate(userId: IdType): Boolean {
+        val result = runCatching { txExecutor.tx { userCommandPort.deleteById(userId) } }
+        val failure = result.exceptionOrNull()
+        // Only an infrastructure failure undoes the revocation: after a cancellation the commit may have
+        // gone through, and a domain refusal keeps the member revoked.
+        if (failure is RuntimeException && failure !is CancellationException && failure !is DomainException) {
             reinstateQuietly(userId, "withdrawal failed")
-            throw e
         }
+        return result.getOrThrow()
+    }
 
     private suspend fun restoreLocked(userId: IdType): Boolean {
         // Sessions from before the withdrawal must not come back with the account.
@@ -74,7 +74,7 @@ class WithdrawalApplicationService(
     }
 
     /**
-     * Runs [change] while no other withdrawal or restore of [userId] runs: CONFLICT while another
+     * Runs [change] while no other withdrawal, restore or recovery of [userId] runs: CONFLICT while another
      * request holds the lock, SERVICE_UNAVAILABLE when it cannot be taken.
      */
     @Suppress("TooGenericExceptionCaught")

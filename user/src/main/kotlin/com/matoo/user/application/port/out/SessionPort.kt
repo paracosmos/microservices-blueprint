@@ -2,7 +2,10 @@ package com.matoo.user.application.port.out
 
 import com.matoo.core.constant.IdType
 
-/** The member's sign-in sessions and access tokens: what withdrawal and restore change. Each throws when its store cannot answer. */
+/**
+ * The member's sign-in sessions and access tokens: what withdrawal, restore and recovery change.
+ * Each throws when its store cannot answer.
+ */
 interface SessionPort {
     /** Ends every refresh session of [memberId]. */
     suspend fun endAll(memberId: IdType)
@@ -13,7 +16,7 @@ interface SessionPort {
     /** Undoes [revokeAccess]. */
     suspend fun reinstateAccess(memberId: IdType)
 
-    /** Takes the lock that serializes the member's withdrawal and restore; null while another request holds it. */
+    /** Takes the lock that serializes the member's withdrawal, restore and recovery; null while another request holds it. */
     suspend fun lock(memberId: IdType): String?
 
     /** Releases a lock taken with [lock]; [token] is what [lock] returned. */
