@@ -15,6 +15,7 @@ class UserPersistenceAdapter(
     private val userMapper: UserMapper,
     private val memberEvents: MemberEventRecorder,
     private val memberEventJpaRepository: MemberEventJpaRepository,
+    private val identities: UserIdentityJpaRepository,
 ) : UserCommandPort,
     UserQueryPort {
     override fun save(data: User): User {
@@ -45,6 +46,14 @@ class UserPersistenceAdapter(
         email: String,
         since: Instant,
     ): IdType? = userJpaRepository.findDeletedUserIdByEmail(email, since)
+
+    override fun lockActive(userId: IdType): Boolean = identities.lockActive(userId) != null
+
+    // The converter's column form: the lowercase name.
+    override fun unlinkIdentity(
+        userId: IdType,
+        provider: ProviderKey,
+    ): Boolean = identities.deleteIdentity(userId, provider.name.lowercase()) == 1
 
     override fun grantAdmin(userId: IdType): Int = userJpaRepository.grantAdmin(userId)
 

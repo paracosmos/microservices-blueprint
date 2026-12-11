@@ -101,7 +101,26 @@ Register the app with the provider (both are free):
 - Google: in the Google Cloud console, set up the OAuth consent screen (in Testing mode only the listed test users can sign in), then Credentials > Create credentials > OAuth client ID > Web application. Add `<web origin>/api/auth/oauth/google/callback` to Authorized redirect URIs (one client can list several).
 - The front end starts the sign-in, so the redirect URI is a front-end address. Set the same value in `REDIRECT_URI`. To let more than one client use the same provider app (for example the web front end and a native app), list them separated by commas: the first is the default, and a request names another in `redirectUri`, which must match an entry exactly (RFC 9700 section 4.1.3). Put the same client id in the web front end (`AUTH_GOOGLE_CLIENT_ID`, `AUTH_GITHUB_CLIENT_ID` in `apps/web/.env.local` or the hosting settings). The client secret stays on the back end.
 - The front end sends a `state` and a PKCE challenge (S256), checks the `state` on the way back and posts `{"code", "codeVerifier"}`. GitHub has no ID token for OAuth apps, so user reads the numeric account id (`GET /user`) and the primary verified email (`GET /user/emails`, scope `user:email`) and keeps no GitHub token.
-- Sign-in needs a verified provider email; without one the answer is 401. An existing account is used only when this provider identity is already linked to it. If another account (a withdrawn one included) already holds the email, the answer is 409 and nothing is linked: linking by email alone would let anyone who registers the address first take over the account.
+- Sign-in needs a verified provider email; without one the answer is 401. The member is chosen in this order:
+  1. The member this provider identity is linked to.
+  2. The active account with the same email, when that account's email is verified too (`users.email_verified_at`, migration V13): it was created by a provider sign-up, or linked a provider with the same email. The identity is linked and the member signed in, as Auth0, Firebase and Keycloak do for verified emails.
+  3. The active account with the same email whose email was never verified, such as an email and password sign-up (this kit sends no verification mail): nothing is linked. The answer is 409 with `provider` and `linkToken`; the identity waits 10 minutes in Redis (`auth:link:<hash>`, the same key and value as the Rust services). Signing in to that account with `{"email", "password", "linkToken"}` links it, and the token answer names it in `linkedProvider`. Linking it automatically would let whoever registered the address first share the provider account: the "pre-account hijacking" attacks (Sudhodanan and Paverd, USENIX Security 2022; OWASP Authentication Cheat Sheet).
+  4. A withdrawn account that still holds the email: 409 without `linkToken`, nothing is linked.
+  5. Otherwise a new member, with the email marked verified.
+- A signed-in member manages the providers:
+
+```sh
+curl -s localhost:8080/api/v1/auth/identities -H "Authorization: Bearer $AT"
+# {"password":true,"providers":["github"]}
+curl -s -X POST localhost:8080/api/v1/auth/oauth/google/link -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' \
+  -d '{"code":"<code>","codeVerifier":"<verifier>","redirectUri":"<the callback>"}'
+# 204; 409 if that Google account belongs to another member or another Google account is linked
+curl -s -X DELETE localhost:8080/api/v1/auth/identities/github -H "Authorization: Bearer $AT"
+# 204; 409 when it is the last way to sign in (no password, no other provider)
+```
+
+- Linking while signed in may use a provider account with another email; it verifies the account email only when the emails match.
+- COMPROMISE: someone who registered another person's email with a password first keeps that account, and the owner cannot link to it or take it back, since there is no password reset by email. A reset mail (or a verification mail at sign-up) is the usual fix.
 - Upgrading removes Apple identities (migration V12), since Sign in with Apple is gone; those members use email and password or another provider.
 
 The keys, routes and answers are the same as in the Rust services.

@@ -76,6 +76,13 @@ class UserSignupLocalAtomicityTest {
         private val onSave: (() -> Unit)? = null,
     ) : UserQueryPort,
         UserCommandPort {
+        override fun lockActive(userId: IdType): Boolean = true
+
+        override fun unlinkIdentity(
+            userId: IdType,
+            provider: com.matoo.user.domain.model.provider.ProviderKey,
+        ): Boolean = false
+
         val saved = mutableListOf<User>()
 
         override fun findByIdentity(

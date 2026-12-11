@@ -3,10 +3,12 @@ package com.matoo.auth.adapter.`in`.web
 import com.matoo.auth.adapter.`in`.web.dto.OAuthRequest
 import com.matoo.auth.adapter.`in`.web.dto.PasswordChangeRequest
 import com.matoo.auth.adapter.`in`.web.dto.RefreshRequest
+import com.matoo.auth.adapter.`in`.web.dto.SignInMethodsResponse
 import com.matoo.auth.adapter.`in`.web.dto.SignInRequest
 import com.matoo.auth.adapter.`in`.web.dto.TokenResponse
 import com.matoo.auth.application.model.OAuthRequestModel
 import com.matoo.auth.application.port.`in`.AuthUseCase
+import com.matoo.auth.domain.model.OAuthOutcome
 import com.matoo.auth.domain.model.SessionTokens
 import com.matoo.core.constant.TraceConstants
 import com.matoo.core.dto.OAuthProvider
@@ -16,8 +18,12 @@ import jakarta.validation.Valid
 import org.springframework.http.CacheControl
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
+import org.springframework.http.ProblemDetail
 import org.springframework.http.ResponseEntity
 import org.springframework.validation.annotation.Validated
+import org.springframework.web.bind.annotation.DeleteMapping
+import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -37,12 +43,13 @@ class AuthController(
         summary = "Sign in",
         description =
             "Checks email and password and starts a session. An unknown email and a wrong password get the same 401. " +
-                "Too many attempts for one email get 429 with Retry-After.",
+                "Too many attempts for one email get 429 with Retry-After. A linkToken from a provider sign-in links " +
+                "that provider once the password is right; linkedProvider names it.",
     )
     @PostMapping("/signin")
     suspend fun signIn(
         @Valid @RequestBody request: SignInRequest,
-    ): ResponseEntity<TokenResponse> = tokens(authUseCase.signIn(request.email, request.password))
+    ): ResponseEntity<TokenResponse> = tokens(authUseCase.signIn(request.email, request.password, request.linkToken))
 
     @Operation(
         summary = "Refresh",
@@ -68,27 +75,74 @@ class AuthController(
         summary = "OAuth sign-in",
         description =
             "Exchanges a Google or GitHub authorization code (with its PKCE verifier) and starts a session. " +
-                "401 for a refused code or a provider without a verified email, 409 when another account holds the email, " +
-                "404 for a provider that is off.",
+                "The linked member signs in; else the active account with the same email when that email is verified " +
+                "(the provider is linked); else 409 with linkToken and provider when an account whose email was never " +
+                "verified holds it (sign in to it with the token within ten minutes to link), 409 without a token for a " +
+                "withdrawn account. 401 for a refused code or a provider without a verified email, 404 for a provider that is off.",
     )
     @PostMapping("/oauth/{provider}")
     suspend fun oauth(
         @PathVariable provider: String,
         @Valid @RequestBody request: OAuthRequest,
-    ): ResponseEntity<TokenResponse> {
-        val oauthProvider =
-            OAuthProvider.entries.firstOrNull { it.name.equals(provider, ignoreCase = true) }
-                ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
-        return tokens(
-            authUseCase.oauth(
-                OAuthRequestModel(
-                    code = request.code,
-                    codeVerifier = request.codeVerifier,
-                    provider = oauthProvider,
-                    redirectUri = request.redirectUri,
-                ),
-            ),
-        )
+    ): ResponseEntity<*> =
+        when (val outcome = authUseCase.oauth(model(provider, request))) {
+            is OAuthOutcome.Tokens -> {
+                tokens(outcome.tokens)
+            }
+
+            is OAuthOutcome.LinkRequired -> {
+                // RFC 9457 problem with provider and linkToken as extension members.
+                val problem =
+                    ProblemDetail.forStatusAndDetail(
+                        HttpStatus.CONFLICT,
+                        "an account with this email already exists; sign in to it to link this provider",
+                    )
+                problem.setProperty("provider", outcome.provider.name.lowercase())
+                problem.setProperty("linkToken", outcome.linkToken)
+                ResponseEntity
+                    .status(HttpStatus.CONFLICT)
+                    .cacheControl(CacheControl.noStore())
+                    .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                    .body(problem)
+            }
+        }
+
+    @Operation(
+        summary = "Link a provider",
+        description =
+            "Links the Google or GitHub account behind the code to the signed-in member. 204, also when already linked; " +
+                "409 when it belongs to another member or another account of that provider is linked.",
+    )
+    @PostMapping("/oauth/{provider}/link")
+    suspend fun link(
+        @RequestHeader(TraceConstants.HEADER_USER_ID) memberId: String,
+        @PathVariable provider: String,
+        @Valid @RequestBody request: OAuthRequest,
+    ): ResponseEntity<Unit> {
+        authUseCase.linkOAuth(memberId, model(provider, request))
+        return ResponseEntity.noContent().build()
+    }
+
+    @Operation(summary = "Sign-in methods", description = "The member's ways to sign in: a password, linked providers.")
+    @GetMapping("/identities")
+    suspend fun identities(
+        @RequestHeader(TraceConstants.HEADER_USER_ID) memberId: String,
+    ): SignInMethodsResponse {
+        val methods = authUseCase.signInMethods(memberId)
+        return SignInMethodsResponse(methods.password, methods.providers)
+    }
+
+    @Operation(
+        summary = "Unlink a provider",
+        description = "204; 404 for an unknown or unlinked provider; 409 when it is the last way to sign in.",
+    )
+    @DeleteMapping("/identities/{provider}")
+    suspend fun unlink(
+        @RequestHeader(TraceConstants.HEADER_USER_ID) memberId: String,
+        @PathVariable provider: String,
+    ): ResponseEntity<Unit> {
+        authUseCase.unlinkOAuth(memberId, provider(provider))
+        return ResponseEntity.noContent().build()
     }
 
     @Operation(
@@ -106,6 +160,20 @@ class AuthController(
         authUseCase.changePassword(memberId, request.currentPassword, request.newPassword.value)
         return ResponseEntity.noContent().build()
     }
+
+    private fun provider(name: String): OAuthProvider =
+        OAuthProvider.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+            ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
+
+    private fun model(
+        provider: String,
+        request: OAuthRequest,
+    ) = OAuthRequestModel(
+        code = request.code,
+        codeVerifier = request.codeVerifier,
+        provider = provider(provider),
+        redirectUri = request.redirectUri,
+    )
 
     // RFC 6749 section 5.1: responses with tokens must not be cached.
     private fun tokens(tokens: SessionTokens): ResponseEntity<TokenResponse> =

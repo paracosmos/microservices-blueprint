@@ -2,8 +2,11 @@ package com.matoo.auth.adapter.`in`.web
 
 import com.matoo.auth.application.model.OAuthRequestModel
 import com.matoo.auth.application.port.`in`.AuthUseCase
+import com.matoo.auth.application.port.out.SignInMethods
 import com.matoo.auth.domain.model.IssuedToken
+import com.matoo.auth.domain.model.OAuthOutcome
 import com.matoo.auth.domain.model.SessionTokens
+import com.matoo.core.dto.OAuthProvider
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.exception.GlobalExceptionHandler
@@ -24,10 +27,11 @@ class AuthControllerTest {
         override suspend fun signIn(
             email: String,
             password: String,
+            linkToken: String?,
         ): SessionTokens =
             when (email) {
                 "locked@example.com" -> throw TooManyRequestsException(42, "too many failed sign-ins")
-                "kim@example.com" -> tokens
+                "kim@example.com" -> tokens.copy(linkedProvider = OAuthProvider.GOOGLE.takeIf { linkToken == "lt-1" })
                 else -> throw DomainException(ErrorCode.UNAUTHORIZED)
             }
 
@@ -46,7 +50,28 @@ class AuthControllerTest {
 
         override suspend fun signOut(refreshToken: String) {}
 
-        override suspend fun oauth(model: OAuthRequestModel): SessionTokens = tokens.also { oauth = model }
+        override suspend fun oauth(model: OAuthRequestModel): OAuthOutcome {
+            oauth = model
+            return if (model.code == "held") OAuthOutcome.LinkRequired(model.provider, "lt-1") else OAuthOutcome.Tokens(tokens)
+        }
+
+        var linked: Pair<String, OAuthProvider>? = null
+
+        override suspend fun linkOAuth(
+            memberId: String,
+            model: OAuthRequestModel,
+        ) {
+            linked = memberId to model.provider
+        }
+
+        override suspend fun signInMethods(memberId: String): SignInMethods = SignInMethods(true, listOf("github"))
+
+        override suspend fun unlinkOAuth(
+            memberId: String,
+            provider: OAuthProvider,
+        ) {
+            if (provider == OAuthProvider.GITHUB) throw DomainException(ErrorCode.CONFLICT, "the last sign-in method cannot be removed")
+        }
 
         var changed: Triple<String, String, String>? = null
 
@@ -127,6 +152,77 @@ class AuthControllerTest {
         post("/api/v1/auth/oauth/github", """{"code":"c","codeVerifier":"v"}""").expectStatus().isOk
         assertEquals("GITHUB", auth.oauth?.provider?.name)
         post("/api/v1/auth/oauth/apple", """{"code":"c","codeVerifier":"v"}""").expectStatus().isNotFound
+    }
+
+    @Test
+    fun `an account to sign in to first gets a problem with the link token`() {
+        post("/api/v1/auth/oauth/google", """{"code":"held","codeVerifier":"v"}""")
+            .expectStatus()
+            .isEqualTo(409)
+            .expectHeader()
+            .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+            .expectHeader()
+            .valueEquals(HttpHeaders.CACHE_CONTROL, "no-store")
+            .expectBody()
+            .jsonPath("$.status")
+            .isEqualTo(409)
+            .jsonPath("$.provider")
+            .isEqualTo("google")
+            .jsonPath("$.linkToken")
+            .isEqualTo("lt-1")
+            .jsonPath("$.accessToken")
+            .doesNotExist()
+
+        post("/api/v1/auth/signin", """{"email":"kim@example.com","password":"p","linkToken":"lt-1"}""")
+            .expectStatus()
+            .isOk
+            .expectBody()
+            .jsonPath("$.linkedProvider")
+            .isEqualTo("google")
+        post("/api/v1/auth/signin", """{"email":"kim@example.com","password":"p"}""")
+            .expectBody()
+            .jsonPath("$.linkedProvider")
+            .doesNotExist()
+    }
+
+    @Test
+    fun `members link, list and unlink providers`() {
+        fun asMember(
+            method: org.springframework.http.HttpMethod,
+            path: String,
+        ) = client
+            .method(method)
+            .uri(path)
+            .header("X-User-Id", "m-1")
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue("""{"code":"c","codeVerifier":"v"}""")
+            .exchange()
+        asMember(org.springframework.http.HttpMethod.POST, "/api/v1/auth/oauth/google/link").expectStatus().isNoContent
+        assertEquals("m-1" to OAuthProvider.GOOGLE, auth.linked)
+        post("/api/v1/auth/oauth/google/link", """{"code":"c","codeVerifier":"v"}""").expectStatus().isUnauthorized
+
+        client
+            .get()
+            .uri("/api/v1/auth/identities")
+            .header("X-User-Id", "m-1")
+            .exchange()
+            .expectStatus()
+            .isOk
+            .expectBody()
+            .jsonPath("$.password")
+            .isEqualTo(true)
+            .jsonPath("$.providers[0]")
+            .isEqualTo("github")
+
+        fun unlink(provider: String) =
+            client
+                .delete()
+                .uri("/api/v1/auth/identities/$provider")
+                .header("X-User-Id", "m-1")
+                .exchange()
+        unlink("google").expectStatus().isNoContent
+        unlink("github").expectStatus().isEqualTo(409)
+        unlink("kakao").expectStatus().isNotFound
     }
 
     @Test

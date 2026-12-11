@@ -2,6 +2,7 @@ package com.matoo.user.application.port.out
 
 import com.matoo.core.constant.IdType
 import com.matoo.core.port.CommandPort
+import com.matoo.user.domain.model.provider.ProviderKey
 import com.matoo.user.domain.model.user.User
 import java.time.Instant
 
@@ -22,6 +23,15 @@ interface UserCommandPort : CommandPort<User> {
         oldHash: String,
         newHash: String,
         changedAt: Instant?,
+    ): Boolean
+
+    /** Locks the active member's row until the transaction ends; false when there is none. Needs a transaction. */
+    fun lockActive(userId: IdType): Boolean
+
+    /** Deletes the member's identity of [provider]; false when there was none. Needs a transaction. */
+    fun unlinkIdentity(
+        userId: IdType,
+        provider: ProviderKey,
     ): Boolean
 
     /** Clears the withdrawal of a member withdrawn at or after [since]; false otherwise. */

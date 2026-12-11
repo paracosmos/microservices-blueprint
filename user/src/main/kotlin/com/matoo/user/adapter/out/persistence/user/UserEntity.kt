@@ -41,6 +41,8 @@ open class UserEntity(
     // Read only here: written by UserJpaRepository.updatePassword.
     @Column(name = "password_changed_at", insertable = false, updatable = false)
     val passwordChangedAt: Instant? = null,
+    @Column(name = "email_verified_at")
+    var emailVerifiedAt: Instant? = null,
     // Read only here: raised by UserJpaRepository.bumpProfileVersion with every recorded member event.
     @ColumnDefault("0")
     @Column(name = "profile_version", nullable = false, insertable = false, updatable = false)

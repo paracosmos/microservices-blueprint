@@ -1,6 +1,7 @@
 package com.matoo.user.application.service
 
 import com.matoo.core.constant.IdType
+import com.matoo.core.dto.OAuthProvider
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.exception.requireStatus
@@ -9,8 +10,10 @@ import com.matoo.core.util.CoreUtil
 import com.matoo.user.application.model.LocalSigninCommand
 import com.matoo.user.application.model.LocalSignupCommand
 import com.matoo.user.application.model.MemberView
+import com.matoo.user.application.model.OAuthSignin
 import com.matoo.user.application.model.OAuthSigninCommand
 import com.matoo.user.application.model.PasswordChange
+import com.matoo.user.application.model.SignInMethodsView
 import com.matoo.user.application.model.SigninQuery
 import com.matoo.user.application.model.toView
 import com.matoo.user.application.port.`in`.UserUseCase
@@ -19,11 +22,14 @@ import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.domain.model.provider.ProviderKey
 import com.matoo.user.domain.model.terms.ConsentAction
+import com.matoo.user.domain.model.user.LinkOutcome
 import com.matoo.user.domain.model.user.Nickname
+import com.matoo.user.domain.model.user.UnlinkOutcome
 import com.matoo.user.domain.model.user.User
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.slf4j.LoggerFactory
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
@@ -40,6 +46,8 @@ class UserApplicationService(
     // Password hashing is CPU work; it runs here, off the event loop.
     private val hashing: CoroutineDispatcher = Dispatchers.Default,
 ) : UserUseCase {
+    private val logger = LoggerFactory.getLogger(this::class.java)
+
     override suspend fun signupLocal(command: LocalSignupCommand): MemberView {
         val email = normalize(command.email)
         val nickname = command.name?.let { validNickname(it) }
@@ -99,14 +107,14 @@ class UserApplicationService(
         return user.toQuery()
     }
 
-    override suspend fun signinOAuth(command: OAuthSigninCommand): SigninQuery {
+    override suspend fun signinOAuth(command: OAuthSigninCommand): OAuthSignin {
         val key = ProviderKey.fromOAuthProvider(command.oauthProvider)
         val email = normalize(command.email)
         return try {
             signinOAuthTx(command, key, email)
         } catch (e: DataIntegrityViolationException) {
             // A concurrent first sign-in won the unique keys: use the member it created, or refuse the email.
-            txExecutor.readTx { userQueryPort.findByIdentity(key, command.providerUid) }?.toQuery()
+            txExecutor.readTx { userQueryPort.findByIdentity(key, command.providerUid) }?.let { OAuthSignin.SignedIn(it.toQuery()) }
                 ?: run {
                     requireStatus(!readExistsByEmail(email), ErrorCode.CONFLICT) { EMAIL_HELD }
                     // The identity belongs to a withdrawn member (kept until the purge): no sign-in.
@@ -115,34 +123,123 @@ class UserApplicationService(
         }
     }
 
+    /**
+     * Linking by email is automatic only when both sides verified it: the provider (callers pass only
+     * verified emails) and the account (an OAuth sign-up, or a provider linked with the same email). An
+     * account whose email was never verified, such as a password sign-up, could have been registered by
+     * someone else first, who would then share the provider account (pre-account hijacking, Sudhodanan
+     * and Paverd, USENIX Security 2022). A withdrawn account that still holds the email is never linked.
+     */
     private suspend fun signinOAuthTx(
         command: OAuthSigninCommand,
         key: ProviderKey,
         email: String,
-    ): SigninQuery =
+    ): OAuthSignin =
         txExecutor.tx {
-            // Make find + conditional save atomic in one tx. The provider account decides first, so a
-            // changed provider email still signs in the same member.
-            val user =
-                userQueryPort.findByIdentity(key, command.providerUid)
-                    ?: run {
-                        // An account that holds the email, withdrawn ones included, is never linked
-                        // automatically: whoever registered it first could take over the provider account.
-                        requireStatus(!userQueryPort.existsByEmail(email), ErrorCode.CONFLICT) { EMAIL_HELD }
-                        User.create(userId = CoreUtil.generateId(), email = email, name = null)
+            // The provider account decides first, so a changed provider email still signs in the same member.
+            val linked = userQueryPort.findByIdentity(key, command.providerUid)
+            val holder = linked ?: userQueryPort.findByEmail(email)
+            when {
+                linked != null -> {
+                    if (linked.registerOAuth(command.oauthProvider, command.providerUid, command.providerName, command.providerPicture)) {
+                        userCommandPort.save(linked)
                     }
-            val touched =
-                user.registerOAuth(
-                    oauthProvider = command.oauthProvider,
-                    providerUid = command.providerUid,
-                    providerName = command.providerName,
-                    providerPicture = command.providerPicture,
-                )
-            if (touched) {
-                userCommandPort.save(user)
+                    OAuthSignin.SignedIn(linked.toQuery())
+                }
+
+                holder != null && !holder.isEmailVerified() -> {
+                    OAuthSignin.LinkRequired(holder.userId)
+                }
+
+                holder != null -> {
+                    val outcome =
+                        holder.linkOAuth(
+                            command.oauthProvider,
+                            command.providerUid,
+                            verifiesEmail = true,
+                            providerName = command.providerName,
+                            providerPicture = command.providerPicture,
+                        )
+                    requireStatus(outcome == LinkOutcome.LINKED, ErrorCode.CONFLICT) { PROVIDER_IN_USE }
+                    userCommandPort.save(holder)
+                    OAuthSignin.SignedIn(holder.toQuery())
+                }
+
+                else -> {
+                    requireStatus(!userQueryPort.existsByEmail(email), ErrorCode.CONFLICT) { EMAIL_HELD }
+                    val user = User.create(userId = CoreUtil.generateId(), email = email, name = null)
+                    user.registerOAuth(command.oauthProvider, command.providerUid, command.providerName, command.providerPicture)
+                    user.verifyEmail()
+                    userCommandPort.save(user)
+                    OAuthSignin.SignedIn(user.toQuery())
+                }
             }
-            user.toQuery()
         }
+
+    override suspend fun linkOAuth(
+        userId: IdType,
+        command: OAuthSigninCommand,
+    ): LinkOutcome {
+        val key = ProviderKey.fromOAuthProvider(command.oauthProvider)
+        return try {
+            txExecutor.tx {
+                val owner = userQueryPort.findByIdentity(key, command.providerUid)
+                val user = if (userCommandPort.lockActive(userId)) userQueryPort.findById(userId) else null
+                when {
+                    owner != null && owner.userId != userId -> {
+                        LinkOutcome.TAKEN_BY_OTHER
+                    }
+
+                    user == null -> {
+                        LinkOutcome.NOT_FOUND
+                    }
+
+                    else -> {
+                        val outcome =
+                            user.linkOAuth(
+                                command.oauthProvider,
+                                command.providerUid,
+                                verifiesEmail = normalize(command.email) == user.email,
+                                providerName = command.providerName,
+                                providerPicture = command.providerPicture,
+                            )
+                        if (outcome == LinkOutcome.LINKED) userCommandPort.save(user)
+                        outcome
+                    }
+                }
+            }
+        } catch (e: DataIntegrityViolationException) {
+            // A concurrent request linked the identity or this provider first.
+            if (txExecutor.readTx { userQueryPort.findByIdentity(key, command.providerUid) }?.userId == userId) {
+                LinkOutcome.LINKED
+            } else {
+                LinkOutcome.TAKEN_BY_OTHER.also { logger.info("link lost a race", e) }
+            }
+        }
+    }
+
+    override suspend fun signInMethods(userId: IdType): SignInMethodsView? =
+        txExecutor.readTx { userQueryPort.findById(userId) }?.let { user ->
+            SignInMethodsView(password = user.hasPassword(), providers = user.oauthProviders().map { it.name.lowercase() })
+        }
+
+    override suspend fun unlinkOAuth(
+        userId: IdType,
+        provider: OAuthProvider,
+    ): UnlinkOutcome {
+        val key = ProviderKey.fromOAuthProvider(provider)
+        return txExecutor.tx {
+            // The row lock makes check-then-delete atomic against another unlink of the same member.
+            val user = if (userCommandPort.lockActive(userId)) userQueryPort.findById(userId) else null
+            when {
+                user == null -> UnlinkOutcome.NOT_FOUND
+                key !in user.oauthProviders() -> UnlinkOutcome.NOT_LINKED
+                !user.canUnlink(key) -> UnlinkOutcome.LAST_METHOD
+                userCommandPort.unlinkIdentity(userId, key) -> UnlinkOutcome.REMOVED
+                else -> UnlinkOutcome.NOT_LINKED
+            }
+        }
+    }
 
     override suspend fun findActive(userId: IdType): SigninQuery? = txExecutor.readTx { userQueryPort.findById(userId) }?.toQuery()
 
@@ -215,6 +312,7 @@ class UserApplicationService(
         const val REPUBLISH_BATCH = 100
 
         private const val EMAIL_HELD = "an account with this email already exists; sign in to it instead"
+        private const val PROVIDER_IN_USE = "another account of this provider is already linked"
 
         private fun normalize(email: String): String = email.trim().lowercase()
     }

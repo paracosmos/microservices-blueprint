@@ -5,11 +5,16 @@ import com.matoo.core.dto.OAuthProvider
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.user.application.model.LocalSigninCommand
+import com.matoo.user.application.model.OAuthSignin
 import com.matoo.user.application.model.OAuthSigninCommand
 import com.matoo.user.application.model.PasswordChange
+import com.matoo.user.application.model.SignInMethodsView
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
+import com.matoo.user.domain.model.provider.Provider
 import com.matoo.user.domain.model.provider.ProviderKey
+import com.matoo.user.domain.model.user.LinkOutcome
+import com.matoo.user.domain.model.user.UnlinkOutcome
 import com.matoo.user.domain.model.user.User
 import com.matoo.user.support.NoopTxExecutor
 import com.matoo.user.support.RecordingTermsPort
@@ -56,7 +61,18 @@ class UserApplicationServiceSigninLocalTest {
         override fun findByIdentity(
             provider: ProviderKey,
             providerUid: String,
-        ): User? = identities[provider to providerUid]
+        ): User? =
+            identities[provider to providerUid]
+                ?: byEmail.values.firstOrNull { u -> u.providers().any { it.providerKey == provider && it.providerUid == providerUid } }
+
+        val unlinked = mutableListOf<Pair<IdType, ProviderKey>>()
+
+        override fun lockActive(userId: IdType): Boolean = true
+
+        override fun unlinkIdentity(
+            userId: IdType,
+            provider: ProviderKey,
+        ): Boolean = unlinked.add(userId to provider)
 
         override fun findByEmail(email: String): User? = byEmail[email]
 
@@ -121,14 +137,17 @@ class UserApplicationServiceSigninLocalTest {
         email: String,
         password: String?,
         role: String? = null,
+        verified: Boolean = false,
+        providers: Set<Provider> = emptySet(),
     ) = User.retrieve(
         userId = id,
         email = email,
         password = password,
         name = "kim",
         createdAt = Instant.now(),
-        providers = emptySet(),
+        providers = providers,
         role = role,
+        emailVerifiedAt = if (verified) Instant.now() else null,
     )
 
     private val encoder = CountingEncoder()
@@ -138,6 +157,7 @@ class UserApplicationServiceSigninLocalTest {
             user("u-1", "kim@example.com", "enc:long-enough-passphrase", role = "admin"),
             user("u-2", "oauth@example.com", null),
             user("u-3", "legacy@example.com", "old:long-enough-passphrase"),
+            user("u-4", "lee@example.com", null, verified = true, providers = setOf(Provider.oauth(OAuthProvider.GITHUB, "gh-9"))),
         )
     private val service =
         UserApplicationService(
@@ -205,30 +225,77 @@ class UserApplicationServiceSigninLocalTest {
     fun `an OAuth sign-in finds the member by provider account before the email`() {
         queries.identities[ProviderKey.GOOGLE to "sub-2"] = checkNotNull(queries.findById("u-2"))
 
-        val member =
-            runBlocking { service.signinOAuth(OAuthSigninCommand("changed@example.com", OAuthProvider.GOOGLE, "sub-2")) }
+        val member = oauth("changed@example.com", OAuthProvider.GOOGLE, "sub-2")
 
-        assertEquals("u-2", member.userId)
+        assertEquals("u-2", (member as OAuthSignin.SignedIn).member.userId)
     }
 
-    @Test
-    fun `an OAuth sign-in never links an account that holds the email`() {
-        val refused =
-            assertFailsWith<DomainException> {
-                runBlocking { service.signinOAuth(OAuthSigninCommand("kim@example.com", OAuthProvider.GITHUB, "gh-1")) }
-            }
+    private fun oauth(
+        email: String,
+        provider: OAuthProvider,
+        uid: String,
+    ) = runBlocking { service.signinOAuth(OAuthSigninCommand(email, provider, uid)) }
 
-        assertEquals(ErrorCode.CONFLICT, refused.errorCode)
+    @Test
+    fun `an OAuth sign-in never links an account whose email was not verified`() {
+        val outcome = oauth("kim@example.com", OAuthProvider.GITHUB, "gh-1")
+
+        assertEquals(OAuthSignin.LinkRequired("u-1"), outcome)
         assertTrue(commands.saved.isEmpty(), "nothing is linked or created")
     }
 
     @Test
-    fun `an OAuth sign-in with a new email creates the member`() {
-        val member =
-            runBlocking { service.signinOAuth(OAuthSigninCommand("new@example.com", OAuthProvider.GITHUB, "gh-2")) }
+    fun `an OAuth sign-in joins the verified account that holds the email`() {
+        val outcome = oauth("LEE@example.com", OAuthProvider.GOOGLE, "g-1")
 
-        assertEquals(member.userId, commands.saved.single().userId)
+        assertEquals("u-4", (outcome as OAuthSignin.SignedIn).member.userId)
+        val saved = commands.saved.single()
+        assertEquals(listOf(ProviderKey.GITHUB, ProviderKey.GOOGLE), saved.oauthProviders())
+        assertEquals("u-4", (oauth("lee@example.com", OAuthProvider.GOOGLE, "g-1") as OAuthSignin.SignedIn).member.userId)
+    }
+
+    @Test
+    fun `linking after a password sign-in verifies the email, another email does not`() {
+        val kim = checkNotNull(queries.findById("u-1"))
+        val other = runBlocking { service.linkOAuth("u-1", OAuthSigninCommand("someone@example.com", OAuthProvider.GITHUB, "gh-5")) }
+        assertEquals(LinkOutcome.LINKED, other)
+        assertTrue(!kim.isEmailVerified(), "another email proves nothing about this one")
+
+        val same = runBlocking { service.linkOAuth("u-1", OAuthSigninCommand("kim@example.com", OAuthProvider.GOOGLE, "g-5")) }
+        assertEquals(LinkOutcome.LINKED, same)
+        assertTrue(kim.isEmailVerified())
+    }
+
+    @Test
+    fun `linking refuses an identity of another member and a second account of a provider`() {
+        val taken = runBlocking { service.linkOAuth("u-1", OAuthSigninCommand("lee@example.com", OAuthProvider.GITHUB, "gh-9")) }
+        assertEquals(LinkOutcome.TAKEN_BY_OTHER, taken)
+        val second = runBlocking { service.linkOAuth("u-4", OAuthSigninCommand("lee@example.com", OAuthProvider.GITHUB, "gh-10")) }
+        assertEquals(LinkOutcome.PROVIDER_IN_USE, second)
+        val again = runBlocking { service.linkOAuth("u-4", OAuthSigninCommand("lee@example.com", OAuthProvider.GITHUB, "gh-9")) }
+        assertEquals(LinkOutcome.LINKED, again)
+    }
+
+    @Test
+    fun `unlinking keeps one way to sign in`() {
+        assertEquals(UnlinkOutcome.LAST_METHOD, runBlocking { service.unlinkOAuth("u-4", OAuthProvider.GITHUB) })
+        assertEquals(UnlinkOutcome.NOT_LINKED, runBlocking { service.unlinkOAuth("u-4", OAuthProvider.GOOGLE) })
+        runBlocking { service.linkOAuth("u-1", OAuthSigninCommand("kim@example.com", OAuthProvider.GOOGLE, "g-6")) }
+        assertEquals(UnlinkOutcome.REMOVED, runBlocking { service.unlinkOAuth("u-1", OAuthProvider.GOOGLE) }, "a password remains")
+        assertEquals(listOf("u-1" to ProviderKey.GOOGLE), commands.unlinked)
+        assertEquals(
+            SignInMethodsView(password = false, providers = listOf("github")),
+            runBlocking { service.signInMethods("u-4") },
+        )
+    }
+
+    @Test
+    fun `an OAuth sign-in with a new email creates a verified member`() {
+        val member = oauth("new@example.com", OAuthProvider.GITHUB, "gh-2")
+
+        assertEquals((member as OAuthSignin.SignedIn).member.userId, commands.saved.single().userId)
         assertEquals("new@example.com", commands.saved.single().email)
+        assertTrue(commands.saved.single().isEmailVerified())
     }
 
     @Test

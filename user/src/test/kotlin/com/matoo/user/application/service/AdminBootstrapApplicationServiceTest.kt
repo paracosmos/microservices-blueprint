@@ -40,6 +40,13 @@ class AdminBootstrapApplicationServiceTest {
         private val failSave: Boolean = false,
     ) : UserQueryPort,
         UserCommandPort {
+        override fun lockActive(userId: IdType): Boolean = true
+
+        override fun unlinkIdentity(
+            userId: IdType,
+            provider: com.matoo.user.domain.model.provider.ProviderKey,
+        ): Boolean = false
+
         private val ids = mutableMapOf<IdType, String>()
 
         override fun findById(id: IdType): User? = null

@@ -1,15 +1,21 @@
 package com.matoo.auth.application.service
 
 import com.matoo.auth.application.model.OAuthRequestModel
+import com.matoo.auth.application.port.out.ExternalSignIn
+import com.matoo.auth.application.port.out.LinkResult
 import com.matoo.auth.application.port.out.MemberPort
 import com.matoo.auth.application.port.out.OAuthClientPort
 import com.matoo.auth.application.port.out.PasswordChangeResult
+import com.matoo.auth.application.port.out.PendingLink
+import com.matoo.auth.application.port.out.PendingLinkPort
 import com.matoo.auth.application.port.out.RefreshTokenPort
+import com.matoo.auth.application.port.out.SignInMethods
 import com.matoo.auth.application.port.out.SignInThrottlePort
 import com.matoo.auth.application.port.out.ThrottleKey
 import com.matoo.auth.application.port.out.TokenProviderPort
 import com.matoo.auth.domain.model.IssuedToken
 import com.matoo.auth.domain.model.Member
+import com.matoo.auth.domain.model.OAuthOutcome
 import com.matoo.auth.domain.model.OAuthUserInfo
 import com.matoo.auth.domain.model.RotateResult
 import com.matoo.auth.domain.service.AuthDomainService
@@ -40,10 +46,32 @@ class AuthApplicationServiceTest {
                 else -> null
             }
 
-        override suspend fun signinOAuth(body: OAuthSigninRequest): Member {
+        /** Emails of accounts that need a sign-in before a provider is linked. */
+        val unverified = mutableMapOf("unverified@example.com" to "m-1")
+        val links = mutableListOf<Pair<String, OAuthSigninRequest>>()
+
+        override suspend fun signinOAuth(body: OAuthSigninRequest): ExternalSignIn {
             oauthRequest = body
-            return byId.getValue("m-1")
+            unverified[body.email.value]?.let { return ExternalSignIn.LinkRequired(it) }
+            return ExternalSignIn.SignedIn(byId.getValue("m-1"))
         }
+
+        override suspend fun linkOAuth(
+            memberId: String,
+            body: OAuthSigninRequest,
+        ): LinkResult {
+            if (links.any { it.second.providerUid == body.providerUid && it.first != memberId }) return LinkResult.TAKEN_BY_OTHER
+            links += memberId to body
+            return LinkResult.DONE
+        }
+
+        override suspend fun signInMethods(memberId: String): SignInMethods? =
+            byId[memberId]?.let { SignInMethods(memberId in passwords, links.filter { it.first == memberId }.map { "google" }) }
+
+        override suspend fun unlinkOAuth(
+            memberId: String,
+            provider: OAuthProvider,
+        ): LinkResult = if (memberId in passwords) LinkResult.DONE else LinkResult.LAST_METHOD
 
         override suspend fun active(memberId: String): Member? = byId[memberId]
 
@@ -65,7 +93,14 @@ class AuthApplicationServiceTest {
     /** Spent tokens are remembered; no grace window. */
     private class MemoryStore :
         RefreshTokenPort,
-        SignInThrottlePort {
+        SignInThrottlePort,
+        PendingLinkPort {
+        val pending = mutableMapOf<String, PendingLink>()
+
+        override suspend fun save(link: PendingLink): String = "link-${next++}".also { pending[it] = link }
+
+        override suspend fun take(token: String): PendingLink? = pending.remove(token)
+
         private var next = 0
         val live = mutableMapOf<String, String>()
         val used = mutableSetOf<String>()
@@ -112,7 +147,7 @@ class AuthApplicationServiceTest {
 
     private val members = Members()
     private val store = MemoryStore()
-    private val service = AuthApplicationService(AuthDomainService(), tokens, members, oauthClient, store, store)
+    private val service = AuthApplicationService(AuthDomainService(), tokens, members, oauthClient, store, store, store)
 
     @Test
     fun `sign-in issues an access token with the role and a refresh token`() =
@@ -175,11 +210,63 @@ class AuthApplicationServiceTest {
         assertEquals(ErrorCode.BAD_REQUEST, e.errorCode)
 
         val ok = bad.copy(codeVerifier = "a".repeat(43))
-        val session = runBlocking { service.oauth(ok) }
-        assertEquals("access:m-1:null", session.access.token)
+        val session = runBlocking { service.oauth(ok) } as OAuthOutcome.Tokens
+        assertEquals("access:m-1:null", session.tokens.access.token)
         assertEquals("ext-99", members.oauthRequest?.providerUid)
         assertEquals("Kim", members.oauthRequest?.providerName)
     }
+
+    @Test
+    fun `an unverified holder gets a link token that links at its own password sign-in only`() =
+        runBlocking {
+            val unverifiedClient =
+                OAuthClientPort { _, _, provider, _ ->
+                    OAuthUserInfo(id = "g-7", email = "unverified@example.com", provider = provider, name = "Kim")
+                }
+            val linking = AuthApplicationService(AuthDomainService(), tokens, members, unverifiedClient, store, store, store)
+            val model = OAuthRequestModel(code = "c", codeVerifier = "a".repeat(43), provider = OAuthProvider.GOOGLE)
+            val outcome = linking.oauth(model) as OAuthOutcome.LinkRequired
+            assertEquals(OAuthProvider.GOOGLE, outcome.provider)
+            assertEquals(PendingLink("m-1", OAuthProvider.GOOGLE, "g-7", "unverified@example.com"), store.pending[outcome.linkToken])
+
+            assertFailsWith<DomainException> { linking.signIn("kim@example.com", "wrong", outcome.linkToken) }
+            assertEquals(emptyList(), members.links, "a wrong password links nothing")
+
+            val session = linking.signIn("kim@example.com", "long-enough-passphrase", outcome.linkToken)
+            assertEquals(OAuthProvider.GOOGLE, session.linkedProvider)
+            assertEquals(
+                "g-7",
+                members.links
+                    .single()
+                    .second
+                    .providerUid,
+            )
+            assertEquals(
+                null,
+                linking
+                    .signIn("kim@example.com", "long-enough-passphrase", outcome.linkToken)
+                    .linkedProvider,
+            )
+
+            store.pending["other"] = PendingLink("admin-1", OAuthProvider.GITHUB, "gh-1", "a@example.com")
+            assertEquals(null, linking.signIn("kim@example.com", "long-enough-passphrase", "other").linkedProvider)
+            assertEquals(1, members.links.size, "another member's token links nothing")
+        }
+
+    @Test
+    fun `linking and unlinking map their results to statuses`() =
+        runBlocking {
+            val model = OAuthRequestModel(code = "c", codeVerifier = "a".repeat(43), provider = OAuthProvider.GOOGLE)
+            service.linkOAuth("m-1", model)
+            val taken = assertFailsWith<DomainException> { service.linkOAuth("admin-1", model) }
+            assertEquals(ErrorCode.CONFLICT, taken.errorCode)
+            assertEquals(SignInMethods(true, listOf("google")), service.signInMethods("m-1"))
+            service.unlinkOAuth("m-1", OAuthProvider.GOOGLE)
+            val last = assertFailsWith<DomainException> { service.unlinkOAuth("admin-1", OAuthProvider.GOOGLE) }
+            assertEquals(ErrorCode.CONFLICT, last.errorCode)
+            val gone = assertFailsWith<DomainException> { service.signInMethods("nobody") }
+            assertEquals(ErrorCode.UNAUTHORIZED, gone.errorCode)
+        }
 
     @Test
     fun `password change ends every session and resets only its own counter`() =

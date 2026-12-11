@@ -42,6 +42,9 @@ class UserWithdrawalPersistenceTest {
     lateinit var em: TestEntityManager
 
     @Autowired
+    lateinit var identities: UserIdentityJpaRepository
+
+    @Autowired
     lateinit var memberEvents: MemberEventJpaRepository
 
     private val outbox = FakeOutboxPort()
@@ -78,7 +81,7 @@ class UserWithdrawalPersistenceTest {
         ).toLong()
 
     private val adapter by lazy {
-        UserPersistenceAdapter(userRepository, UserMapper(), MemberEventRecorder(memberEvents, outbox), memberEvents)
+        UserPersistenceAdapter(userRepository, UserMapper(), MemberEventRecorder(memberEvents, outbox), memberEvents, identities)
     }
     private val now = Instant.now().truncatedTo(ChronoUnit.SECONDS)
     private val cutoff = now.minus(Duration.ofDays(30))
