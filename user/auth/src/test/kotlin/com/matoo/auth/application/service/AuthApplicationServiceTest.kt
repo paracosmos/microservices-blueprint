@@ -234,7 +234,12 @@ class AuthApplicationServiceTest {
 
             val session = linking.signIn("kim@example.com", "long-enough-passphrase", outcome.linkToken)
             assertEquals(OAuthProvider.GOOGLE, session.linkedProvider)
-            assertEquals("g-7", members.links.single().second.providerUid)
+            assertEquals(
+                "g-7",
+                members.links
+                    .single()
+                    .second.providerUid,
+            )
             assertEquals(
                 null,
                 linking
