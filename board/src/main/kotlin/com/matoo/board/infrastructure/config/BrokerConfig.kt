@@ -1,5 +1,6 @@
 package com.matoo.board.infrastructure.config
 
+import com.matoo.board.adapter.`in`.cli.Command
 import com.matoo.board.adapter.`in`.event.BoardRedisEventListener
 import com.matoo.core.event.EventDispatcher
 import com.matoo.core.event.EventsProperties
@@ -83,7 +84,7 @@ class BrokerConfig(
             consumed,
             group,
             properties.amqp.prefetch,
-            autoStartup = properties.provider == EventsProperties.RABBITMQ,
+            autoStartup = properties.provider == EventsProperties.RABBITMQ && Command.current() == null,
         )
 
     @Bean

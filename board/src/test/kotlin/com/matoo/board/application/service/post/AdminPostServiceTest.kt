@@ -8,6 +8,7 @@ import com.matoo.board.domain.model.Post
 import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
+import com.matoo.core.testsupport.FakeOutboxPort
 import com.matoo.core.testsupport.NoopTxExecutor
 import kotlinx.coroutines.runBlocking
 import java.time.Instant
@@ -46,7 +47,7 @@ class AdminPostServiceTest {
     fun `removes any post with its comments and returns it`() =
         runBlocking {
             val store = Store(mutableMapOf(post.postId to post))
-            val removed = AdminPostService(store, store, store.comments, NoopTxExecutor()).remove("p-1")
+            val removed = AdminPostService(store, store, store.comments, FakeOutboxPort(), NoopTxExecutor()).remove("p-1")
             assertEquals("author", removed.userId)
             assertTrue(store.posts.isEmpty())
             assertEquals(listOf("p-1"), store.removedComments)
@@ -62,6 +63,7 @@ class AdminPostServiceTest {
                         store,
                         store,
                         store.comments,
+                        FakeOutboxPort(),
                         NoopTxExecutor(),
                     ).remove("p-1")
                 }
@@ -77,7 +79,7 @@ class AdminPostServiceTest {
         val comments = Store(mutableMapOf())
         val e =
             assertFailsWith<DomainException> {
-                runBlocking { AdminPostService(store, store, comments.comments, NoopTxExecutor()).remove("p-1") }
+                runBlocking { AdminPostService(store, store, comments.comments, FakeOutboxPort(), NoopTxExecutor()).remove("p-1") }
             }
         assertEquals(ErrorCode.NOT_FOUND, e.errorCode)
         assertTrue(comments.removedComments.isEmpty())

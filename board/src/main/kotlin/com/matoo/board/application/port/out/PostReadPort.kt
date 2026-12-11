@@ -24,4 +24,13 @@ interface PostReadPort {
     ): List<Comment>
 
     fun countComments(postId: IdType): Long
+
+    /** The live posts among [ids], in any order. */
+    fun findPostsByIds(ids: Collection<IdType>): List<Post>
+
+    /** Live posts with an id after [after], in id order (keyset paging for the search index). */
+    fun findPostsAfter(
+        after: IdType?,
+        limit: Int,
+    ): List<Post>
 }

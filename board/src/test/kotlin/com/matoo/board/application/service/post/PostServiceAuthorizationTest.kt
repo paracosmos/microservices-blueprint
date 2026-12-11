@@ -9,6 +9,7 @@ import com.matoo.board.testsupport.FakeMemberPort
 import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
+import com.matoo.core.testsupport.FakeOutboxPort
 import com.matoo.core.testsupport.NoopTxExecutor
 import kotlinx.coroutines.runBlocking
 import java.time.Instant
@@ -64,7 +65,8 @@ class PostServiceAuthorizationTest {
         createdAt = Instant.now(),
     )
 
-    private fun service(ports: FakePorts) = PostService(ports, ports, FakeCommentCommandPort(), FakeMemberPort(), NoopTxExecutor())
+    private fun service(ports: FakePorts) =
+        PostService(ports, ports, FakeCommentCommandPort(), FakeMemberPort(), FakeOutboxPort(), NoopTxExecutor())
 
     @Test
     fun `a withdrawn member cannot write or edit`() {

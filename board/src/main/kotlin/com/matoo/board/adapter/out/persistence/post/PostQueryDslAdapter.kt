@@ -97,4 +97,27 @@ class PostQueryDslAdapter(
             .from(comment)
             .where(comment.postId.eq(postId), comment.deletedAt.isNull)
             .fetchOne() ?: 0L
+
+    override fun findPostsByIds(ids: Collection<IdType>): List<Post> =
+        if (ids.isEmpty()) {
+            emptyList()
+        } else {
+            queryFactory
+                .select(postProjection)
+                .from(post)
+                .where(post.postId.`in`(ids), post.deletedAt.isNull)
+                .fetch()
+        }
+
+    override fun findPostsAfter(
+        after: IdType?,
+        limit: Int,
+    ): List<Post> =
+        queryFactory
+            .select(postProjection)
+            .from(post)
+            .where(post.deletedAt.isNull, after?.let { post.postId.gt(it) })
+            .orderBy(post.postId.asc())
+            .limit(limit.toLong())
+            .fetch()
 }

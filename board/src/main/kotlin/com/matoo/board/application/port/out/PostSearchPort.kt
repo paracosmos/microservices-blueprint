@@ -1,0 +1,40 @@
+package com.matoo.board.application.port.out
+
+import com.matoo.board.domain.model.Post
+
+/**
+ * The search engine. Writes go to the index searches read from, except during a rebuild, when they
+ * go to the new index. Any failure is an [SearchUnavailableException].
+ */
+interface PostSearchPort {
+    /** Adds or replaces documents. */
+    suspend fun upsert(posts: List<Post>)
+
+    /** Removes documents; a missing one is not an error. */
+    suspend fun remove(ids: List<String>)
+
+    /** Ids of the posts matching [text] in title and content, best match first, and how many match. */
+    suspend fun search(
+        text: String,
+        from: Int,
+        size: Int,
+    ): Pair<List<String>, Long>
+
+    /** Creates a new index and sends writes there. Returns its name. */
+    suspend fun beginRebuild(): String
+
+    /** Adds documents to the new index unless a write already put them there. */
+    suspend fun backfill(posts: List<Post>)
+
+    /** Sends searches to [index] and deletes the older indexes. */
+    suspend fun finishRebuild(index: String)
+
+    /** Gives up a rebuild: writes go back to the index searches read, and [index] is deleted. */
+    suspend fun abortRebuild(index: String)
+}
+
+/** The search engine is off or did not answer. */
+class SearchUnavailableException(
+    message: String,
+    cause: Throwable? = null,
+) : RuntimeException(message, cause)

@@ -89,6 +89,20 @@ class PostQueryDslAdapterTest {
         assertEquals("p-from", adapter.findPost("p-from")?.postId)
     }
 
+    @Test
+    fun `search reads skip deleted posts and page by id`() {
+        em.createNativeQuery("update posts set deleted_at = now() where id = 'p-from'").executeUpdate()
+
+        val found = adapter.findPostsByIds(listOf("p-after", "p-from", "nope")).map { it.postId }
+        val first = adapter.findPostsAfter(null, 2).map { it.postId }
+        val next = adapter.findPostsAfter(first.last(), 2).map { it.postId }
+
+        assertEquals(listOf("p-after"), found)
+        assertEquals(listOf("p-after", "p-before"), first)
+        assertEquals(listOf("p-to-last"), next)
+        assertEquals(emptyList(), adapter.findPostsByIds(emptyList()))
+    }
+
     private fun createPost(
         postId: String,
         createdAt: String,

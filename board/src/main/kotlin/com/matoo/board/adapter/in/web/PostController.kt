@@ -8,6 +8,7 @@ import com.matoo.board.adapter.`in`.web.dto.PostResponse
 import com.matoo.board.application.port.`in`.AuthorUseCase
 import com.matoo.board.application.port.`in`.BoardQueryUseCase
 import com.matoo.board.application.port.`in`.CommentUseCase
+import com.matoo.board.application.port.`in`.PostSearchUseCase
 import com.matoo.board.application.port.`in`.PostUseCase
 import com.matoo.board.domain.model.Post
 import com.matoo.board.infrastructure.config.OpenApiConfig
@@ -22,6 +23,7 @@ import jakarta.validation.Valid
 import org.springframework.format.annotation.DateTimeFormat
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
+import org.springframework.http.server.reactive.ServerHttpRequest
 import org.springframework.validation.annotation.Validated
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
@@ -45,6 +47,7 @@ class PostController(
     private val postUseCase: PostUseCase,
     private val commentUseCase: CommentUseCase,
     private val authorUseCase: AuthorUseCase,
+    private val searchUseCase: PostSearchUseCase,
 ) {
     @Operation(
         summary = "List posts",
@@ -59,6 +62,26 @@ class PostController(
     ): PageResponse<PostResponse> {
         val range = if (from == null && to == null) null else DateRange(from, to, CREATED_LABEL)
         val posts = boardQueryUseCase.listPosts(page, size, range)
+        val names = authorUseCase.nicknames(posts.items.map { it.userId })
+        return PageResponse.from(posts) { PostResponse.from(it, names) }
+    }
+
+    @Operation(
+        summary = "Search posts",
+        description =
+            "Best match first, over titles and bodies. q is 1 to 100 characters; size 0 means 20, size <= 100, " +
+                "only the first 1000 results can be paged. 503 when search is off or the engine is down.",
+    )
+    @GetMapping("/search")
+    suspend fun search(
+        request: ServerHttpRequest,
+        @RequestParam q: String,
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "0") size: Int,
+    ): PageResponse<PostResponse> {
+        // Matching decodes the path; the edge's search rate limit sees it raw, so only the plain spelling is served.
+        if (request.path.value() != SEARCH_PATH) throw DomainException(ErrorCode.NOT_FOUND, "Not found")
+        val posts = searchUseCase.search(q, page, size)
         val names = authorUseCase.nicknames(posts.items.map { it.userId })
         return PageResponse.from(posts) { PostResponse.from(it, names) }
     }
@@ -133,5 +156,6 @@ class PostController(
 
     private companion object {
         const val CREATED_LABEL = "작성일"
+        const val SEARCH_PATH = "/api/v1/posts/search"
     }
 }

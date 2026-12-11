@@ -1,5 +1,6 @@
 package com.matoo.board.adapter.`in`.event
 
+import com.matoo.board.adapter.`in`.cli.Command
 import com.matoo.core.event.EventDispatcher
 import com.matoo.core.event.EventsProperties
 import com.matoo.core.event.dto.EventDto
@@ -25,7 +26,7 @@ class BoardRedisEventListener(
 
     override val streamKeys: List<String> = listOf(EventStreams.USER_EVENTS)
     override val group: String = GROUP
-    override val enabled: Boolean = properties.provider == EventsProperties.REDIS
+    override val enabled: Boolean = properties.provider == EventsProperties.REDIS && Command.current() == null
 
     override suspend fun handleMessage(
         streamKey: String,

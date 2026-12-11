@@ -90,6 +90,20 @@ storage:
     access-key-id: ${APP__STORAGE__S3__ACCESS_KEY_ID:}
     secret-access-key: ${APP__STORAGE__S3__SECRET_ACCESS_KEY:}
 
+# Post search: a search-engine index (OpenSearch) kept from board.events, a CQRS read model.
+# Off by default (APP__SEARCH__ENABLED): the search endpoint answers 503. On with no URL, startup fails.
+# analyzer: nori (Korean, needs the analysis-nori plugin), icu (managed services without nori), standard.
+search:
+  enabled: ${APP__SEARCH__ENABLED:false}
+  url: ${APP__SEARCH__URL:}
+  index: ${APP__SEARCH__INDEX:posts}
+  analyzer: ${APP__SEARCH__ANALYZER:nori}
+  timeout-ms: ${APP__SEARCH__TIMEOUT_MS:3000}
+
+admin:
+  # Bearer token of the internal operations API (/internal/v1/posts/reindex-search); empty turns it off.
+  job-token: ${APP__ADMIN__JOB_TOKEN:}
+
 # Observability (safe operational defaults). local profile widens exposure.
 management:
   # Readiness follows the Rust services (database only): the broker clients reconnect on their own.
