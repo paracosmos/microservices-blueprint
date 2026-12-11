@@ -242,7 +242,7 @@ scripts/e2e/images.sh localhost:5000/matoo-user:dev localhost:5000/matoo-board:d
 GitHub Actions builds the images, tests them and deploys them, so your own machine needs nothing but a browser.
 
 1. Fork this repository on GitHub. In the fork, open the Actions tab and enable workflows.
-2. Create the free services: a fly.io account (`fly tokens create org` gives the deploy token), two Supabase projects (user, board) a Redis Cloud database and a CloudAMQP instance.
+2. Create the free services: a fly.io account (`fly tokens create org` gives the deploy token), two Supabase projects (user, board), a Redis Cloud database and a CloudAMQP instance.
 3. Copy `.env.fly.sample` to a text file and fill it in: `FLY_API_TOKEN`, the database, Redis and AMQP URLs, and a `FLY_APP_PREFIX` of your own (fly app names are global).
 4. In the fork: Settings > Secrets and variables > Actions > New repository secret. Name `ENV_FLY`, value the whole file.
 5. Actions > fly > Run workflow. It takes about 20 minutes (native build, test, deploy).

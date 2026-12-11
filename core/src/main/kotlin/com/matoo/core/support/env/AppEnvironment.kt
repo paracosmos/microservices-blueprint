@@ -90,9 +90,14 @@ class AppEnvironment :
          * virtual host, as in the AMQP URI spec; no path means the default `/`.
          */
         fun rabbitmq(url: String): Map<String, String> {
-            val uri = URI(url)
+            // The parse error would carry the whole URL, password included.
+            val uri =
+                runCatching { URI(url) }.getOrElse {
+                    throw IllegalArgumentException("APP__EVENTS__AMQP__URL is not a valid URI")
+                }
             val tls = uri.scheme == "amqps"
             require(tls || uri.scheme == "amqp") { "APP__EVENTS__AMQP__URL must start with amqp:// or amqps://" }
+            require(uri.host != null) { "APP__EVENTS__AMQP__URL has no host" }
             val (user, password) = (uri.rawUserInfo ?: "").split(":", limit = 2).let { it[0] to it.getOrElse(1) { "" } }
             val port =
                 if (uri.port > 0) {
@@ -106,17 +111,20 @@ class AppEnvironment :
                 uri.rawPath
                     ?.removePrefix("/")
                     ?.takeIf { it.isNotEmpty() }
-                    ?.let(::decode) ?: "/"
+                    ?.let(::percentDecode) ?: "/"
             return linkedMapOf(
                 "spring.rabbitmq.host" to uri.host,
                 "spring.rabbitmq.port" to port.toString(),
-                "spring.rabbitmq.username" to decode(user),
-                "spring.rabbitmq.password" to decode(password),
+                "spring.rabbitmq.username" to percentDecode(user),
+                "spring.rabbitmq.password" to percentDecode(password),
                 "spring.rabbitmq.virtual-host" to vhost,
                 "spring.rabbitmq.ssl.enabled" to tls.toString(),
             )
         }
 
         private fun decode(value: String) = URLDecoder.decode(value, StandardCharsets.UTF_8)
+
+        /** Percent-decoding only: in a URI's userinfo and path `+` is itself, not a space. */
+        private fun percentDecode(value: String) = decode(value.replace("+", "%2B"))
     }
 }
