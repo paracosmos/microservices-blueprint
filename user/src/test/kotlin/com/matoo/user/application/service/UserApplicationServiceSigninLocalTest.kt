@@ -15,6 +15,7 @@ import com.matoo.user.support.NoopTxExecutor
 import com.matoo.user.support.RecordingTermsPort
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.security.crypto.password.PasswordEncoder
 import java.time.Instant
 import kotlin.test.assertEquals
@@ -72,7 +73,12 @@ class UserApplicationServiceSigninLocalTest {
             since: java.time.Instant,
         ): IdType? = null
 
-        override fun save(data: User): User = data.also { saved += it }
+        var saveConflicts = false
+
+        override fun save(data: User): User {
+            if (saveConflicts) throw DataIntegrityViolationException("duplicate key")
+            return data.also { saved += it }
+        }
 
         override fun deleteById(id: IdType): Boolean = false
 
@@ -223,5 +229,17 @@ class UserApplicationServiceSigninLocalTest {
 
         assertEquals(member.userId, commands.saved.single().userId)
         assertEquals("new@example.com", commands.saved.single().email)
+    }
+
+    @Test
+    fun `an OAuth sign-in for the identity of a withdrawn member is 401`() {
+        commands.saveConflicts = true
+
+        val refused =
+            assertFailsWith<DomainException> {
+                runBlocking { service.signinOAuth(OAuthSigninCommand("free@example.com", OAuthProvider.GITHUB, "gh-3")) }
+            }
+
+        assertEquals(ErrorCode.UNAUTHORIZED, refused.errorCode)
     }
 }

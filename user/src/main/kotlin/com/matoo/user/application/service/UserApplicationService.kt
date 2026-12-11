@@ -109,7 +109,8 @@ class UserApplicationService(
             txExecutor.readTx { userQueryPort.findByIdentity(key, command.providerUid) }?.toQuery()
                 ?: run {
                     requireStatus(!readExistsByEmail(email), ErrorCode.CONFLICT) { EMAIL_HELD }
-                    throw e
+                    // The identity belongs to a withdrawn member (kept until the purge): no sign-in.
+                    throw DomainException(ErrorCode.UNAUTHORIZED, "this account cannot sign in", e)
                 }
         }
     }
