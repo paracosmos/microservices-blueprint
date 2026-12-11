@@ -97,6 +97,7 @@ class CommentNotificationApplicationServiceTest {
             userId: String,
             title: String,
             body: String,
+            url: String?,
         ) {
             if (throwOnSend) error("push down")
             sentUserIds.add(userId)

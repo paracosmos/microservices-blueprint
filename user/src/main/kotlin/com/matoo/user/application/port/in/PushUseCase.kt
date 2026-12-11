@@ -13,9 +13,11 @@ interface PushUseCase {
         endpoint: String,
     )
 
+    /** Sends `{"title","body","url"?}`; [url] is a path on the web origin the notification opens. */
     suspend fun sendToUser(
         userId: String,
         title: String,
         body: String,
+        url: String? = null,
     )
 }

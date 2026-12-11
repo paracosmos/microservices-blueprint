@@ -129,9 +129,13 @@ class PushApplicationServiceTest {
             // Another member cannot switch off the author's subscription.
             service.unsubscribe("other", "https://fcm.googleapis.com/fcm/send/a")
 
-            service.sendToUser("author", "댓글이 달렸어요", "commenter 님이 댓글을 남겼습니다.")
+            service.sendToUser("author", "댓글이 달렸어요", "commenter 님이 댓글을 남겼습니다.", "/posts/p1")
             assertEquals(3, sender.sent.size)
-            assertTrue(sender.sent.all { it.second.contains("\"title\":\"댓글이 달렸어요\"") })
+            assertTrue(
+                sender.sent.all {
+                    it.second == """{"title":"댓글이 달렸어요","body":"commenter 님이 댓글을 남겼습니다.","url":"/posts/p1"}"""
+                },
+            )
             assertEquals(setOf("a", "down"), active("author"))
 
             // An endpoint subscribed again moves to the new member.
