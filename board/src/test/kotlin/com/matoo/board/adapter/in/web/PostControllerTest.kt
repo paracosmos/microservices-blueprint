@@ -5,10 +5,13 @@ import com.matoo.board.application.model.Page
 import com.matoo.board.application.port.`in`.AuthorUseCase
 import com.matoo.board.application.port.`in`.BoardQueryUseCase
 import com.matoo.board.application.port.`in`.CommentUseCase
+import com.matoo.board.application.port.`in`.PostSearchUseCase
 import com.matoo.board.application.port.`in`.PostUseCase
 import com.matoo.board.domain.model.Comment
 import com.matoo.board.domain.model.Post
 import com.matoo.core.constant.TraceConstants
+import com.matoo.core.support.exception.DomainException
+import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.exception.GlobalExceptionHandler
 import com.matoo.core.support.query.DateRange
 import org.springframework.http.MediaType
@@ -76,9 +79,27 @@ class PostControllerTest {
             override suspend fun nicknames(userIds: Collection<String>) = mapOf("u-1" to "kim").filterKeys { it in userIds }
         }
 
+    private var searchDown = false
+
+    private val search =
+        object : PostSearchUseCase {
+            override suspend fun search(
+                text: String,
+                page: Int,
+                size: Int,
+            ): Page<Post> {
+                if (searchDown) throw DomainException(ErrorCode.SERVICE_UNAVAILABLE, "search is unavailable")
+                return Page(listOf(post.copy(title = text)), page, Page.sizeFor(0, size), 1)
+            }
+
+            override suspend fun indexPost(postId: String) = Unit
+
+            override suspend fun rebuild() = 0L
+        }
+
     private val client =
         WebTestClient
-            .bindToController(PostController(queries, posts, comments, authors))
+            .bindToController(PostController(queries, posts, comments, authors, search))
             .controllerAdvice(GlobalExceptionHandler())
             .build()
 
@@ -233,5 +254,51 @@ class PostControllerTest {
             .expectStatus()
             .isUnauthorized
         assertNull(deleted)
+    }
+
+    @Test
+    fun `search is a page of posts with author nicknames, not taken for a post id`() {
+        client
+            .get()
+            .uri("/api/v1/posts/search?q=hello&size=5")
+            .exchange()
+            .expectStatus()
+            .isOk
+            .expectBody()
+            .jsonPath("$.items[0].id")
+            .isEqualTo("p-1")
+            .jsonPath("$.items[0].title")
+            .isEqualTo("hello")
+            .jsonPath("$.items[0].authorNickname")
+            .isEqualTo("kim")
+            .jsonPath("$.size")
+            .isEqualTo(5)
+    }
+
+    @Test
+    fun `an encoded spelling of the search path is not served`() {
+        client
+            .get()
+            .uri(java.net.URI.create("/api/v1/posts/%73earch?q=x"))
+            .exchange()
+            .expectStatus()
+            .isNotFound
+    }
+
+    @Test
+    fun `search without q is 400 and with the engine down is 503`() {
+        client
+            .get()
+            .uri("/api/v1/posts/search")
+            .exchange()
+            .expectStatus()
+            .isBadRequest
+        searchDown = true
+        client
+            .get()
+            .uri("/api/v1/posts/search?q=x")
+            .exchange()
+            .expectStatus()
+            .isEqualTo(503)
     }
 }

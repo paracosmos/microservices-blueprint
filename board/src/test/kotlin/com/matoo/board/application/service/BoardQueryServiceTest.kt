@@ -37,6 +37,13 @@ class BoardQueryServiceTest {
 
         override fun countPosts(createdAt: DateRange?): Long = 41
 
+        override fun findPostsByIds(ids: Collection<IdType>): List<Post> = listOfNotNull(post).filter { it.postId in ids }
+
+        override fun findPostsAfter(
+            after: IdType?,
+            limit: Int,
+        ): List<Post> = emptyList()
+
         override fun findComments(
             postId: IdType,
             limit: Int,

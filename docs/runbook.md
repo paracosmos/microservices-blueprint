@@ -233,6 +233,28 @@ curl -s localhost:8080/api/v1/posts | jq '.items[0].authorNickname'  # "lee", a 
 - A nickname is 1 to 50 characters, without control characters or ones that render blank (zero-width, bidirectional controls, Hangul fillers, variation selectors and the like), so it cannot disguise itself as another name. user V11 removes such characters from existing nicknames, cuts longer ones to 50 characters and gives an empty one `member`. An OAuth member starts with the provider's name, or `member` without a usable one; the email is never used, since the nickname is public.
 - Each member event costs about three statements, so `republish-members` suits an operations run, not a request path; a one-shot run sends up to 5,000 events before it exits and the serving process sends the rest.
 
+### 3-8. Post search (search engine read model)
+
+`GET /api/v1/posts/search?q=<words>&page&size` finds posts by title and content, best match first. Matching runs in an OpenSearch index, a second read model next to the author copy (CQRS), instead of `LIKE` queries on board's database. The database stays the source of truth, and the index follows it. The events, the index layout and the rules are the same as the Rust services'.
+
+1. Every post change (create, edit, delete, an admin's removal) writes a `board.post.changed` event (`postId`) to board's outbox in the same transaction.
+2. The indexer, a consumer inside board with its own group (`board-search`) on `board.events`, reads the post's current state from the database and overwrites its document (title and searchable text), or removes it once the post is deleted. Events carry ids only, so a redelivered event writes the current state.
+3. The engine returns the ids of the best matches; board then reads those posts, with the author's current nickname, from its database, as the list does. A post deleted since it was indexed is left out (and its document removed), so a stale document never shows a deleted post or an old nickname.
+4. Searches read the alias `posts`; the indexer writes to `posts-write`. Both start on the index `posts-1`.
+
+```sh
+docker compose -f deploy/compose/dev.yml --profile search up -d --wait opensearch   # OpenSearch with nori, about 1 GB of memory
+# board, with these in .env (or exported):
+#   APP__SEARCH__ENABLED=true  APP__SEARCH__URL=http://localhost:9200  APP__SEARCH__ANALYZER=nori
+curl -s "localhost:8080/api/v1/posts/search?q=고양이" | jq '.totalElements, .items[0].title'
+```
+
+- **Eventual consistency**: a new or edited post is found by its new words once the relay, the indexer and the engine's refresh (1 second) have passed, normally within a few seconds. Compromise: with several board instances, two changes to the same post handled at once can leave the older text indexed until the next change or a rebuild; the post shown is still the current one. A page can hold fewer items than `size` when stale documents were dropped, and `totalElements` counts matches up to 10,000.
+- **Off or down**: with `APP__SEARCH__ENABLED=false` (the default) or when the engine does not answer, search answers `503` and the rest of the board works. With RabbitMQ the indexer retries a failed event and then moves it to `board.events.dlq`; that queue also holds user's dead letters, and "Move messages" back to the `board.events` exchange reaches both groups, so after a long outage rebuild the index instead. With Redis Streams a failed event is not retried yet (nothing reclaims a pending entry, unlike the Rust consumer), so rebuild the index after any engine outage. The edge limits search to 60 requests a minute per client (`gateway.rateLimit.searchPerMinute` on Kubernetes), does not retry a `503`, and pages stop at the 1,000th result.
+- **Rebuilding the index**: `java -jar board/build/libs/board-*.jar reindex-search` (Kubernetes: run the board image with the argument `reindex-search`), or, where only the native image runs (fly.io), `POST /internal/v1/posts/reindex-search` on board with `authorization: Bearer $APP__ADMIN__JOB_TOKEN` (answers `{"posts": n}`, as the user operations API in 3-5; a second call while one runs answers `409`, and the rebuild finishes even if the caller disconnects). It creates `posts-<time>`, moves `posts-write` there, copies every post from the database (a document the indexer wrote meanwhile is kept; a post deleted while its batch was copied is removed again), moves `posts` there and deletes the older `posts-<number>` indexes no alias points at. If it fails, writes go back to the current index, and changes made while it ran are not searchable until it runs again: run it again. Run one at a time. Run it after changing the analyzer or the mapping, after the engine lost data or was powered off (Aiven's free plan powers a service off when it sees no activity for a while), or when posts existed before search was turned on. Searches keep working during the rebuild, but match the old index until it ends.
+- **Analyzer** (`APP__SEARCH__ANALYZER`): `nori` splits Korean into morphemes (the `analysis-nori` plugin; the compose image installs it, Amazon OpenSearch Service includes it). `icu` splits on word boundaries (the `analysis-icu` plugin) for hosts without nori, such as Aiven's free plan; a compromise: particles stay attached, so `고양이를` does not match `고양이`. `standard` needs no plugin and matches overlapping two-character pieces of Korean text. Changing it needs a rebuild.
+- **Hosting**: any OpenSearch 2 or 3, or Elasticsearch 7.10 or later, reached with `https://user:password@host:port`. Amazon OpenSearch Service works with fine-grained access control (a master user, basic auth); IAM request signing would be another adapter behind the same port (`PostSearchPort`). Aiven's free plan: copy the Service URI into `APP__SEARCH__URL` and use `icu`; limits are 4 GB RAM, 20 GB disk, 50 connections and 2 shards, and a service without activity is powered off after a notice mail (power it on in the console, then rebuild).
+
 ## 4. Images
 
 ```sh
@@ -261,7 +283,7 @@ scripts/e2e/images.sh localhost:5000/matoo-user:dev localhost:5000/matoo-board:d
 GitHub Actions builds the images, tests them and deploys them, so your own machine needs nothing but a browser.
 
 1. Fork this repository on GitHub. In the fork, open the Actions tab and enable workflows.
-2. Create the free services: a fly.io account (`fly tokens create org` gives the deploy token), two Supabase projects (user, board), a Redis Cloud database and a CloudAMQP instance.
+2. Create the free services: a fly.io account (`fly tokens create org` gives the deploy token), two Supabase projects (user, board), a Redis Cloud database and a CloudAMQP instance. For post search, also an Aiven OpenSearch service (optional, 3-8).
 3. Copy `.env.fly.sample` to a text file and fill it in: `FLY_API_TOKEN`, the database, Redis and AMQP URLs, and a `FLY_APP_PREFIX` of your own (fly app names are global).
 4. In the fork: Settings > Secrets and variables > Actions > New repository secret. Name `ENV_FLY`, value the whole file.
 5. Actions > fly > Run workflow. It takes about 20 minutes (native build, test, deploy).
@@ -327,5 +349,7 @@ Verification status (2026-12-10): a Jenkins run on `main` passed Verify, Images 
 | `ClassNotFoundException` or `MissingReflectionRegistrationError` in a native image | Reflection not registered at build time | Add a hint with a `RuntimeHintsRegistrar` and rebuild |
 | Native build ends with `Exit code 137` | Not enough build memory | Set memory to 12GB in Docker Desktop > Settings > Resources |
 | `authorNickname` stays `null` or old | board's consumer is not running, or the copy was never filled | Check board's log for the listener on `user.events.board-service` (dead letters in `user.events.dlq`); for members from before the copy, run `republish-members` (3-7) |
+| Search answers `503` | Search is off, or the engine does not answer (an Aiven free service powers off without activity) | Check `APP__SEARCH__*` of board and the engine; after a long pause or a power-off, rebuild the index (3-8) |
+| A post is missing from search | The indexer did not run, or the index lost data | Check board's log for the listener on `board.events.board-search` and dead letters in `board.events.dlq`; rebuild the index (3-8) |
 | Flyway `checksum mismatch` | An applied V file was edited | Revert the edit and add a new `V<n>__*.sql` |
 | `relation "post" does not exist` or `column "user_id" does not exist` | An image older than user V9 / board V5 runs on the renamed schema | Deploy the current image, or restore the backup (5-2) |

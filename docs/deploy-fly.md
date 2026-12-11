@@ -87,7 +87,8 @@ The images are kept as run artifacts for 7 days. To deploy them from your own ma
 | `SENTRY_DSN` | `APP__TELEMETRY__SENTRY__DSN` |
 | `APP__MAIL__ENABLED`, `GMAIL_*`, `SES_FROM`, `AWS_SES_*`, `APP__NOTIFICATION__POST_URL_BASE` | As they are (user) |
 | `APP__PUSH__ENABLED`, `APP__PUSH__SUBJECT`, `VAPID_*` | As they are (user) |
-| `APP__STORAGE__*` | As they are (board) |
+| `APP__STORAGE__*`, `APP__SEARCH__*` | As they are (board) |
+| `APP__ADMIN__JOB_TOKEN` | As it is (user and board: the internal operations API) |
 
 - The services read `APP_PROFILE`, `APP__DATABASE__URL` and `APP__EVENTS__REDIS__URL` themselves (`core/.../support/env/AppEnvironment.kt`), as the Rust services do. Without `APP_PROFILE` a service does not start.
 - A feature only one runtime has keeps its keys in both files, behind a flag that is off by default. Mail and web push go to user in both; the SES keys are not used to send by either yet.
@@ -153,8 +154,8 @@ The same telemetry modes as the Rust repository (`FLY_TELEMETRY` in `.env.fly`):
 
 ## Known limits
 
-- CloudAMQP's free plan (Loyal Lemming) runs LavinMQ, not RabbitMQ: AMQP 0-9-1 with TLS, but no quorum queues, so the fly profile sets `events.amqp.queue-type: classic`. Limits: 40 connections, 200 queues, 20,000 queued messages and 2 million messages a month ([pricing](https://www.cloudamqp.com/pricing)). Each user and board machine holds one connection (Spring AMQP's cached connection), and the topology uses three queues per stream, six in all (`board.events` and `user.events`). A RabbitMQ plan only changes the URL and the queue type.
-- Each consumer declares its queues: user's for `board.events`, board's for `user.events`. Until a consumer has run once, the broker returns the other service's events as unroutable and they wait in that service's outbox (no loss; a warning each second). board stops when idle; member events then wait in its queue and apply when it starts. Switching a running system from Redis Streams does not move entries still pending in the old stream: let user drain them first, or keep `EVENTS_PROVIDER=redis`.
+- CloudAMQP's free plan (Loyal Lemming) runs LavinMQ, not RabbitMQ: AMQP 0-9-1 with TLS, but no quorum queues, so the fly profile sets `events.amqp.queue-type: classic`. Limits: 40 connections, 200 queues, 20,000 queued messages and 2 million messages a month ([pricing](https://www.cloudamqp.com/pricing)). Each user and board machine holds one connection (Spring AMQP's cached connection), and the topology uses two queues per consumer group plus a dead-letter queue per stream, eight in all (`board.events` for user and for board's search indexer, `user.events` for board). A RabbitMQ plan only changes the URL and the queue type.
+- Each consumer declares its queues: user's for `board.events`, board's for `user.events`, and with search on, board's indexer's for `board.events`. Until a consumer has run once, the broker returns the other service's events as unroutable and they wait in that service's outbox (no loss; a warning each second). board stops when idle; member events then wait in its queue and apply when it starts. Switching a running system from Redis Streams does not move entries still pending in the old stream: let user drain them first, or keep `EVENTS_PROVIDER=redis`.
 - The free Redis Cloud plan has no TLS (a trade-off). Turn TLS on after moving to a paid plan or ElastiCache.
 - The Supabase connection uses `sslmode=require` (encrypted, certificate not verified).
 - board has a cold-start delay on the first request (about 50 s in 256MB); the edge waits for it.

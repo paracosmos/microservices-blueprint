@@ -2,7 +2,7 @@
 # Turns the deploy env file (.env.fly or .env.k8s; the same keys as the Rust
 # repository) into each service's environment, one KEY=VALUE line each: the
 # Rust services' names (APP__*), plus the keys of features only this
-# repository has (mail, web push, file storage).
+# repository has (mail, web push, file storage, post search).
 # Sourced by scripts/fly/deploy.sh and scripts/k8s/deploy.sh, which set
 # envfile, prefix (schema names <prefix>_user, <prefix>_board) and root.
 
@@ -93,5 +93,6 @@ env_user() {
 env_board() {
   shared_env
   echo "APP__DATABASE__URL=$(with_schema "$(val BOARD_DATABASE_URL)" "${prefix}_board")"
-  pass 'APP__STORAGE__[A-Z_]+'
+  pass 'APP__(STORAGE|SEARCH)__[A-Z_]+'
+  pass 'APP__ADMIN__JOB_TOKEN'
 }

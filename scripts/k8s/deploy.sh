@@ -65,12 +65,17 @@ url_port() {
 }
 
 # NetworkPolicy egress: the DB, Redis and AMQP ports (Redis Cloud uses a
-# per-database port; amqps defaults to 5671), 443 for AWS, OTLP and Sentry,
-# 587 for SMTP.
+# per-database port; amqps defaults to 5671), the search engine's port, 443
+# for AWS, OTLP and Sentry, 587 for SMTP.
 egress_ports="443,587,$(url_port "$(val USER_DATABASE_URL)" 5432),$(url_port "$(val BOARD_DATABASE_URL)" 5432),$(url_port "$(val REDIS_URL)" 6379)"
 case $(val AMQP_URL) in
   amqps://*) egress_ports="$egress_ports,$(url_port "$(val AMQP_URL)" 5671)" ;;
   amqp://*) egress_ports="$egress_ports,$(url_port "$(val AMQP_URL)" 5672)" ;;
+esac
+# A hosted search engine listens on its own port (Aiven: per service).
+case $(val APP__SEARCH__URL) in
+  https://*) egress_ports="$egress_ports,$(url_port "$(val APP__SEARCH__URL)" 443)" ;;
+  http://*) egress_ports="$egress_ports,$(url_port "$(val APP__SEARCH__URL)" 80)" ;;
 esac
 
 helm upgrade --install matoo deploy/helm/matoo -n "$ns" \

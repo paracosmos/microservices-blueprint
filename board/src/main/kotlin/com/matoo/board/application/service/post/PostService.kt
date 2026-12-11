@@ -7,13 +7,19 @@ import com.matoo.board.application.port.out.PostCommandPort
 import com.matoo.board.application.port.out.PostQueryPort
 import com.matoo.board.application.port.out.requireActive
 import com.matoo.board.domain.model.Post
+import com.matoo.core.event.dto.EventEnvelope
+import com.matoo.core.event.dto.PostChangedEvent
+import com.matoo.core.event.outbox.OutboxPort
 import com.matoo.core.support.exception.orNotFound
 import com.matoo.core.support.transaction.TxExecutor
 import com.matoo.core.util.CoreUtil
+import org.springframework.aot.hint.annotation.RegisterReflectionForBinding
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.stereotype.Service
 import java.time.Instant
 
+/** Posts; every change records `board.post.changed` in the same transaction (Transactional Outbox). */
+@RegisterReflectionForBinding(EventEnvelope::class, PostChangedEvent::class)
 @Service
 class PostService(
     @Qualifier("postRepositoryAdapter")
@@ -22,6 +28,7 @@ class PostService(
     private val postQueryPort: PostQueryPort,
     private val commentCommandPort: CommentCommandPort,
     private val memberPort: MemberPort,
+    private val outboxPort: OutboxPort,
     private val txExecutor: TxExecutor,
 ) : PostUseCase {
     override suspend fun create(
@@ -38,7 +45,9 @@ class PostService(
                 createdAt = Instant.now(),
             )
         memberPort.requireActive(userId)
-        return txExecutor.tx { postCommandPort.save(post) }
+        return txExecutor.tx {
+            postCommandPort.save(post).also { outboxPort.postChanged(it.postId) }
+        }
     }
 
     override suspend fun update(
@@ -50,7 +59,7 @@ class PostService(
         memberPort.requireActive(userId)
         return txExecutor.tx {
             val post = postQueryPort.findById(postId).orNotFound()
-            postCommandPort.save(post.editBy(userId, title, content))
+            postCommandPort.save(post.editBy(userId, title, content)).also { outboxPort.postChanged(postId) }
         }
     }
 
@@ -63,7 +72,7 @@ class PostService(
             // commit).
             val post = postQueryPort.findById(postId).orNotFound()
             post.assertOwnedBy(userId)
-            postCommandPort.deleteById(postId)
+            if (postCommandPort.deleteById(postId)) outboxPort.postChanged(postId)
             commentCommandPort.deleteByPostId(postId)
         }
 }

@@ -5,6 +5,7 @@ import com.matoo.board.application.port.out.CommentCommandPort
 import com.matoo.board.application.port.out.PostCommandPort
 import com.matoo.board.application.port.out.PostQueryPort
 import com.matoo.board.domain.model.Post
+import com.matoo.core.event.outbox.OutboxPort
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.exception.orNotFound
@@ -19,6 +20,7 @@ class AdminPostService(
     @Qualifier("postRepositoryAdapter")
     private val postQueryPort: PostQueryPort,
     private val commentCommandPort: CommentCommandPort,
+    private val outboxPort: OutboxPort,
     private val txExecutor: TxExecutor,
 ) : AdminPostUseCase {
     override suspend fun remove(postId: String): Post =
@@ -26,6 +28,7 @@ class AdminPostService(
             val post = postQueryPort.findById(postId).orNotFound()
             // A concurrent removal may win between the read and the update.
             if (!postCommandPort.deleteById(postId)) throw DomainException(ErrorCode.NOT_FOUND)
+            outboxPort.postChanged(postId)
             commentCommandPort.deleteByPostId(postId)
             post
         }
