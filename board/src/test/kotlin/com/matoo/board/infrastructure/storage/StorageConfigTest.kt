@@ -14,7 +14,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class StorageConfigTest {
@@ -36,7 +35,7 @@ class StorageConfigTest {
     @Test
     fun `the provider setting picks the adapter`() {
         StorageConfig().use { config ->
-            assertIs<SupabaseStorageAdapter>(config.fileStoragePort(supabase("sb_secret_x"), builder))
+            assertIs<SupabaseStorageAdapter>(config.fileStoragePort(supabase("eyJ.service_role"), builder))
             val s3 =
                 StorageProperties(
                     provider = StorageProvider.S3,
@@ -55,13 +54,17 @@ class StorageConfigTest {
     }
 
     @Test
-    fun `a secret key goes in apikey only, the legacy service_role key also as a bearer token`() {
-        runBlocking { StorageConfig().fileStoragePort(supabase("sb_secret_x"), builder).delete("k") }
-        assertEquals("sb_secret_x", last?.headers()?.getFirst("apikey"))
-        assertNull(last?.headers()?.getFirst(HttpHeaders.AUTHORIZATION))
+    fun `the service_role key goes in apikey and as a bearer token`() {
+        runBlocking { StorageConfig().fileStoragePort(supabase("eyJ.service_role"), builder).delete("k") }
+        assertEquals("eyJ.service_role", last?.headers()?.getFirst("apikey"))
+        assertEquals("Bearer eyJ.service_role", last?.headers()?.getFirst(HttpHeaders.AUTHORIZATION))
+    }
 
-        runBlocking { StorageConfig().fileStoragePort(supabase("eyJ.legacy.jwt"), builder).delete("k") }
-        assertEquals("Bearer eyJ.legacy.jwt", last?.headers()?.getFirst(HttpHeaders.AUTHORIZATION))
+    @Test
+    fun `an sb_ key stops startup`() {
+        val error = assertFailsWith<IllegalStateException> { StorageConfig().fileStoragePort(supabase("sb_secret_x"), builder) }
+
+        assertTrue(error.message!!.contains("service_role"))
     }
 
     private inline fun <T> StorageConfig.use(block: (StorageConfig) -> T): T =

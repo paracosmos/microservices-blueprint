@@ -50,8 +50,10 @@ data class StorageProperties(
                     }
                 }
             }
-        val publishable =
-            provider == StorageProvider.SUPABASE && supabase.secretKey.startsWith("sb_publishable_")
+        // Storage answers an sb_ key from a server with 400 on the signing call (measured 2026-12-11).
+        val notServiceRole =
+            provider == StorageProvider.SUPABASE &&
+                (supabase.secretKey.startsWith("sb_publishable_") || supabase.secretKey.startsWith("sb_secret_"))
         val halfKeys =
             provider == StorageProvider.S3 && s3.accessKeyId.isBlank() != s3.secretAccessKey.isBlank()
         val plainUrls =
@@ -64,9 +66,10 @@ data class StorageProperties(
         val keyPair =
             if (halfKeys) listOf("APP__STORAGE__S3__ACCESS_KEY_ID and APP__STORAGE__S3__SECRET_ACCESS_KEY together") else emptyList()
         val notSecret =
-            if (publishable) {
+            if (notServiceRole) {
                 listOf(
-                    "a secret key, not a publishable one, in APP__STORAGE__SUPABASE__SECRET_KEY",
+                    "the service_role key in APP__STORAGE__SUPABASE__SECRET_KEY " +
+                        "(Storage refuses sb_ keys from a server; or use PROVIDER=s3 with Supabase S3 access keys)",
                 )
             } else {
                 emptyList()
