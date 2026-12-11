@@ -1,6 +1,6 @@
 package com.matoo.board.adapter.`in`.event
 
-import com.matoo.board.application.port.`in`.PostSearchUseCase
+import com.matoo.board.application.port.`in`.PostIndexUseCase
 import com.matoo.core.event.EventSerde
 import com.matoo.core.event.RejectedEventException
 import com.matoo.core.event.TopicHandler
@@ -13,7 +13,7 @@ import com.matoo.core.event.dto.PostChangedEvent
  * board may publish to board.events (broker permissions).
  */
 class PostChangedHandler(
-    private val searchUseCase: PostSearchUseCase,
+    private val indexUseCase: PostIndexUseCase,
 ) : TopicHandler {
     override val topic: String = BoardEventTopic.POST_CHANGED.value
 
@@ -25,7 +25,7 @@ class PostChangedHandler(
             throw RejectedEventException("$topic from ${envelope.source}, not ${PostChangedEvent.SOURCE}")
         }
         if (envelope.payload.postId.isBlank()) throw RejectedEventException("$topic without postId")
-        searchUseCase.indexPost(envelope.payload.postId)
+        indexUseCase.indexPost(envelope.payload.postId)
         return true
     }
 }

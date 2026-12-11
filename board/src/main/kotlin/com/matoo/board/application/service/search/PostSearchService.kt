@@ -2,6 +2,7 @@ package com.matoo.board.application.service.search
 
 import com.matoo.board.application.model.Page
 import com.matoo.board.application.model.PostView
+import com.matoo.board.application.port.`in`.PostIndexUseCase
 import com.matoo.board.application.port.`in`.PostSearchUseCase
 import com.matoo.board.application.port.out.PostReadPort
 import com.matoo.board.application.port.out.PostSearchPort
@@ -25,7 +26,8 @@ class PostSearchService(
     private val postReadPort: PostReadPort,
     private val searchPort: PostSearchPort,
     private val txExecutor: TxExecutor,
-) : PostSearchUseCase {
+) : PostSearchUseCase,
+    PostIndexUseCase {
     private val log = LoggerFactory.getLogger(javaClass)
     private val rebuilding = AtomicBoolean(false)
 
@@ -45,13 +47,8 @@ class PostSearchService(
         }
         val (ids, total) = engine { searchPort.search(query, page * limit, limit) }
         val found = txExecutor.readTx { postReadPort.findPostsByIds(ids) }.associateBy { it.id }
+        // A document of a deleted post is skipped here; the indexer removes it.
         val items = ids.distinct().mapNotNull { found[it] }
-        val gone = ids.filterNot { it in found }
-        if (gone.isNotEmpty()) {
-            // A document the indexer has not removed yet: removed now, best effort.
-            runCatching { searchPort.remove(gone) }
-                .onFailure { log.warn("removing stale search documents failed: {}", it.message) }
-        }
         return Page(items = items, page = page, size = limit, totalElements = total)
     }
 

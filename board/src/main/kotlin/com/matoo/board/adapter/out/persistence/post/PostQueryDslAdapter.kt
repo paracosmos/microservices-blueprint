@@ -104,11 +104,13 @@ class PostQueryDslAdapter(
             .where(post.deletedAt.isNull, DateRangePredicates.within(post.createdAt, createdAt, ZoneOffset.UTC))
             .fetchOne() ?: 0L
 
+    // One statement: the inner join hides a comment whose post was deleted.
     override fun findComment(commentId: IdType): CommentView? =
         comments()
+            .innerJoin(post)
+            .on(post.postId.eq(comment.postId), post.deletedAt.isNull)
             .where(comment.commentId.eq(commentId))
             .fetchOne()
-            ?.takeIf { postExists(it.postId) }
 
     override fun findComments(
         postId: IdType,

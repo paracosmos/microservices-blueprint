@@ -1,8 +1,6 @@
 package com.matoo.board.adapter.`in`.event
 
-import com.matoo.board.application.model.Page
-import com.matoo.board.application.model.PostView
-import com.matoo.board.application.port.`in`.PostSearchUseCase
+import com.matoo.board.application.port.`in`.PostIndexUseCase
 import com.matoo.core.event.EventSerde
 import com.matoo.core.event.RejectedEventException
 import com.matoo.core.event.dto.BoardEventTopic
@@ -14,14 +12,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class PostChangedHandlerTest {
-    private class Recorder : PostSearchUseCase {
+    private class Recorder : PostIndexUseCase {
         val indexed = mutableListOf<String>()
-
-        override suspend fun search(
-            text: String,
-            page: Int,
-            size: Int,
-        ): Page<PostView> = Page(emptyList(), page, size, 0)
 
         override suspend fun indexPost(postId: String) {
             indexed += postId

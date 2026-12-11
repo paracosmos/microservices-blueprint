@@ -109,14 +109,14 @@ class PostSearchServiceTest {
         PostView(id = id, authorId = "u-1", authorNickname = null, title = "t $id", content = "c", createdAt = Instant.EPOCH)
 
     @Test
-    fun `results come from the database in engine order and a gone post is dropped and removed`() =
+    fun `results come from the database in engine order and a gone post is skipped, not removed`() =
         runBlocking {
             val engine = Engine(hits = listOf("p-2", "gone", "p-1", "p-2"))
             val service = PostSearchService(Db(post("p-1"), post("p-2")), engine, NoopTxExecutor())
             val page = service.search(" hello ", 1, 10)
             assertEquals(listOf("p-2", "p-1"), page.items.map { it.id })
             assertEquals(10 to 10, engine.lastWindow)
-            assertEquals(listOf("gone"), engine.removed)
+            assertEquals(emptyList(), engine.removed, "a query changes nothing")
         }
 
     @Test

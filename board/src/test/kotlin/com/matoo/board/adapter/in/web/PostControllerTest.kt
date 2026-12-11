@@ -96,10 +96,6 @@ class PostControllerTest {
                 if (searchDown) throw DomainException(ErrorCode.SERVICE_UNAVAILABLE, "search is unavailable")
                 return Page(listOf(post.copy(title = text)), page, Page.sizeFor(0, size), 1)
             }
-
-            override suspend fun indexPost(postId: String) = Unit
-
-            override suspend fun rebuild() = 0L
         }
 
     private val client =

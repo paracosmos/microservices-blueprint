@@ -106,7 +106,14 @@ class PostQueryDslAdapterTest {
         assertEquals(1, stats.prepareStatementCount)
         assertEquals("kim", page["p-from"])
         assertNull(page["p-w"], "withdrawn author")
+        stats.clear()
+        val comments = adapter.findComments("p-from", 10, 0).associate { it.id to it.authorNickname }
+        assertEquals(1, stats.prepareStatementCount)
+        assertEquals("kim", comments["p-from-c0"])
+        assertNull(comments["c-n"], "not in the copy yet")
+        stats.clear()
         assertEquals("kim", adapter.findComment("p-from-c0")?.authorNickname)
+        assertEquals(1, stats.prepareStatementCount, "the post check is part of the statement")
         assertNull(adapter.findComment("c-n")?.authorNickname, "not in the copy yet")
     }
 

@@ -1,7 +1,7 @@
 package com.matoo.board.adapter.`in`.event
 
 import com.matoo.board.adapter.`in`.cli.Command
-import com.matoo.board.application.port.`in`.PostSearchUseCase
+import com.matoo.board.application.port.`in`.PostIndexUseCase
 import com.matoo.board.infrastructure.search.SearchProperties
 import com.matoo.core.event.EventDispatcher
 import com.matoo.core.event.EventsProperties
@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component
 class BoardSearchRedisListener(
     streamReceiver: StreamReceiver<String, MapRecord<String, String, String>>,
     redisTemplate: ReactiveRedisTemplate<String, String>,
-    searchUseCase: PostSearchUseCase,
+    indexUseCase: PostIndexUseCase,
     events: EventsProperties,
     search: SearchProperties,
 ) : AbstractRedisEventListener<EventDto>(streamReceiver, redisTemplate) {
@@ -27,7 +27,7 @@ class BoardSearchRedisListener(
         const val GROUP = "board-search"
     }
 
-    private val dispatcher = EventDispatcher(listOf(PostChangedHandler(searchUseCase)))
+    private val dispatcher = EventDispatcher(listOf(PostChangedHandler(indexUseCase)))
 
     override val streamKeys: List<String> = listOf(EventStreams.BOARD_EVENTS)
     override val group: String = GROUP
