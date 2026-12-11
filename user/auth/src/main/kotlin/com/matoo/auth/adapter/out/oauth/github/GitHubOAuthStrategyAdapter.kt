@@ -1,5 +1,6 @@
 package com.matoo.auth.adapter.out.oauth.github
 
+import com.matoo.auth.adapter.out.oauth.RedirectUris
 import com.matoo.auth.adapter.out.oauth.dto.GitHubEmail
 import com.matoo.auth.adapter.out.oauth.dto.GitHubTokenResponse
 import com.matoo.auth.adapter.out.oauth.dto.GitHubUser
@@ -33,9 +34,11 @@ class GitHubOAuthStrategyAdapter(
     @param:Value("\${github.oauth.enabled:false}") private val enabled: Boolean,
     @param:Value("\${github.oauth.client-id:}") private val clientId: String,
     @param:Value("\${github.oauth.client-secret:}") private val clientSecret: String,
-    @param:Value("\${github.oauth.redirect:}") private val redirect: String,
+    @Value("\${github.oauth.redirect:}") redirect: String,
 ) : OAuthStrategyPort {
     override val provider: OAuthProvider = OAuthProvider.GITHUB
+
+    private val redirects = RedirectUris(redirect)
 
     init {
         // An enabled provider with a missing setting stops the service at startup, as in Rust.
@@ -44,7 +47,7 @@ class GitHubOAuthStrategyAdapter(
                 mapOf(
                     "APP__AUTH__OAUTH__GITHUB__CLIENT_ID" to clientId,
                     "APP__AUTH__OAUTH__GITHUB__CLIENT_SECRET" to clientSecret,
-                    "APP__AUTH__OAUTH__GITHUB__REDIRECT_URI" to redirect,
+                    "APP__AUTH__OAUTH__GITHUB__REDIRECT_URI" to redirects.toString(),
                 ).filterValues { it.isBlank() }.keys
             check(missing.isEmpty()) { "GitHub sign-in is enabled but not set: ${missing.joinToString()}" }
         }
@@ -53,9 +56,10 @@ class GitHubOAuthStrategyAdapter(
     override suspend fun fetchUserInfo(
         code: String,
         codeVerifier: String,
+        redirectUri: String?,
     ): OAuthUserInfo {
         if (!enabled) throw ResponseStatusException(HttpStatus.NOT_FOUND)
-        val token = accessToken(code, codeVerifier)
+        val token = accessToken(code, codeVerifier, redirects.resolve(redirectUri))
         val user = get<GitHubUser>("/user", token)
         val emails = get<List<GitHubEmail>>("/user/emails", token)
         // Only the primary address, and only once GitHub has verified it; the account needs one.
@@ -76,6 +80,7 @@ class GitHubOAuthStrategyAdapter(
     private suspend fun accessToken(
         code: String,
         codeVerifier: String,
+        redirect: String,
     ): String {
         val response =
             try {

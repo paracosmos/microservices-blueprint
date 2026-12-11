@@ -9,5 +9,6 @@ interface OAuthStrategyPort {
     suspend fun fetchUserInfo(
         code: String,
         codeVerifier: String,
+        redirectUri: String? = null,
     ): OAuthUserInfo
 }
