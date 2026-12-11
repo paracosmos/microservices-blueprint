@@ -14,7 +14,7 @@ class LogSinksTest {
     @Test
     fun `named sinks are read as in Rust`() {
         assertEquals(setOf("stdout", "opensearch"), TelemetryAppenders.sinks(" stdout, Elasticsearch "))
-        assertFailsWith<IllegalArgumentException> { TelemetryAppenders.sinks("stdout,kafka") }
+        assertFailsWith<IllegalArgumentException> { TelemetryAppenders.sinks("stdout,syslog") }
     }
 
     @Test

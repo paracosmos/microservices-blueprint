@@ -10,7 +10,6 @@ com.matoo.user
 │   │   ├─ event
 │   │   │   ├─ UserEventDispatcher.kt
 │   │   │   ├─ UserEventListener.iml
-│   │   │   ├─ kafka
 │   │   │   └─ redis
 │   │   │       ├─ UserRedisRedisEventListener.kt
 │   │   │       └─ handler
