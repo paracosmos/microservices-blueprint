@@ -197,6 +197,8 @@ board signs an upload; the client sends the bytes straight to the store, then as
 
    Then `APP__STORAGE__BUCKET=<bucket>` and `APP__STORAGE__ENABLED=true`. On Supabase, also limit the bucket (Storage > bucket > Edit) to the allowed MIME types below and 10 MB, so the store refuses anything else at upload: a Supabase signed URL binds only the path. The bucket must be public: files are served from `APP__STORAGE__PUBLIC_BASE_URL` (a CDN), or by default from the store's public address. For a browser upload to S3, the bucket's CORS rules must allow `PUT` from the web origin with the headers `Content-Type`, `Content-Disposition` and `If-None-Match`. Storage on with a needed key empty, a publishable Supabase key, or a Supabase URL, S3 endpoint or public base URL that is not https (except this machine) stops board at startup with the reason. The keys stay on the server; the client only sees signed URLs.
 
+   On fly, apply the keys by redeploying board (the fly workflow, or `scripts/fly/deploy.sh board`). In a multi-container machine a secret reaches the app container only if the machine config names it; `fly secrets set` alone stores the value but the app never sees it, and the file endpoints keep answering 503 "file storage is off".
+
 2. The flow (a token is required; PNG, JPEG, GIF, WebP and PDF, up to 10 MB):
 
    ```sh
