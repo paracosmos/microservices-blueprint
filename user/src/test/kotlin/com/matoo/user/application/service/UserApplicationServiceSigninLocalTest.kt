@@ -2,6 +2,8 @@ package com.matoo.user.application.service
 
 import com.matoo.core.constant.IdType
 import com.matoo.core.dto.OAuthProvider
+import com.matoo.core.support.exception.DomainException
+import com.matoo.core.support.exception.ErrorCode
 import com.matoo.user.application.model.LocalSigninCommand
 import com.matoo.user.application.model.OAuthSigninCommand
 import com.matoo.user.application.model.PasswordChange
@@ -16,7 +18,9 @@ import org.junit.jupiter.api.Test
 import org.springframework.security.crypto.password.PasswordEncoder
 import java.time.Instant
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** Sign-in answers the same way for an unknown email, a wrong password and an OAuth-only account. */
 class UserApplicationServiceSigninLocalTest {
@@ -199,5 +203,25 @@ class UserApplicationServiceSigninLocalTest {
             runBlocking { service.signinOAuth(OAuthSigninCommand("changed@example.com", OAuthProvider.GOOGLE, "sub-2")) }
 
         assertEquals("u-2", member.userId)
+    }
+
+    @Test
+    fun `an OAuth sign-in never links an account that holds the email`() {
+        val refused =
+            assertFailsWith<DomainException> {
+                runBlocking { service.signinOAuth(OAuthSigninCommand("kim@example.com", OAuthProvider.GITHUB, "gh-1")) }
+            }
+
+        assertEquals(ErrorCode.CONFLICT, refused.errorCode)
+        assertTrue(commands.saved.isEmpty(), "nothing is linked or created")
+    }
+
+    @Test
+    fun `an OAuth sign-in with a new email creates the member`() {
+        val member =
+            runBlocking { service.signinOAuth(OAuthSigninCommand("new@example.com", OAuthProvider.GITHUB, "gh-2")) }
+
+        assertEquals(member.userId, commands.saved.single().userId)
+        assertEquals("new@example.com", commands.saved.single().email)
     }
 }

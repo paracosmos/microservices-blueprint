@@ -99,18 +99,37 @@ class UserApplicationService(
         return user.toQuery()
     }
 
-    override suspend fun signinOAuth(command: OAuthSigninCommand): SigninQuery =
+    override suspend fun signinOAuth(command: OAuthSigninCommand): SigninQuery {
+        val key = ProviderKey.fromOAuthProvider(command.oauthProvider)
+        val email = normalize(command.email)
+        return try {
+            signinOAuthTx(command, key, email)
+        } catch (e: DataIntegrityViolationException) {
+            // A concurrent first sign-in won the unique keys: use the member it created, or refuse the email.
+            txExecutor.readTx { userQueryPort.findByIdentity(key, command.providerUid) }?.toQuery()
+                ?: run {
+                    requireStatus(!readExistsByEmail(email), ErrorCode.CONFLICT) { EMAIL_HELD }
+                    throw e
+                }
+        }
+    }
+
+    private suspend fun signinOAuthTx(
+        command: OAuthSigninCommand,
+        key: ProviderKey,
+        email: String,
+    ): SigninQuery =
         txExecutor.tx {
-            // Make find + conditional save atomic in one tx. The provider account decides first, as in
-            // the Rust services, so a changed provider email still signs in the same member.
+            // Make find + conditional save atomic in one tx. The provider account decides first, so a
+            // changed provider email still signs in the same member.
             val user =
-                userQueryPort.findByIdentity(ProviderKey.fromOAuthProvider(command.oauthProvider), command.providerUid)
-                    ?: userQueryPort.findByEmail(normalize(command.email))
-                    ?: User.create(
-                        userId = CoreUtil.generateId(),
-                        email = normalize(command.email),
-                        name = null,
-                    )
+                userQueryPort.findByIdentity(key, command.providerUid)
+                    ?: run {
+                        // An account that holds the email, withdrawn ones included, is never linked
+                        // automatically: whoever registered it first could take over the provider account.
+                        requireStatus(!userQueryPort.existsByEmail(email), ErrorCode.CONFLICT) { EMAIL_HELD }
+                        User.create(userId = CoreUtil.generateId(), email = email, name = null)
+                    }
             val touched =
                 user.registerOAuth(
                     oauthProvider = command.oauthProvider,
@@ -193,6 +212,8 @@ class UserApplicationService(
     companion object {
         /** Members recorded per transaction by [republishMembers]. */
         const val REPUBLISH_BATCH = 100
+
+        private const val EMAIL_HELD = "an account with this email already exists; sign in to it instead"
 
         private fun normalize(email: String): String = email.trim().lowercase()
     }

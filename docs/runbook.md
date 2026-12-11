@@ -95,7 +95,16 @@ Both are off by default; a disabled provider answers 404 on `/api/v1/auth/oauth/
 | Google | `APP__AUTH__OAUTH__GOOGLE__ENABLED=true` | `..._CLIENT_ID`, `..._CLIENT_SECRET`, `..._REDIRECT_URI` |
 | GitHub | `APP__AUTH__OAUTH__GITHUB__ENABLED=true` | `..._CLIENT_ID`, `..._CLIENT_SECRET`, `..._REDIRECT_URI` |
 
-Google needs an OAuth client (web application) in the Google Cloud console; GitHub needs an OAuth app (Settings > Developer settings > OAuth Apps). The front end starts the sign-in, so the redirect URI is `<web origin>/api/auth/oauth/<provider>/callback`, registered with the provider and set in `REDIRECT_URI`; a GitHub OAuth app takes one callback URL, so use one app per environment. The front end sends a `state` and a PKCE challenge (S256), checks the `state` on the way back and posts `{"code", "codeVerifier"}`. GitHub has no ID token for OAuth apps, so user reads the numeric account id (`GET /user`) and the primary verified email (`GET /user/emails`, scope `user:email`) and keeps no GitHub token; without a verified primary email the sign-in answers 401. The same keys and behaviour as the Rust services. Upgrading removes Apple identities (migration V12), since Sign in with Apple is gone.
+Register the app with the provider (both are free):
+
+- GitHub: Settings > Developer settings > OAuth Apps > New OAuth App. Homepage URL is the web front end origin (`http://localhost:3000` locally). Authorization callback URL is `<web origin>/api/auth/oauth/github/callback`. Leave Enable Device Flow off. After saving, copy the Client ID and press "Generate a new client secret". An OAuth app takes one callback URL, so create one app per environment (local, production).
+- Google: in the Google Cloud console, set up the OAuth consent screen (in Testing mode only the listed test users can sign in), then Credentials > Create credentials > OAuth client ID > Web application. Add `<web origin>/api/auth/oauth/google/callback` to Authorized redirect URIs (one client can list several).
+- The front end starts the sign-in, so the redirect URI is a front-end address. Set the same value in `REDIRECT_URI`, and the same client id in the web front end (`AUTH_GOOGLE_CLIENT_ID`, `AUTH_GITHUB_CLIENT_ID` in `apps/web/.env.local` or the hosting settings). The client secret stays on the back end.
+- The front end sends a `state` and a PKCE challenge (S256), checks the `state` on the way back and posts `{"code", "codeVerifier"}`. GitHub has no ID token for OAuth apps, so user reads the numeric account id (`GET /user`) and the primary verified email (`GET /user/emails`, scope `user:email`) and keeps no GitHub token.
+- Sign-in needs a verified provider email; without one the answer is 401. An existing account is used only when this provider identity is already linked to it. If another account (a withdrawn one included) already holds the email, the answer is 409 and nothing is linked: linking by email alone would let anyone who registers the address first take over the account.
+- Upgrading removes Apple identities (migration V12), since Sign in with Apple is gone; those members use email and password or another provider.
+
+The keys, routes and answers are the same as in the Rust services.
 
 ### 3-2. Admin accounts
 

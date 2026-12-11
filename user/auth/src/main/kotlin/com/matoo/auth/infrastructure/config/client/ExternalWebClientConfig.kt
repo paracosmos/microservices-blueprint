@@ -8,6 +8,7 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.web.reactive.function.client.WebClient
 
+/** Each client starts from a copy of the shared builder, so one client's headers never reach another. */
 @Configuration
 class ExternalWebClientConfig(
     @param:Qualifier("externalWebClientBuilder")
@@ -19,6 +20,7 @@ class ExternalWebClientConfig(
         baseUrl: String,
     ): WebClient =
         externalBuilder
+            .clone()
             .baseUrl(baseUrl)
             .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_FORM_URLENCODED_VALUE)
             .build()
@@ -27,7 +29,7 @@ class ExternalWebClientConfig(
     fun githubOAuthWebClient(
         @Value("\${github.oauth.uri:https://github.com}")
         baseUrl: String,
-    ): WebClient = externalBuilder.baseUrl(baseUrl).build()
+    ): WebClient = externalBuilder.clone().baseUrl(baseUrl).build()
 
     /** GitHub's REST API, which refuses calls without a User-Agent. */
     @Bean
@@ -36,6 +38,7 @@ class ExternalWebClientConfig(
         baseUrl: String,
     ): WebClient =
         externalBuilder
+            .clone()
             .baseUrl(baseUrl)
             .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
             .defaultHeader(HttpHeaders.USER_AGENT, "microservices-blueprint")
