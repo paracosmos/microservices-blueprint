@@ -34,7 +34,7 @@ class GitHubOAuthStrategyAdapter(
     @param:Value("\${github.oauth.enabled:false}") private val enabled: Boolean,
     @param:Value("\${github.oauth.client-id:}") private val clientId: String,
     @param:Value("\${github.oauth.client-secret:}") private val clientSecret: String,
-    @param:Value("\${github.oauth.redirect:}") redirect: String,
+    @Value("\${github.oauth.redirect:}") redirect: String,
 ) : OAuthStrategyPort {
     override val provider: OAuthProvider = OAuthProvider.GITHUB
 

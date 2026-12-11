@@ -33,7 +33,7 @@ class GoogleOAuthStrategyAdapter(
     private val clientId: String,
     @param:Value("\${google.oauth.client-secret}")
     private val clientSecret: String,
-    @param:Value("\${google.oauth.redirect}")
+    @Value("\${google.oauth.redirect}")
     redirect: String,
 ) : OAuthStrategyPort {
     private val logger = LoggerFactory.getLogger(this::class.java)
