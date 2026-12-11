@@ -168,6 +168,7 @@ class WithdrawalApplicationServiceTest {
             assertFailsWith<IllegalStateException> {
                 service(Users(deleteFails = IllegalStateException("database down")), down).withdraw("u-3")
             }
+            assertEquals(setOf("u-3"), down.revoked, "a failed reinstate leaves the entry to expire")
         }
 
     @Test
