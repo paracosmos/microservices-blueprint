@@ -107,8 +107,9 @@ class AuthControllerTest {
         override suspend fun activate(
             memberId: String,
             code: String,
-        ) {
+        ): List<String> {
             calls += "activate:$memberId:$code"
+            return listOf("AAAA-BBBB-CCCC-DDDD-EEEE-FFFF")
         }
 
         override suspend fun disable(
@@ -117,6 +118,15 @@ class AuthControllerTest {
         ) {
             if (code == null) throw DomainException(ErrorCode.FORBIDDEN, "this change needs a one-time code in X-MFA-Code")
             calls += "disable:$memberId:$code"
+        }
+
+        override suspend fun regenerateRecoveryCodes(
+            memberId: String,
+            code: String?,
+        ): List<String> {
+            if (code == null) throw DomainException(ErrorCode.FORBIDDEN, "this change needs a one-time code in X-MFA-Code")
+            calls += "renew:$memberId:$code"
+            return listOf("1111-2222-3333-4444-5555-6666")
         }
     }
 
@@ -338,7 +348,12 @@ class AuthControllerTest {
             .bodyValue("""{"code":"123456"}""")
             .exchange()
             .expectStatus()
-            .isNoContent
+            .isOk
+            .expectHeader()
+            .valueEquals(HttpHeaders.CACHE_CONTROL, "no-store")
+            .expectBody()
+            .jsonPath("$.recoveryCodes[0]")
+            .isEqualTo("AAAA-BBBB-CCCC-DDDD-EEEE-FFFF")
         client
             .delete()
             .uri("/api/v1/auth/mfa/totp")
@@ -356,5 +371,30 @@ class AuthControllerTest {
             .isNoContent
         assertEquals(listOf("activate:m-1:123456", "disable:m-1:222222"), mfa.calls)
         post("/api/v1/auth/mfa/totp/activate", """{"code":"123456"}""").expectStatus().isUnauthorized
+    }
+
+    @Test
+    fun `new recovery codes need a code and are not cached`() {
+        client
+            .post()
+            .uri("/api/v1/auth/mfa/recovery-codes")
+            .header("X-User-Id", "m-1")
+            .exchange()
+            .expectStatus()
+            .isForbidden
+        client
+            .post()
+            .uri("/api/v1/auth/mfa/recovery-codes")
+            .header("X-User-Id", "m-1")
+            .header("X-MFA-Code", "333333")
+            .exchange()
+            .expectStatus()
+            .isOk
+            .expectHeader()
+            .valueEquals(HttpHeaders.CACHE_CONTROL, "no-store")
+            .expectBody()
+            .jsonPath("$.recoveryCodes[0]")
+            .isEqualTo("1111-2222-3333-4444-5555-6666")
+        assertEquals(listOf("renew:m-1:333333"), mfa.calls)
     }
 }

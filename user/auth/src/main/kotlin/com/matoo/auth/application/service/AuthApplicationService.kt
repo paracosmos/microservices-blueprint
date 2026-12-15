@@ -72,9 +72,9 @@ class AuthApplicationService(
     ): SessionTokens {
         if (!mfaGuard.enabled) throw DomainException(ErrorCode.NOT_FOUND)
         val challenge = mfaStorePort.challenge(mfaToken) ?: throw DomainException(ErrorCode.UNAUTHORIZED)
-        val sealed =
-            memberPort.mfaAccount(challenge.memberId)?.totpSecret ?: throw DomainException(ErrorCode.UNAUTHORIZED)
-        if (!mfaGuard.check(challenge.memberId, sealed, code)) throw DomainException(ErrorCode.UNAUTHORIZED, MfaGuard.WRONG_CODE)
+        val stored =
+            memberPort.mfaAccount(challenge.memberId)?.totp ?: throw DomainException(ErrorCode.UNAUTHORIZED)
+        if (!mfaGuard.check(challenge.memberId, stored, code)) throw DomainException(ErrorCode.UNAUTHORIZED, MfaGuard.WRONG_CODE)
         if (!mfaStorePort.endChallenge(mfaToken)) throw DomainException(ErrorCode.UNAUTHORIZED)
         val member = memberPort.active(challenge.memberId) ?: throw DomainException(ErrorCode.UNAUTHORIZED)
         val linked = challenge.linkToken?.let { linkPending(member, it) }
@@ -162,9 +162,15 @@ class AuthApplicationService(
         logger.info("provider {} linked", model.provider)
     }
 
-    override suspend fun signInMethods(memberId: String): SignInMethods =
-        (memberPort.signInMethods(memberId) ?: throw DomainException(ErrorCode.UNAUTHORIZED))
-            .copy(totpAvailable = mfaGuard.enabled, totpEnabled = mfaGuard.totpEnabled(memberId))
+    override suspend fun signInMethods(memberId: String): SignInMethods {
+        val methods = memberPort.signInMethods(memberId) ?: throw DomainException(ErrorCode.UNAUTHORIZED)
+        val account = if (mfaGuard.enabled) memberPort.mfaAccount(memberId)?.takeIf { it.totp != null } else null
+        return methods.copy(
+            totpAvailable = mfaGuard.enabled,
+            totpEnabled = account != null,
+            recoveryCodesLeft = account?.recoveryCodesLeft ?: 0,
+        )
+    }
 
     override suspend fun unlinkOAuth(
         memberId: String,

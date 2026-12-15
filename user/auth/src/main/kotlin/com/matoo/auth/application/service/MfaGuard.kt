@@ -5,8 +5,10 @@ import com.matoo.auth.application.port.out.MfaChallenge
 import com.matoo.auth.application.port.out.MfaStorePort
 import com.matoo.auth.application.port.out.SecretSealerPort
 import com.matoo.auth.application.port.out.SignInThrottlePort
+import com.matoo.auth.application.port.out.StoredTotp
 import com.matoo.auth.application.port.out.ThrottleKey
 import com.matoo.auth.domain.model.MfaPending
+import com.matoo.auth.domain.service.RecoveryCodes
 import com.matoo.auth.domain.service.Totp
 import com.matoo.auth.infrastructure.config.AuthProperties
 import com.matoo.core.support.exception.DomainException
@@ -18,7 +20,7 @@ import java.time.Instant
 
 /**
  * The checks every TOTP path shares: whether a sign-in must stop for a code, checking a code (attempt counted
- * first, constant-time compare, each step accepted once) and the step-up before sensitive changes.
+ * first, constant-time compare, each step and recovery code accepted once) and the step-up before sensitive changes.
  */
 @Service
 class MfaGuard(
@@ -33,7 +35,7 @@ class MfaGuard(
     val enabled: Boolean get() = properties.mfa.enabled
 
     /** Whether the active member has TOTP on; false while MFA is off. */
-    suspend fun totpEnabled(memberId: String): Boolean = enabled && memberPort.mfaAccount(memberId)?.totpSecret != null
+    suspend fun totpEnabled(memberId: String): Boolean = enabled && memberPort.mfaAccount(memberId)?.totp != null
 
     /** A token that waits for the code when [memberId] has TOTP on; null when the sign-in may finish now. */
     suspend fun challengeFor(
@@ -47,31 +49,45 @@ class MfaGuard(
         return MfaPending(token, ttl)
     }
 
-    /**
-     * Whether [code] is right for the member's [sealed] secret. Counts the attempt first (429 past the
-     * limit), then spends the matching step so a code works once.
-     */
-    suspend fun check(
-        memberId: String,
-        sealed: String,
-        code: String,
-    ): Boolean {
-        val key = ThrottleKey.Mfa(memberId)
-        throttle.attempt(key)?.let { wait ->
+    /** Counts an attempt for the member; 429 past the limit. */
+    suspend fun countAttempt(memberId: String) {
+        throttle.attempt(ThrottleKey.Mfa(memberId))?.let { wait ->
             logger.info("one-time code refused: too many attempts")
             throw TooManyRequestsException(wait, "too many wrong one-time codes, try again later")
         }
-        val secret =
-            checkNotNull(sealer.open(memberId, sealed)) {
-                "a stored TOTP secret does not open with APP__AUTH__MFA__ENCRYPTION_KEY"
+    }
+
+    /** Forgets the member's attempts after a right code. */
+    suspend fun resetAttempts(memberId: String) {
+        runCatching { throttle.reset(ThrottleKey.Mfa(memberId)) }.onFailure { logger.warn("one-time code counter not reset", it) }
+    }
+
+    /**
+     * Whether [code] is right: six digits against the member's [stored] secret, anything else as a recovery
+     * code. Counts the attempt first (429 past the limit), then spends what matched: the step, with every
+     * earlier one, or the recovery code.
+     */
+    suspend fun check(
+        memberId: String,
+        stored: StoredTotp,
+        code: String,
+    ): Boolean {
+        countAttempt(memberId)
+        val right =
+            if (Totp.isCode(code)) {
+                val secret =
+                    checkNotNull(sealer.open(memberId, stored)) {
+                        "a stored TOTP secret does not open with the configured keys " +
+                            "(APP__AUTH__MFA__ENCRYPTION_KEY, APP__AUTH__MFA__PREVIOUS_KEYS)"
+                    }
+                val step = Totp.matchingStep(secret, code, Instant.now().epochSecond)
+                step != null && memberPort.spendTotpStep(memberId, step).also { if (!it) logger.info("one-time code used again") }
+            } else {
+                val hash = RecoveryCodes.hashOf(code)
+                hash != null && memberPort.spendRecoveryCode(memberId, hash).also { if (it) logger.info("recovery code used") }
             }
-        val step = Totp.matchingStep(secret, code, Instant.now().epochSecond) ?: return false
-        if (!store.spendStep(memberId, step)) {
-            logger.info("one-time code used again")
-            return false
-        }
-        runCatching { throttle.reset(key) }.onFailure { logger.warn("one-time code counter not reset", it) }
-        return true
+        if (right) resetAttempts(memberId)
+        return right
     }
 
     /**
@@ -84,11 +100,11 @@ class MfaGuard(
     ) {
         if (!enabled) return
         val account = memberPort.mfaAccount(memberId) ?: throw DomainException(ErrorCode.UNAUTHORIZED)
-        val sealed = account.totpSecret ?: return
+        val stored = account.totp ?: return
         val detail =
             when {
                 code == null -> "this change needs a one-time code in X-MFA-Code"
-                !check(memberId, sealed, code) -> WRONG_CODE
+                !check(memberId, stored, code) -> WRONG_CODE
                 else -> return
             }
         throw DomainException(ErrorCode.FORBIDDEN, detail)

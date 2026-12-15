@@ -2,7 +2,6 @@ package com.matoo.auth.adapter.out.redis
 
 import com.matoo.auth.application.port.out.MfaChallenge
 import com.matoo.auth.application.port.out.MfaStorePort
-import com.matoo.auth.domain.service.Totp
 import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.reactor.awaitSingleOrNull
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate
@@ -15,8 +14,8 @@ import java.util.Base64
 
 /**
  * Second-factor state with the Rust services' keys and JSON, all under `auth:`: `mfa-challenge:<hash>`
- * (`{"member_id","link_token"}`; Redis keeps only the token's SHA-256), `mfa-enroll:<member>` (a sealed
- * secret waiting for its first code) and `mfa-used:<member>:<step>` (SET NX: a step is accepted once).
+ * (`{"member_id","link_token"}`; Redis keeps only the token's SHA-256) and `mfa-enroll:<member>` (a sealed
+ * secret waiting for its first code). Used steps are kept in the database (users.totp_last_used_step).
  */
 @Component
 class RedisMfaStoreAdapter(
@@ -65,15 +64,6 @@ class RedisMfaStoreAdapter(
     override suspend fun endEnrollment(memberId: String) {
         redis.delete(enrollKey(memberId)).awaitSingle()
     }
-
-    override suspend fun spendStep(
-        memberId: String,
-        step: Long,
-    ): Boolean =
-        redis
-            .opsForValue()
-            .setIfAbsent("auth:mfa-used:$memberId:$step", "1", Duration.ofSeconds(Totp.SPENT_STEP_SECS))
-            .awaitSingle()
 
     private fun challengeKey(token: String) = "auth:mfa-challenge:${RedisSessionStoreAdapter.hash(token)}"
 

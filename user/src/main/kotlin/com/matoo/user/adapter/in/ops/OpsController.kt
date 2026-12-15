@@ -2,6 +2,7 @@ package com.matoo.user.adapter.`in`.ops
 
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
+import com.matoo.user.adapter.`in`.auth.TotpKeyRotation
 import com.matoo.user.application.port.`in`.UserUseCase
 import com.matoo.user.application.port.`in`.WithdrawalUseCase
 import io.swagger.v3.oas.annotations.Hidden
@@ -22,6 +23,7 @@ import java.security.MessageDigest
 class OpsController(
     private val withdrawalUseCase: WithdrawalUseCase,
     private val userUseCase: UserUseCase,
+    private val rotation: TotpKeyRotation,
     @Value("\${admin.job-token:}") jobToken: String,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -46,6 +48,15 @@ class OpsController(
         val batches = userUseCase.republishMembers()
         log.info("republished members: batches={}", batches)
         return Republished(batches)
+    }
+
+    /** The reencrypt-totp command for a process that cannot run it, such as the native image. */
+    @PostMapping("/internal/v1/users/reencrypt-totp")
+    suspend fun reencryptTotp(
+        @RequestHeader(HttpHeaders.AUTHORIZATION, required = false) authorization: String?,
+    ): TotpKeyRotation.Result {
+        requireJobToken(authorization)
+        return rotation.reencrypt()
     }
 
     /** NOT_FOUND without a configured token, UNAUTHORIZED unless [authorization] carries it. */

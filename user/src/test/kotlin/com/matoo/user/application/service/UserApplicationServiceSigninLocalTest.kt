@@ -9,7 +9,6 @@ import com.matoo.user.application.model.OAuthSignin
 import com.matoo.user.application.model.OAuthSigninCommand
 import com.matoo.user.application.model.PasswordChange
 import com.matoo.user.application.model.SignInMethodsView
-import com.matoo.user.application.model.TotpRecord
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.domain.model.provider.Provider
@@ -68,11 +67,6 @@ class UserApplicationServiceSigninLocalTest {
 
         val unlinked = mutableListOf<Pair<IdType, ProviderKey>>()
 
-        override fun updateTotpSecret(
-            userId: IdType,
-            sealed: String?,
-        ): Boolean = false
-
         override fun lockActive(userId: IdType): Boolean = true
 
         override fun unlinkIdentity(
@@ -87,8 +81,6 @@ class UserApplicationServiceSigninLocalTest {
         override fun existsActiveAdmin(): Boolean = false
 
         override fun hasAnyUser(): Boolean = false
-
-        override fun findTotp(userId: IdType): TotpRecord? = null
 
         override fun existsByEmail(email: String): Boolean = email in byEmail
 

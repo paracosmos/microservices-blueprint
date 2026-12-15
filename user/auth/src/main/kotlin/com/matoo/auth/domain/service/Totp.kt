@@ -20,11 +20,11 @@ object Totp {
     const val DIGITS = 6
     private const val DRIFT_STEPS = 1L
 
-    /** How long a used step is remembered: the whole accepted window. */
-    const val SPENT_STEP_SECS = STEP_SECS * (2 * DRIFT_STEPS + 1)
-
     private val random = SecureRandom()
     private const val ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+
+    /** Whether [code] is shaped like an authenticator code; anything else is tried as a recovery code. */
+    fun isCode(code: String): Boolean = code.length == DIGITS && code.all { it in '0'..'9' }
 
     /** A new secret from the platform's CSPRNG. */
     fun newSecret(): ByteArray = ByteArray(SECRET_BYTES).also(random::nextBytes)
@@ -64,7 +64,7 @@ object Totp {
         code: String,
         unixSecs: Long,
     ): Long? {
-        if (code.length != DIGITS || !code.all { it in '0'..'9' }) return null
+        if (!isCode(code)) return null
         val now = unixSecs / STEP_SECS
         var found: Long? = null
         for (step in (now - DRIFT_STEPS).coerceAtLeast(0)..(now + DRIFT_STEPS)) {

@@ -43,9 +43,18 @@ open class UserEntity(
     val passwordChangedAt: Instant? = null,
     @Column(name = "email_verified_at")
     var emailVerifiedAt: Instant? = null,
-    // Read only here: written by UserTotpJpaRepository.updateTotpSecret; sealed by the auth module.
+    // The second factor is read only here: written by UserTotpJpaRepository; the auth module seals the secret.
     @Column(name = "totp_secret_enc", length = 128, insertable = false, updatable = false)
     val totpSecretEnc: String? = null,
+    // Version of the key that sealed totp_secret_enc.
+    @Column(name = "totp_key_version", insertable = false, updatable = false)
+    val totpKeyVersion: Short? = null,
+    // When TOTP was turned on; null means off.
+    @Column(name = "totp_enabled_at", insertable = false, updatable = false)
+    val totpEnabledAt: Instant? = null,
+    // The last accepted TOTP step; that step and earlier ones are refused.
+    @Column(name = "totp_last_used_step", insertable = false, updatable = false)
+    val totpLastUsedStep: Long? = null,
     // Read only here: raised by UserJpaRepository.bumpProfileVersion with every recorded member event.
     @ColumnDefault("0")
     @Column(name = "profile_version", nullable = false, insertable = false, updatable = false)

@@ -10,7 +10,6 @@ import com.matoo.user.application.model.OAuthSigninCommand
 import com.matoo.user.application.model.PasswordChange
 import com.matoo.user.application.model.SignInMethodsView
 import com.matoo.user.application.model.SigninQuery
-import com.matoo.user.application.model.TotpRecord
 import com.matoo.user.domain.model.user.LinkOutcome
 import com.matoo.user.domain.model.user.UnlinkOutcome
 
@@ -40,15 +39,6 @@ interface UserUseCase {
         userId: IdType,
         provider: OAuthProvider,
     ): UnlinkOutcome
-
-    /** The active member's email and sealed TOTP secret, or null when missing or withdrawn. */
-    suspend fun totp(userId: IdType): TotpRecord?
-
-    /** Stores or clears (null) the sealed TOTP secret; false when the member is missing or withdrawn. */
-    suspend fun setTotpSecret(
-        userId: IdType,
-        sealed: String?,
-    ): Boolean
 
     /** The active member, or null when missing or withdrawn. */
     suspend fun findActive(userId: IdType): SigninQuery?

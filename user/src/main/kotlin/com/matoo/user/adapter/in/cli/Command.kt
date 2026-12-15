@@ -1,5 +1,6 @@
 package com.matoo.user.adapter.`in`.cli
 
+import com.matoo.user.adapter.`in`.auth.TotpKeyRotation
 import com.matoo.user.application.port.`in`.UserUseCase
 import com.matoo.user.application.port.`in`.WithdrawalUseCase
 import kotlinx.coroutines.runBlocking
@@ -17,7 +18,8 @@ import kotlin.system.exitProcess
 object Command {
     const val PURGE_WITHDRAWN = "purge-withdrawn"
     const val REPUBLISH_MEMBERS = "republish-members"
-    private val KNOWN = listOf(PURGE_WITHDRAWN, REPUBLISH_MEMBERS)
+    const val REENCRYPT_TOTP = "reencrypt-totp"
+    private val KNOWN = listOf(PURGE_WITHDRAWN, REPUBLISH_MEMBERS, REENCRYPT_TOTP)
     private const val PROPERTY = "app.command"
 
     /** The command this process runs, or null when it serves. */
@@ -66,5 +68,22 @@ class RepublishMembersCommand(
         val batches = runBlocking { userUseCase.republishMembers() }
         log.info("republished members: batches={}", batches)
         exitProcess(SpringApplication.exit(context))
+    }
+}
+
+/**
+ * Seals every TOTP secret an older key sealed again with the current key, then exits; a non-zero exit when a
+ * secret's key is not configured (docs/runbook.md 3-1b).
+ */
+@Component
+@Order(Ordered.HIGHEST_PRECEDENCE)
+class ReencryptTotpCommand(
+    private val rotation: TotpKeyRotation,
+    private val context: ConfigurableApplicationContext,
+) : ApplicationRunner {
+    override fun run(args: ApplicationArguments) {
+        if (Command.current() != Command.REENCRYPT_TOTP) return
+        val result = runBlocking { rotation.reencrypt() }
+        exitProcess(SpringApplication.exit(context, { if (result.failed == 0) 0 else 1 }))
     }
 }

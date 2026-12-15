@@ -1,19 +1,23 @@
 package com.matoo.user.adapter.`in`.ops
 
+import com.matoo.auth.adapter.out.crypto.AesGcmSecretSealer
+import com.matoo.auth.infrastructure.config.AuthProperties
 import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.GlobalExceptionHandler
+import com.matoo.user.adapter.`in`.auth.InMemoryTotp
+import com.matoo.user.adapter.`in`.auth.TotpKeyRotation
 import com.matoo.user.application.model.LocalSigninCommand
 import com.matoo.user.application.model.LocalSignupCommand
 import com.matoo.user.application.model.MemberView
 import com.matoo.user.application.model.OAuthSigninCommand
 import com.matoo.user.application.model.PasswordChange
 import com.matoo.user.application.model.SigninQuery
-import com.matoo.user.application.model.TotpRecord
 import com.matoo.user.application.port.`in`.UserUseCase
 import com.matoo.user.application.port.`in`.WithdrawalUseCase
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpHeaders
 import org.springframework.test.web.reactive.server.WebTestClient
+import java.util.Base64
 
 class OpsControllerTest {
     private class Purge : WithdrawalUseCase {
@@ -51,13 +55,6 @@ class OpsControllerTest {
             provider: com.matoo.core.dto.OAuthProvider,
         ): com.matoo.user.domain.model.user.UnlinkOutcome = error("unused")
 
-        override suspend fun totp(userId: IdType): TotpRecord? = null
-
-        override suspend fun setTotpSecret(
-            userId: IdType,
-            sealed: String?,
-        ): Boolean = false
-
         override suspend fun findActive(userId: IdType): SigninQuery? = error("unused")
 
         override suspend fun me(userId: IdType): MemberView = error("unused")
@@ -74,12 +71,17 @@ class OpsControllerTest {
         ): PasswordChange = error("unused")
     }
 
+    private val rotation =
+        AuthProperties(mfa = AuthProperties.Mfa(enabled = true, encryptionKey = Base64.getEncoder().encodeToString(ByteArray(32)))).let {
+            TotpKeyRotation(it, AesGcmSecretSealer(it), InMemoryTotp())
+        }
+
     private fun client(
         token: String,
         purge: Purge = Purge(),
         republish: Republish = Republish(),
     ) = WebTestClient
-        .bindToController(OpsController(purge, republish, token))
+        .bindToController(OpsController(purge, republish, rotation, token))
         .controllerAdvice(GlobalExceptionHandler())
         .build()
 
@@ -128,6 +130,23 @@ class OpsControllerTest {
             .json("""{"batches":2}""")
         call("Bearer nope").expectStatus().isUnauthorized
         assert(republish.calls == 1)
+    }
+
+    @Test
+    fun `re-encryption needs the job token and answers the counts`() {
+        val call = { authorization: String ->
+            client("s3cret")
+                .post()
+                .uri("/internal/v1/users/reencrypt-totp")
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .exchange()
+        }
+        call("Bearer s3cret")
+            .expectStatus()
+            .isOk
+            .expectBody()
+            .json("""{"resealed":0,"failed":0,"keyVersion":1}""")
+        call("Bearer nope").expectStatus().isUnauthorized
     }
 
     @Test
