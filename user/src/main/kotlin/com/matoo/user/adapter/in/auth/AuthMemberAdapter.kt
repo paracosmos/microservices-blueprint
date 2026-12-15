@@ -6,6 +6,7 @@ import com.matoo.auth.application.port.out.MemberPort
 import com.matoo.auth.application.port.out.MfaAccount
 import com.matoo.auth.application.port.out.PasswordChangeResult
 import com.matoo.auth.application.port.out.SignInMethods
+import com.matoo.auth.application.port.out.StoredTotp
 import com.matoo.auth.domain.model.Member
 import com.matoo.core.dto.OAuthProvider
 import com.matoo.core.dto.user.OAuthSigninRequest
@@ -13,7 +14,9 @@ import com.matoo.user.application.model.LocalSigninCommand
 import com.matoo.user.application.model.OAuthSignin
 import com.matoo.user.application.model.PasswordChange
 import com.matoo.user.application.model.SigninQuery
+import com.matoo.user.application.model.TotpSecret
 import com.matoo.user.application.model.toCommand
+import com.matoo.user.application.port.`in`.TotpUseCase
 import com.matoo.user.application.port.`in`.UserUseCase
 import com.matoo.user.domain.model.user.LinkOutcome
 import com.matoo.user.domain.model.user.UnlinkOutcome
@@ -23,6 +26,7 @@ import org.springframework.stereotype.Component
 @Component
 class AuthMemberAdapter(
     private val userUseCase: UserUseCase,
+    private val totpUseCase: TotpUseCase,
 ) : MemberPort {
     override suspend fun verify(
         email: String,
@@ -61,12 +65,37 @@ class AuthMemberAdapter(
         }
 
     override suspend fun mfaAccount(memberId: String): MfaAccount? =
-        userUseCase.totp(memberId)?.let { MfaAccount(email = it.email, totpSecret = it.sealedSecret) }
+        totpUseCase.find(memberId)?.let { record ->
+            MfaAccount(
+                email = record.email,
+                totp = record.secret?.let { StoredTotp(it.sealed, it.keyVersion) },
+                recoveryCodesLeft = record.recoveryCodesLeft,
+            )
+        }
 
-    override suspend fun setTotpSecret(
+    override suspend fun enableTotp(
         memberId: String,
-        sealed: String?,
-    ): Boolean = userUseCase.setTotpSecret(memberId, sealed)
+        totp: StoredTotp,
+        step: Long,
+        recoveryHashes: List<String>,
+    ): Boolean = totpUseCase.enable(memberId, TotpSecret(totp.sealed, totp.keyVersion), step, recoveryHashes)
+
+    override suspend fun disableTotp(memberId: String): Boolean = totpUseCase.disable(memberId)
+
+    override suspend fun spendTotpStep(
+        memberId: String,
+        step: Long,
+    ): Boolean = totpUseCase.spendStep(memberId, step)
+
+    override suspend fun spendRecoveryCode(
+        memberId: String,
+        hash: String,
+    ): Boolean = totpUseCase.spendRecoveryCode(memberId, hash)
+
+    override suspend fun replaceRecoveryCodes(
+        memberId: String,
+        hashes: List<String>,
+    ): Boolean = totpUseCase.replaceRecoveryCodes(memberId, hashes)
 
     override suspend fun active(memberId: String): Member? = userUseCase.findActive(memberId)?.toMember()
 

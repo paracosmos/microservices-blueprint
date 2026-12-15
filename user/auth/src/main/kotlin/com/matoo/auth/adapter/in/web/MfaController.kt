@@ -2,6 +2,7 @@ package com.matoo.auth.adapter.`in`.web
 
 import com.matoo.auth.adapter.`in`.web.dto.MfaCodeRequest
 import com.matoo.auth.adapter.`in`.web.dto.MfaVerifyRequest
+import com.matoo.auth.adapter.`in`.web.dto.RecoveryCodesResponse
 import com.matoo.auth.adapter.`in`.web.dto.TokenResponse
 import com.matoo.auth.adapter.`in`.web.dto.TotpSetupResponse
 import com.matoo.auth.application.port.`in`.AuthUseCase
@@ -37,7 +38,8 @@ class MfaController(
         summary = "Finish a sign-in with a code",
         description =
             "Trades the mfaToken of a sign-in that answered 403 and a code from the authenticator app for the token " +
-                "pair. 401 for an unknown or expired token or a wrong or used code, 429 after too many wrong codes.",
+                "pair; a recovery code works in place of the code, once. 401 for an unknown or expired token or a " +
+                "wrong or used code, 429 after too many wrong codes.",
     )
     @PostMapping("/verify")
     suspend fun verify(
@@ -68,20 +70,21 @@ class MfaController(
 
     @Operation(
         summary = "Turn TOTP on",
-        description = "204 once the first code of the waiting secret is right; 403 for a wrong or used code, 409 when no setup waits.",
+        description =
+            "Once the first code of the waiting secret is right, turns TOTP on and returns the recovery codes, shown " +
+                "once; 403 for a wrong code, 409 when no setup waits or TOTP is already on.",
     )
     @PostMapping("/totp/activate")
     suspend fun activate(
         @RequestHeader(TraceConstants.HEADER_USER_ID) memberId: String,
         @Valid @RequestBody request: MfaCodeRequest,
-    ): ResponseEntity<Unit> {
-        mfaUseCase.activate(memberId, request.code)
-        return ResponseEntity.noContent().build()
-    }
+    ): ResponseEntity<RecoveryCodesResponse> = recoveryCodes(mfaUseCase.activate(memberId, request.code))
 
     @Operation(
         summary = "Turn TOTP off",
-        description = "Deletes the secret after a fresh code in X-MFA-Code. 403 for a missing, wrong or used code, 409 when TOTP is off.",
+        description =
+            "Deletes the secret and recovery codes after a fresh code (or a recovery code) in X-MFA-Code. 403 for a " +
+                "missing, wrong or used code, 409 when TOTP is off.",
     )
     @DeleteMapping("/totp")
     suspend fun disable(
@@ -91,6 +94,24 @@ class MfaController(
         mfaUseCase.disable(memberId, code)
         return ResponseEntity.noContent().build()
     }
+
+    @Operation(
+        summary = "Replace the recovery codes",
+        description =
+            "New recovery codes, shown once, after a fresh code (or a recovery code) in X-MFA-Code; the old ones stop " +
+                "working. 403 for a missing, wrong or used code, 409 when TOTP is off.",
+    )
+    @PostMapping("/recovery-codes")
+    suspend fun regenerateRecoveryCodes(
+        @RequestHeader(TraceConstants.HEADER_USER_ID) memberId: String,
+        @RequestHeader(CODE_HEADER, required = false) code: String?,
+    ): ResponseEntity<RecoveryCodesResponse> = recoveryCodes(mfaUseCase.regenerateRecoveryCodes(memberId, code))
+
+    private fun recoveryCodes(codes: List<String>): ResponseEntity<RecoveryCodesResponse> =
+        ResponseEntity
+            .ok()
+            .cacheControl(CacheControl.noStore())
+            .body(RecoveryCodesResponse(codes))
 
     companion object {
         const val CODE_HEADER = "X-MFA-Code"

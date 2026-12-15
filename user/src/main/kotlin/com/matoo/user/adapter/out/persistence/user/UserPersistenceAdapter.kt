@@ -1,7 +1,6 @@
 package com.matoo.user.adapter.out.persistence.user
 
 import com.matoo.core.constant.IdType
-import com.matoo.user.application.model.TotpRecord
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.domain.model.provider.ProviderKey
@@ -17,7 +16,7 @@ class UserPersistenceAdapter(
     private val memberEvents: MemberEventRecorder,
     private val memberEventJpaRepository: MemberEventJpaRepository,
     private val identities: UserIdentityJpaRepository,
-    private val totpSecrets: UserTotpJpaRepository,
+    private val recoveryCodes: MfaRecoveryCodeJpaRepository,
 ) : UserCommandPort,
     UserQueryPort {
     override fun save(data: User): User {
@@ -41,14 +40,6 @@ class UserPersistenceAdapter(
         val user = userJpaRepository.findByUserId(id)
         return user?.let { userMapper.toDomain(it) }
     }
-
-    override fun findTotp(userId: IdType): TotpRecord? =
-        userJpaRepository.findByUserId(userId)?.let { TotpRecord(it.email, it.totpSecretEnc) }
-
-    override fun updateTotpSecret(
-        userId: IdType,
-        sealed: String?,
-    ): Boolean = totpSecrets.updateTotpSecret(userId, sealed, Instant.now()) == 1
 
     override fun existsByEmail(email: String): Boolean = userJpaRepository.existsByEmail(email)
 
@@ -117,6 +108,7 @@ class UserPersistenceAdapter(
         val ids = members.map { it.getId() }
         userJpaRepository.deleteProviders(ids)
         userJpaRepository.deletePushSubscriptions(ids)
+        recoveryCodes.deleteByUsers(ids)
         userJpaRepository.deleteConsents(ids)
         return userJpaRepository.deleteWithdrawn(ids, cutoff)
     }

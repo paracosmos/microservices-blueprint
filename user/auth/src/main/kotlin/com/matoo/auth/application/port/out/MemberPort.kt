@@ -39,10 +39,36 @@ interface MemberPort {
     /** The active member's second-factor state; null when not an active member. */
     suspend fun mfaAccount(memberId: String): MfaAccount?
 
-    /** Stores or clears (null) the sealed TOTP secret; false when not an active member. */
-    suspend fun setTotpSecret(
+    /**
+     * Turns TOTP on: stores the sealed secret, records [step] as used and replaces the recovery codes with
+     * [recoveryHashes], all at once. False when not an active member or TOTP is already on.
+     */
+    suspend fun enableTotp(
         memberId: String,
-        sealed: String?,
+        totp: StoredTotp,
+        step: Long,
+        recoveryHashes: List<String>,
+    ): Boolean
+
+    /** Turns TOTP off and deletes the recovery codes; false when it is already off or not an active member. */
+    suspend fun disableTotp(memberId: String): Boolean
+
+    /** Records [step] as used, atomically, if it is later than the last used step (RFC 6238 section 5.2). */
+    suspend fun spendTotpStep(
+        memberId: String,
+        step: Long,
+    ): Boolean
+
+    /** Spends the unused recovery code with this hash; false when there is none. */
+    suspend fun spendRecoveryCode(
+        memberId: String,
+        hash: String,
+    ): Boolean
+
+    /** Replaces every recovery code; false when TOTP is off. */
+    suspend fun replaceRecoveryCodes(
+        memberId: String,
+        hashes: List<String>,
     ): Boolean
 
     /** Replaces the password of a member who has one, after checking [current]. */
@@ -83,6 +109,8 @@ data class SignInMethods(
     val totpAvailable: Boolean = false,
     /** Whether the member has TOTP on. */
     val totpEnabled: Boolean = false,
+    /** Unused recovery codes; 0 while TOTP is off. */
+    val recoveryCodesLeft: Int = 0,
 )
 
 enum class PasswordChangeResult {

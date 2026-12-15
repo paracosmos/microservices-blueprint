@@ -15,6 +15,7 @@ import com.matoo.auth.application.port.out.PendingLinkPort
 import com.matoo.auth.application.port.out.RefreshTokenPort
 import com.matoo.auth.application.port.out.SignInMethods
 import com.matoo.auth.application.port.out.SignInThrottlePort
+import com.matoo.auth.application.port.out.StoredTotp
 import com.matoo.auth.application.port.out.ThrottleKey
 import com.matoo.auth.application.port.out.TokenProviderPort
 import com.matoo.auth.domain.model.IssuedToken
@@ -88,17 +89,61 @@ class AuthApplicationServiceTest {
 
         override suspend fun active(memberId: String): Member? = byId[memberId]
 
-        val totp = mutableMapOf<String, String>()
+        val totp = mutableMapOf<String, StoredTotp>()
+        val lastStep = mutableMapOf<String, Long>()
+
+        /** Recovery code hashes by member, with whether each was used. */
+        val codes = mutableMapOf<String, MutableMap<String, Boolean>>()
 
         override suspend fun mfaAccount(memberId: String): MfaAccount? =
-            byId[memberId]?.let { MfaAccount("$memberId@example.com", totp[memberId]) }
+            byId[memberId]?.let { id ->
+                MfaAccount("$memberId@example.com", totp[memberId], codes[id.id]?.count { !it.value } ?: 0)
+            }
 
-        override suspend fun setTotpSecret(
+        override suspend fun enableTotp(
             memberId: String,
-            sealed: String?,
+            totp: StoredTotp,
+            step: Long,
+            recoveryHashes: List<String>,
         ): Boolean {
-            if (memberId !in byId) return false
-            if (sealed == null) totp.remove(memberId) else totp[memberId] = sealed
+            if (memberId !in byId || memberId in this.totp) return false
+            this.totp[memberId] = totp
+            lastStep[memberId] = step
+            codes[memberId] = recoveryHashes.associateWith { false }.toMutableMap()
+            return true
+        }
+
+        override suspend fun disableTotp(memberId: String): Boolean {
+            codes.remove(memberId)
+            lastStep.remove(memberId)
+            return totp.remove(memberId) != null
+        }
+
+        override suspend fun spendTotpStep(
+            memberId: String,
+            step: Long,
+        ): Boolean {
+            if (memberId !in totp || (lastStep[memberId] ?: -1) >= step) return false
+            lastStep[memberId] = step
+            return true
+        }
+
+        override suspend fun spendRecoveryCode(
+            memberId: String,
+            hash: String,
+        ): Boolean {
+            val mine = codes[memberId] ?: return false
+            if (mine[hash] != false) return false
+            mine[hash] = true
+            return true
+        }
+
+        override suspend fun replaceRecoveryCodes(
+            memberId: String,
+            hashes: List<String>,
+        ): Boolean {
+            if (memberId !in totp) return false
+            codes[memberId] = hashes.associateWith { false }.toMutableMap()
             return true
         }
 
@@ -125,7 +170,6 @@ class AuthApplicationServiceTest {
         MfaStorePort {
         val challenges = mutableMapOf<String, MfaChallenge>()
         val enrollments = mutableMapOf<String, String>()
-        val spent = mutableSetOf<Pair<String, Long>>()
 
         override suspend fun saveChallenge(
             challenge: MfaChallenge,
@@ -149,11 +193,6 @@ class AuthApplicationServiceTest {
         override suspend fun endEnrollment(memberId: String) {
             enrollments.remove(memberId)
         }
-
-        override suspend fun spendStep(
-            memberId: String,
-            step: Long,
-        ): Boolean = spent.add(memberId to step)
 
         val pending = mutableMapOf<String, PendingLink>()
 
@@ -394,14 +433,19 @@ class AuthApplicationServiceTest {
 
     private fun now() = Instant.now().epochSecond
 
-    /** Turns TOTP on for m-1 through the use cases; returns the raw secret. */
+    private var recoveryCodes: List<String> = emptyList()
+
+    /** Turns TOTP on for m-1 through the use cases; returns the raw secret and keeps the recovery codes. */
     private suspend fun turnOn(): ByteArray {
         val setup = mfa.setup("m-1")
         assertTrue(setup.otpauthUri.startsWith("otpauth://totp/Blueprint:m-1%40example.com?secret=${setup.secret}&"))
-        val secret = checkNotNull(sealer.open("m-1", store.enrollments.getValue("m-1")))
+        val secret = checkNotNull(sealer.open("m-1", StoredTotp(store.enrollments.getValue("m-1"), 1)))
         assertEquals(setup.secret, Totp.base32(secret))
-        mfa.activate("m-1", Totp.codeAt(secret, now()))
-        assertEquals(64, members.totp.getValue("m-1").length)
+        recoveryCodes = mfa.activate("m-1", Totp.codeAt(secret, now()))
+        assertEquals(10, recoveryCodes.size)
+        val stored = members.totp.getValue("m-1")
+        assertEquals(64, stored.sealed.length)
+        assertEquals(1, stored.keyVersion.toInt())
         assertNull(store.enrollments["m-1"])
         return secret
     }
@@ -426,6 +470,14 @@ class AuthApplicationServiceTest {
             assertFailsWith<DomainException> { service.verifyMfa(pending.mfaToken, next) }
             val again = assertIs<SignInOutcome.MfaRequired>(service.signIn("kim@example.com", "long-enough-passphrase")).required
             assertFailsWith<DomainException> { service.verifyMfa(again.mfaToken, next) }
+            assertFailsWith<DomainException>("an earlier step") { service.verifyMfa(again.mfaToken, Totp.codeAt(secret, now())) }
+
+            // A recovery code signs in once, typed loosely.
+            assertEquals(10, service.signInMethods("m-1").recoveryCodesLeft)
+            service.verifyMfa(again.mfaToken, recoveryCodes[0].replace('-', ' ').lowercase())
+            val third = assertIs<SignInOutcome.MfaRequired>(service.signIn("kim@example.com", "long-enough-passphrase")).required
+            assertFailsWith<DomainException> { service.verifyMfa(third.mfaToken, recoveryCodes[0]) }
+            assertEquals(9, service.signInMethods("m-1").recoveryCodesLeft)
         }
 
     @Test
@@ -457,11 +509,20 @@ class AuthApplicationServiceTest {
             }
             service.unlinkOAuth("m-1", OAuthProvider.GOOGLE, Totp.codeAt(secret, now() + 30))
 
-            store.spent.clear()
+            // New recovery codes need a code too; the latest step is spent, so a recovery code it is.
+            assertEquals(ErrorCode.FORBIDDEN, assertFailsWith<DomainException> { mfa.regenerateRecoveryCodes("m-1", null) }.errorCode)
+            val stepUsed = Totp.codeAt(secret, now() + 30)
+            assertEquals(ErrorCode.FORBIDDEN, assertFailsWith<DomainException> { mfa.regenerateRecoveryCodes("m-1", stepUsed) }.errorCode)
+            val renewed = mfa.regenerateRecoveryCodes("m-1", recoveryCodes[1])
+            assertEquals(10, renewed.size)
+            val old = assertFailsWith<DomainException> { mfa.regenerateRecoveryCodes("m-1", recoveryCodes[2]) }
+            assertEquals(ErrorCode.FORBIDDEN, old.errorCode, "old codes are gone")
+
             assertEquals(ErrorCode.FORBIDDEN, assertFailsWith<DomainException> { mfa.disable("m-1", null) }.errorCode)
-            mfa.disable("m-1", Totp.codeAt(secret, now()))
+            mfa.disable("m-1", renewed[0])
             assertNull(members.totp["m-1"])
             assertEquals(ErrorCode.CONFLICT, assertFailsWith<DomainException> { mfa.disable("m-1", null) }.errorCode)
+            assertEquals(ErrorCode.CONFLICT, assertFailsWith<DomainException> { mfa.regenerateRecoveryCodes("m-1", null) }.errorCode)
             service.signInTokens("kim@example.com", "long-enough-passphrase")
             Unit
         }
@@ -486,7 +547,7 @@ class AuthApplicationServiceTest {
     @Test
     fun `with MFA off nothing asks for a code`() =
         runBlocking {
-            members.totp["m-1"] = "sealed"
+            members.totp["m-1"] = StoredTotp("sealed", 1)
             val off = AuthProperties()
             val offGuard = MfaGuard(off, members, store, AesGcmSecretSealer(off), store)
             val offService = AuthApplicationService(AuthDomainService(), tokens, members, oauthClient, store, store, store, offGuard, store)

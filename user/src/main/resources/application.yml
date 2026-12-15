@@ -121,6 +121,10 @@ auth:
   mfa:
     enabled: ${APP__AUTH__MFA__ENABLED:false}
     encryption-key: ${APP__AUTH__MFA__ENCRYPTION_KEY:}
+    # Version of encryption-key, stored with every secret it seals (1 to 32767).
+    key-version: ${APP__AUTH__MFA__KEY_VERSION:1}
+    # Retired keys that still open older secrets until reencrypt-totp has run: "<version>:<key>,...".
+    previous-keys: ${APP__AUTH__MFA__PREVIOUS_KEYS:}
     # The name authenticator apps show next to the account.
     issuer: ${APP__AUTH__MFA__ISSUER:Blueprint}
     challenge-secs: ${APP__AUTH__MFA__CHALLENGE_SECS:300}

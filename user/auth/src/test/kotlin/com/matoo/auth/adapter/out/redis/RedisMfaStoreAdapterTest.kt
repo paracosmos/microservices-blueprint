@@ -61,10 +61,6 @@ class RedisMfaStoreAdapterTest {
             assertEquals("sealed-2", store.enrollment(member))
             store.endEnrollment(member)
             assertNull(store.enrollment(member))
-
-            assertTrue(store.spendStep(member, 42))
-            assertFalse(store.spendStep(member, 42))
-            assertTrue(store.spendStep(member, 43))
         }
 
     @Test

@@ -25,12 +25,6 @@ interface UserCommandPort : CommandPort<User> {
         changedAt: Instant?,
     ): Boolean
 
-    /** Stores or clears (null) the active member's sealed TOTP secret; false when there is none. */
-    fun updateTotpSecret(
-        userId: IdType,
-        sealed: String?,
-    ): Boolean
-
     /** Locks the active member's row until the transaction ends; false when there is none. Needs a transaction. */
     fun lockActive(userId: IdType): Boolean
 

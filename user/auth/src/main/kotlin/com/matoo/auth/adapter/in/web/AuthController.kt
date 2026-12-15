@@ -140,7 +140,13 @@ class AuthController(
         @RequestHeader(TraceConstants.HEADER_USER_ID) memberId: String,
     ): SignInMethodsResponse {
         val methods = authUseCase.signInMethods(memberId)
-        return SignInMethodsResponse(methods.password, methods.providers, methods.totpAvailable, methods.totpEnabled)
+        return SignInMethodsResponse(
+            methods.password,
+            methods.providers,
+            methods.totpAvailable,
+            methods.totpEnabled,
+            methods.recoveryCodesLeft,
+        )
     }
 
     @Operation(

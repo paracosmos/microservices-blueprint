@@ -48,7 +48,7 @@ class UserWithdrawalPersistenceTest {
     lateinit var memberEvents: MemberEventJpaRepository
 
     @Autowired
-    lateinit var totpSecrets: UserTotpJpaRepository
+    lateinit var recoveryCodes: MfaRecoveryCodeJpaRepository
 
     private val outbox = FakeOutboxPort()
 
@@ -68,6 +68,12 @@ class UserWithdrawalPersistenceTest {
                     "values (?1, ?1, ?2, 'k', 'a', true, ?3, ?3)",
             ).setParameter(1, userId)
             .setParameter(2, "https://push.example/$userId")
+            .setParameter(3, now)
+            .executeUpdate()
+        native
+            .createNativeQuery("insert into mfa_recovery_codes (user_id, code_hash, created_at) values (?1, ?2, ?3)")
+            .setParameter(1, userId)
+            .setParameter(2, "h-$userId")
             .setParameter(3, now)
             .executeUpdate()
     }
@@ -90,7 +96,7 @@ class UserWithdrawalPersistenceTest {
             MemberEventRecorder(memberEvents, outbox),
             memberEvents,
             identities,
-            totpSecrets,
+            recoveryCodes,
         )
     }
     private val now = Instant.now().truncatedTo(ChronoUnit.SECONDS)
@@ -144,6 +150,7 @@ class UserWithdrawalPersistenceTest {
         assertEquals(1, adapter.purgeWithdrawnBefore(cutoff, 1), "the oldest first, up to the limit")
         assertEquals(0, count("user_identities", "old-1"))
         assertEquals(0, count("push_subscriptions", "old-1"))
+        assertEquals(0, count("mfa_recovery_codes", "old-1"))
         assertEquals(1, count("user_identities", "recent"))
         assertEquals(1, adapter.purgeWithdrawnBefore(cutoff, 500))
         assertEquals(0, adapter.purgeWithdrawnBefore(cutoff, 500))

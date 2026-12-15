@@ -77,6 +77,8 @@ data class SignInMethodsResponse(
     val totpAvailable: Boolean,
     @field:Schema(description = "Whether the member has TOTP on")
     val totpEnabled: Boolean,
+    @field:Schema(description = "Unused recovery codes; 0 while TOTP is off")
+    val recoveryCodesLeft: Int,
 )
 
 /** Body of POST /api/v1/auth/mfa/verify. */
@@ -86,8 +88,8 @@ data class MfaVerifyRequest(
     @field:Schema(description = "From the 403 of the sign-in")
     val mfaToken: String,
     @field:NotBlank
-    @field:Size(max = 16)
-    @field:Schema(description = "Six digits from the authenticator app")
+    @field:Size(max = 64)
+    @field:Schema(description = "Six digits from the authenticator app, or an unused recovery code")
     val code: String,
 ) {
     override fun toString(): String = "MfaVerifyRequest(masked)"
@@ -113,4 +115,12 @@ data class TotpSetupResponse(
     val expiresIn: Long,
 ) {
     override fun toString(): String = "TotpSetupResponse(masked)"
+}
+
+@Schema(description = "Single-use recovery codes, shown once: only their hashes are stored.")
+data class RecoveryCodesResponse(
+    @field:Schema(description = "Each works once in place of a code from the app")
+    val recoveryCodes: List<String>,
+) {
+    override fun toString(): String = "RecoveryCodesResponse(masked)"
 }
