@@ -116,6 +116,15 @@ auth:
   sign-in:
     max-failures: ${APP__AUTH__SIGN_IN__MAX_FAILURES:5}
     window-secs: ${APP__AUTH__SIGN_IN__WINDOW_SECS:900}
+  # Two-step sign-in with TOTP (RFC 6238, authenticator apps). Off unless enabled; enabled
+  # without a 32-byte key (openssl rand -base64 32) stops the service at startup.
+  mfa:
+    enabled: ${APP__AUTH__MFA__ENABLED:false}
+    encryption-key: ${APP__AUTH__MFA__ENCRYPTION_KEY:}
+    # The name authenticator apps show next to the account.
+    issuer: ${APP__AUTH__MFA__ISSUER:Blueprint}
+    challenge-secs: ${APP__AUTH__MFA__CHALLENGE_SECS:300}
+    enroll-secs: ${APP__AUTH__MFA__ENROLL_SECS:600}
 
 # Sign-in with Google and GitHub: the Rust services' names (APP__AUTH__OAUTH__*).
 # Off unless enabled; a disabled provider answers 404.

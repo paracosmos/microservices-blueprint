@@ -2,10 +2,14 @@ package com.matoo.auth.adapter.`in`.web
 
 import com.matoo.auth.application.model.OAuthRequestModel
 import com.matoo.auth.application.port.`in`.AuthUseCase
+import com.matoo.auth.application.port.`in`.MfaUseCase
+import com.matoo.auth.application.port.`in`.TotpSetup
 import com.matoo.auth.application.port.out.SignInMethods
 import com.matoo.auth.domain.model.IssuedToken
+import com.matoo.auth.domain.model.MfaPending
 import com.matoo.auth.domain.model.OAuthOutcome
 import com.matoo.auth.domain.model.SessionTokens
+import com.matoo.auth.domain.model.SignInOutcome
 import com.matoo.core.dto.OAuthProvider
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
@@ -28,12 +32,18 @@ class AuthControllerTest {
             email: String,
             password: String,
             linkToken: String?,
-        ): SessionTokens =
+        ): SignInOutcome =
             when (email) {
                 "locked@example.com" -> throw TooManyRequestsException(42, "too many failed sign-ins")
-                "kim@example.com" -> tokens.copy(linkedProvider = OAuthProvider.GOOGLE.takeIf { linkToken == "lt-1" })
+                "kim@example.com" -> SignInOutcome.Tokens(tokens.copy(linkedProvider = OAuthProvider.GOOGLE.takeIf { linkToken == "lt-1" }))
+                "totp@example.com" -> SignInOutcome.MfaRequired(MfaPending("mfa-1", 300))
                 else -> throw DomainException(ErrorCode.UNAUTHORIZED)
             }
+
+        override suspend fun verifyMfa(
+            mfaToken: String,
+            code: String,
+        ): SessionTokens = if (mfaToken == "mfa-1" && code == "123456") tokens else throw DomainException(ErrorCode.UNAUTHORIZED)
 
         override suspend fun refresh(refreshToken: String): SessionTokens =
             if (refreshToken == "upstream") {
@@ -66,10 +76,14 @@ class AuthControllerTest {
 
         override suspend fun signInMethods(memberId: String): SignInMethods = SignInMethods(true, listOf("github"))
 
+        var unlinkCode: String? = null
+
         override suspend fun unlinkOAuth(
             memberId: String,
             provider: OAuthProvider,
+            code: String?,
         ) {
+            unlinkCode = code
             if (provider == OAuthProvider.GITHUB) throw DomainException(ErrorCode.CONFLICT, "the last sign-in method cannot be removed")
         }
 
@@ -85,10 +99,32 @@ class AuthControllerTest {
         }
     }
 
+    private class FakeMfa : MfaUseCase {
+        val calls = mutableListOf<String>()
+
+        override suspend fun setup(memberId: String) = TotpSetup("JBSWY3DPEHPK3PXP", "otpauth://totp/x", 600)
+
+        override suspend fun activate(
+            memberId: String,
+            code: String,
+        ) {
+            calls += "activate:$memberId:$code"
+        }
+
+        override suspend fun disable(
+            memberId: String,
+            code: String?,
+        ) {
+            if (code == null) throw DomainException(ErrorCode.FORBIDDEN, "this change needs a one-time code in X-MFA-Code")
+            calls += "disable:$memberId:$code"
+        }
+    }
+
     private val auth = FakeAuth()
+    private val mfa = FakeMfa()
     private val client =
         WebTestClient
-            .bindToController(AuthController(auth))
+            .bindToController(AuthController(auth), MfaController(auth, mfa))
             .controllerAdvice(GlobalExceptionHandler())
             .build()
 
@@ -221,6 +257,15 @@ class AuthControllerTest {
                 .header("X-User-Id", "m-1")
                 .exchange()
         unlink("google").expectStatus().isNoContent
+        client
+            .delete()
+            .uri("/api/v1/auth/identities/google")
+            .header("X-User-Id", "m-1")
+            .header("X-MFA-Code", "654321")
+            .exchange()
+            .expectStatus()
+            .isNoContent
+        assertEquals("654321", auth.unlinkCode)
         unlink("github").expectStatus().isEqualTo(409)
         unlink("kakao").expectStatus().isNotFound
     }
@@ -240,5 +285,76 @@ class AuthControllerTest {
         change("""{"currentPassword":"wrong","newPassword":"another-long-passphrase"}""").expectStatus().isForbidden
         change("""{"currentPassword":"old-passphrase","newPassword":"short"}""").expectStatus().isBadRequest
         post("/api/v1/auth/password", """{"currentPassword":"a","newPassword":"another-long-passphrase"}""").expectStatus().isUnauthorized
+    }
+
+    @Test
+    fun `a member with TOTP on gets an mfa token, then tokens for the code`() {
+        post("/api/v1/auth/signin", """{"email":"totp@example.com","password":"p"}""")
+            .expectStatus()
+            .isForbidden
+            .expectHeader()
+            .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+            .expectHeader()
+            .valueEquals(HttpHeaders.CACHE_CONTROL, "no-store")
+            .expectBody()
+            .jsonPath("$.mfaToken")
+            .isEqualTo("mfa-1")
+            .jsonPath("$.expiresIn")
+            .isEqualTo(300)
+            .jsonPath("$.accessToken")
+            .doesNotExist()
+        post("/api/v1/auth/mfa/verify", """{"mfaToken":"mfa-1","code":"000000"}""").expectStatus().isUnauthorized
+        post("/api/v1/auth/mfa/verify", """{"mfaToken":"mfa-1","code":"123456"}""")
+            .expectStatus()
+            .isOk
+            .expectHeader()
+            .valueEquals(HttpHeaders.CACHE_CONTROL, "no-store")
+            .expectBody()
+            .jsonPath("$.accessToken")
+            .isEqualTo("access")
+    }
+
+    @Test
+    fun `setup, activation and removal take the member from the edge header`() {
+        client
+            .post()
+            .uri("/api/v1/auth/mfa/totp/setup")
+            .header("X-User-Id", "m-1")
+            .exchange()
+            .expectStatus()
+            .isOk
+            .expectHeader()
+            .valueEquals(HttpHeaders.CACHE_CONTROL, "no-store")
+            .expectBody()
+            .jsonPath("$.secret")
+            .isEqualTo("JBSWY3DPEHPK3PXP")
+            .jsonPath("$.otpauthUri")
+            .isEqualTo("otpauth://totp/x")
+        client
+            .post()
+            .uri("/api/v1/auth/mfa/totp/activate")
+            .header("X-User-Id", "m-1")
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue("""{"code":"123456"}""")
+            .exchange()
+            .expectStatus()
+            .isNoContent
+        client
+            .delete()
+            .uri("/api/v1/auth/mfa/totp")
+            .header("X-User-Id", "m-1")
+            .exchange()
+            .expectStatus()
+            .isForbidden
+        client
+            .delete()
+            .uri("/api/v1/auth/mfa/totp")
+            .header("X-User-Id", "m-1")
+            .header("X-MFA-Code", "222222")
+            .exchange()
+            .expectStatus()
+            .isNoContent
+        assertEquals(listOf("activate:m-1:123456", "disable:m-1:222222"), mfa.calls)
+        post("/api/v1/auth/mfa/totp/activate", """{"code":"123456"}""").expectStatus().isUnauthorized
     }
 }

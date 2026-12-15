@@ -125,6 +125,51 @@ curl -s -X DELETE localhost:8080/api/v1/auth/identities/github -H "Authorization
 
 The keys, routes and answers are the same as in the Rust services.
 
+### 3-1b. Two-step sign-in (TOTP)
+
+A member can add a second factor: a 6-digit code from an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password and others) that changes every 30 seconds (TOTP, RFC 6238[^totp]). Off by default; then `/api/v1/auth/mfa/*` returns 404 and nobody is asked for a code.
+
+```sh
+# user, with these in .env (or exported):
+#   APP__AUTH__MFA__ENABLED=true  APP__AUTH__MFA__ENCRYPTION_KEY=$(openssl rand -base64 32)
+
+# 1) Start the setup: a new secret, shown once (otpauthUri goes into a QR code)
+curl -s -X POST $GW/api/v1/auth/mfa/totp/setup -H "Authorization: Bearer $TOKEN" | jq
+# {"secret":"JBSW...","otpauthUri":"otpauth://totp/Blueprint:kim%40example.com?secret=...","expiresIn":600}
+
+# 2) Scan it (or type the secret), then confirm with the first code: 204, TOTP is on
+curl -s -o /dev/null -w '%{http_code}\n' -X POST $GW/api/v1/auth/mfa/totp/activate \
+  -H "Authorization: Bearer $TOKEN" -H "$JSON" -d '{"code":"123456"}'
+
+# 3) Sign in again: 403 with an mfaToken instead of tokens (the same for Google and GitHub)
+MFA=$(curl -s -X POST $GW/api/v1/auth/signin -H "$JSON" \
+  -d '{"email":"kim@example.com","password":"long-enough-passphrase"}' | jq -r .mfaToken)
+curl -s -X POST $GW/api/v1/auth/mfa/verify -H "$JSON" \
+  -d "{\"mfaToken\":\"$MFA\",\"code\":\"123456\"}" | jq .accessToken
+
+# 4) Sensitive changes need a fresh code in a header: unlinking a provider, turning TOTP off
+curl -s -o /dev/null -w '%{http_code}\n' -X DELETE $GW/api/v1/auth/mfa/totp \
+  -H "Authorization: Bearer $TOKEN" -H "X-MFA-Code: 123456"
+```
+
+How it works, and the choices behind it:
+
+- **Secret**: 20 random bytes from the operating system's CSPRNG (RFC 4226 asks for at least 128 bits and recommends 160[^hotp]), HMAC-SHA-1, 6 digits, 30-second steps: the parameters every app supports. The setup secret waits 10 minutes in Redis (`auth.mfa.enroll-secs`) and becomes active only after a right code, so a secret the member never scanned cannot lock them out.
+- **Storage**: one column, `users.totp_secret_enc` (`user/src/main/resources/db/migration/user/postgres/V14__totp_secret.sql`). NULL means off. The value is `Base64(nonce 12 bytes || ciphertext 20 || tag 16)`, 64 characters, sealed with AES-256-GCM[^gcm] (JDK `AES/GCM/NoPadding`, no extra library) with a fresh random nonce per seal and the member id as additional data, so a value copied to another row does not open. The server needs the secret itself to compute codes, so it can be encrypted but not hashed (RFC 4226 section 7.5 recommends encrypting stored secrets[^hotp]). The key lives only in the environment; a database dump alone reveals no secret.
+- **Checking a code**: the steps just before and after the current one are accepted for clock drift (RFC 6238 section 5.2), the comparison runs in constant time, and a step that was accepted once is refused again for 90 seconds (`auth:mfa-used:<member>:<step>`), so an observed code cannot be replayed. The Redis keys and the sealed format are the same as in the Rust services, so either backend reads the other's data (NIST SP 800-63B: a time-based OTP is accepted only once[^nist]). Every attempt is counted before the check, per member, with the sign-in limits (`auth.sign-in`: 5 in 15 minutes, then 429 with `Retry-After`); NIST SP 800-63B requires such a limit[^nist]. The edge also limits `/api/v1/auth` per client address.
+- **Sign-in**: when the password (or the provider) is right and the member has TOTP on, the answer is 403 `application/problem+json` with `mfaToken` (32 random bytes; Redis keeps only its SHA-256, 5 minutes, `auth.mfa.challenge-secs`) instead of tokens. `POST /api/v1/auth/mfa/verify` trades it with a right code for the usual token pair; the token works once. A `linkToken` sent with the password is applied only after the code, so a password alone links nothing.
+- **Step-up**: unlinking a provider and turning TOTP off ask a member with TOTP on for a fresh code in `X-MFA-Code` (OWASP: ask for the second factor again before sensitive changes[^owasp]). A header and not a body, because content in a DELETE request has no defined meaning (RFC 9110 section 9.3.5). Members without TOTP are not asked; the client shows a confirmation instead. Changing the nickname is not guarded (low risk).
+- **Status**: `GET /api/v1/auth/identities` also returns `totpAvailable` (the server offers TOTP) and `totpEnabled` (this member has it on).
+- **Key**: `APP__AUTH__MFA__ENCRYPTION_KEY`, 32 bytes in Base64. Enabled without it, or with another length, user stops at startup. The key cannot be rotated in place: a new key leaves every stored secret unreadable, so those members' codes fail until the column is cleared. COMPROMISE: no key ring with versions (larger systems keep the key in a KMS and re-encrypt on rotation).
+- **Lost phone**: recovery codes are not implemented yet (TODO). Until then an operator turns TOTP off for the member after checking who they are: `UPDATE users SET totp_secret_enc = NULL WHERE id = '<member id>';`. Account recovery by mail (3-5) does not turn TOTP off, so mail alone never bypasses the second factor.
+- Turning TOTP on or off does not end the member's other sessions. Turning the feature off (`APP__AUTH__MFA__ENABLED=false`) stops asking everyone for codes; the stored secrets stay and apply again when it is turned back on.
+
+[^totp]: RFC 6238, TOTP: Time-Based One-Time Password Algorithm. https://www.rfc-editor.org/rfc/rfc6238
+[^hotp]: RFC 4226, HOTP: An HMAC-Based One-Time Password Algorithm, section 4 (shared secret length), section 7.5 (managing shared secrets) and appendix D (test values). https://www.rfc-editor.org/rfc/rfc4226
+[^gcm]: NIST SP 800-38D, Recommendation for Block Cipher Modes of Operation: Galois/Counter Mode (96-bit nonces, never reused under one key). https://csrc.nist.gov/pubs/sp/800/38/d/final
+[^nist]: NIST SP 800-63B, Digital Identity Guidelines: Authentication and Lifecycle Management, OTP verifiers (one acceptance per code, approved cryptography) and rate limiting. https://pages.nist.gov/800-63-4/sp800-63b.html
+[^owasp]: OWASP Multifactor Authentication Cheat Sheet. https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html
+
 ### 3-2. Admin accounts
 
 There is no default admin account and no API that grants the role. Pick one of three ways; the member signs in again (or refreshes) and the access token gets `"role":"admin"`.

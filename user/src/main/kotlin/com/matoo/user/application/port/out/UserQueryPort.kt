@@ -2,6 +2,7 @@ package com.matoo.user.application.port.out
 
 import com.matoo.core.constant.IdType
 import com.matoo.core.port.QueryPort
+import com.matoo.user.application.model.TotpRecord
 import com.matoo.user.domain.model.provider.ProviderKey
 import com.matoo.user.domain.model.user.User
 import java.time.Instant
@@ -14,6 +15,9 @@ interface UserQueryPort : QueryPort<User> {
         provider: ProviderKey,
         providerUid: String,
     ): User?
+
+    /** The active member's email and sealed TOTP secret; null when there is none. */
+    fun findTotp(userId: IdType): TotpRecord?
 
     fun existsByEmail(email: String): Boolean
 

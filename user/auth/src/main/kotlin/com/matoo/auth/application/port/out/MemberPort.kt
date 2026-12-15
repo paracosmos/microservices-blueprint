@@ -36,6 +36,15 @@ interface MemberPort {
     /** The member if it still exists and is not withdrawn. */
     suspend fun active(memberId: String): Member?
 
+    /** The active member's second-factor state; null when not an active member. */
+    suspend fun mfaAccount(memberId: String): MfaAccount?
+
+    /** Stores or clears (null) the sealed TOTP secret; false when not an active member. */
+    suspend fun setTotpSecret(
+        memberId: String,
+        sealed: String?,
+    ): Boolean
+
     /** Replaces the password of a member who has one, after checking [current]. */
     suspend fun changePassword(
         memberId: String,
@@ -70,6 +79,10 @@ enum class LinkResult {
 data class SignInMethods(
     val password: Boolean,
     val providers: List<String>,
+    /** Whether the server offers TOTP. */
+    val totpAvailable: Boolean = false,
+    /** Whether the member has TOTP on. */
+    val totpEnabled: Boolean = false,
 )
 
 enum class PasswordChangeResult {

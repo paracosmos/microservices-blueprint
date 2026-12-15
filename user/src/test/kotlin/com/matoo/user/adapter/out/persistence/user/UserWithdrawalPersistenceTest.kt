@@ -47,6 +47,9 @@ class UserWithdrawalPersistenceTest {
     @Autowired
     lateinit var memberEvents: MemberEventJpaRepository
 
+    @Autowired
+    lateinit var totpSecrets: UserTotpJpaRepository
+
     private val outbox = FakeOutboxPort()
 
     // Child rows of every kind the purge removes.
@@ -81,7 +84,14 @@ class UserWithdrawalPersistenceTest {
         ).toLong()
 
     private val adapter by lazy {
-        UserPersistenceAdapter(userRepository, UserMapper(), MemberEventRecorder(memberEvents, outbox), memberEvents, identities)
+        UserPersistenceAdapter(
+            userRepository,
+            UserMapper(),
+            MemberEventRecorder(memberEvents, outbox),
+            memberEvents,
+            identities,
+            totpSecrets,
+        )
     }
     private val now = Instant.now().truncatedTo(ChronoUnit.SECONDS)
     private val cutoff = now.minus(Duration.ofDays(30))

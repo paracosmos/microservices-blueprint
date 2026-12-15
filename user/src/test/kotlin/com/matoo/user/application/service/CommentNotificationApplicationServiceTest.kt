@@ -3,6 +3,7 @@ package com.matoo.user.application.service
 import com.matoo.core.constant.IdType
 import com.matoo.user.application.model.CommentNotificationCommand
 import com.matoo.user.application.model.PushSubscribeCommand
+import com.matoo.user.application.model.TotpRecord
 import com.matoo.user.application.port.`in`.EmailUseCase
 import com.matoo.user.application.port.`in`.PushUseCase
 import com.matoo.user.application.port.out.NotificationDedupPort
@@ -40,6 +41,8 @@ class CommentNotificationApplicationServiceTest {
         override fun existsActiveAdmin(): Boolean = false
 
         override fun hasAnyUser(): Boolean = false
+
+        override fun findTotp(userId: IdType): TotpRecord? = null
 
         override fun existsByEmail(email: String): Boolean = users.values.any { it.email == email }
 

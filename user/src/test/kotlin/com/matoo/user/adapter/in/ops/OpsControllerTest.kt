@@ -8,6 +8,7 @@ import com.matoo.user.application.model.MemberView
 import com.matoo.user.application.model.OAuthSigninCommand
 import com.matoo.user.application.model.PasswordChange
 import com.matoo.user.application.model.SigninQuery
+import com.matoo.user.application.model.TotpRecord
 import com.matoo.user.application.port.`in`.UserUseCase
 import com.matoo.user.application.port.`in`.WithdrawalUseCase
 import org.junit.jupiter.api.Test
@@ -49,6 +50,13 @@ class OpsControllerTest {
             userId: IdType,
             provider: com.matoo.core.dto.OAuthProvider,
         ): com.matoo.user.domain.model.user.UnlinkOutcome = error("unused")
+
+        override suspend fun totp(userId: IdType): TotpRecord? = null
+
+        override suspend fun setTotpSecret(
+            userId: IdType,
+            sealed: String?,
+        ): Boolean = false
 
         override suspend fun findActive(userId: IdType): SigninQuery? = error("unused")
 

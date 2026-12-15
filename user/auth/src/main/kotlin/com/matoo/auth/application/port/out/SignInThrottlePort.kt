@@ -11,6 +11,11 @@ sealed interface ThrottleKey {
     data class PasswordChange(
         val memberId: String,
     ) : ThrottleKey
+
+    /** One-time codes of this member id: sign-in, setup and step-up. */
+    data class Mfa(
+        val memberId: String,
+    ) : ThrottleKey
 }
 
 /**

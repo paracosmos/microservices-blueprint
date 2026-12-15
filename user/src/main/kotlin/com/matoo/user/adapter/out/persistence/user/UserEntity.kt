@@ -43,6 +43,9 @@ open class UserEntity(
     val passwordChangedAt: Instant? = null,
     @Column(name = "email_verified_at")
     var emailVerifiedAt: Instant? = null,
+    // Read only here: written by UserTotpJpaRepository.updateTotpSecret; sealed by the auth module.
+    @Column(name = "totp_secret_enc", length = 128, insertable = false, updatable = false)
+    val totpSecretEnc: String? = null,
     // Read only here: raised by UserJpaRepository.bumpProfileVersion with every recorded member event.
     @ColumnDefault("0")
     @Column(name = "profile_version", nullable = false, insertable = false, updatable = false)
