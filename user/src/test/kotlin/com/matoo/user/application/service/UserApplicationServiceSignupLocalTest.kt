@@ -4,6 +4,7 @@ import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.user.application.model.LocalSignupCommand
+import com.matoo.user.application.model.TotpRecord
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.domain.model.provider.Provider
@@ -43,6 +44,11 @@ class UserApplicationServiceSignupLocalTest {
         private val existing: User?,
     ) : UserQueryPort,
         UserCommandPort {
+        override fun updateTotpSecret(
+            userId: IdType,
+            sealed: String?,
+        ): Boolean = false
+
         override fun lockActive(userId: IdType): Boolean = true
 
         override fun unlinkIdentity(
@@ -64,6 +70,8 @@ class UserApplicationServiceSignupLocalTest {
         override fun existsActiveAdmin(): Boolean = false
 
         override fun hasAnyUser(): Boolean = false
+
+        override fun findTotp(userId: IdType): TotpRecord? = null
 
         override fun existsByEmail(email: String): Boolean = existing?.email == email
 

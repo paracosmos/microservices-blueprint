@@ -2,6 +2,7 @@ package com.matoo.user.application.service
 
 import com.matoo.core.constant.IdType
 import com.matoo.core.support.transaction.TxExecutor
+import com.matoo.user.application.model.TotpRecord
 import com.matoo.user.application.port.`in`.AdminCreation
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
@@ -40,6 +41,11 @@ class AdminBootstrapApplicationServiceTest {
         private val failSave: Boolean = false,
     ) : UserQueryPort,
         UserCommandPort {
+        override fun updateTotpSecret(
+            userId: IdType,
+            sealed: String?,
+        ): Boolean = false
+
         override fun lockActive(userId: IdType): Boolean = true
 
         override fun unlinkIdentity(
@@ -57,6 +63,8 @@ class AdminBootstrapApplicationServiceTest {
         ): User? = null
 
         override fun findByEmail(email: String): User? = null
+
+        override fun findTotp(userId: IdType): TotpRecord? = null
 
         override fun existsByEmail(email: String) = email in active || email in withdrawn
 

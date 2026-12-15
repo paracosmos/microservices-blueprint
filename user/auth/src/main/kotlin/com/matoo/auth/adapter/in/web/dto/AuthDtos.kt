@@ -73,4 +73,44 @@ data class SignInMethodsResponse(
     val password: Boolean,
     @field:Schema(description = "Linked providers: github, google")
     val providers: List<String>,
+    @field:Schema(description = "Whether the server offers TOTP (auth.mfa.enabled)")
+    val totpAvailable: Boolean,
+    @field:Schema(description = "Whether the member has TOTP on")
+    val totpEnabled: Boolean,
 )
+
+/** Body of POST /api/v1/auth/mfa/verify. */
+data class MfaVerifyRequest(
+    @field:NotBlank
+    @field:Size(max = 128)
+    @field:Schema(description = "From the 403 of the sign-in")
+    val mfaToken: String,
+    @field:NotBlank
+    @field:Size(max = 16)
+    @field:Schema(description = "Six digits from the authenticator app")
+    val code: String,
+) {
+    override fun toString(): String = "MfaVerifyRequest(masked)"
+}
+
+/** Body of POST /api/v1/auth/mfa/totp/activate. */
+data class MfaCodeRequest(
+    @field:NotBlank
+    @field:Size(max = 16)
+    @field:Schema(description = "Six digits from the authenticator app")
+    val code: String,
+) {
+    override fun toString(): String = "MfaCodeRequest(masked)"
+}
+
+@Schema(description = "A new TOTP secret, shown once.")
+data class TotpSetupResponse(
+    @field:Schema(description = "Base32, for typing into the app by hand")
+    val secret: String,
+    @field:Schema(description = "otpauth://totp/... : show it as a QR code")
+    val otpauthUri: String,
+    @field:Schema(description = "Seconds left to confirm it with a code")
+    val expiresIn: Long,
+) {
+    override fun toString(): String = "TotpSetupResponse(masked)"
+}

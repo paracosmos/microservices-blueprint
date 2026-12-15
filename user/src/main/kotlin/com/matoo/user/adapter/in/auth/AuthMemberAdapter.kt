@@ -3,6 +3,7 @@ package com.matoo.user.adapter.`in`.auth
 import com.matoo.auth.application.port.out.ExternalSignIn
 import com.matoo.auth.application.port.out.LinkResult
 import com.matoo.auth.application.port.out.MemberPort
+import com.matoo.auth.application.port.out.MfaAccount
 import com.matoo.auth.application.port.out.PasswordChangeResult
 import com.matoo.auth.application.port.out.SignInMethods
 import com.matoo.auth.domain.model.Member
@@ -58,6 +59,14 @@ class AuthMemberAdapter(
             UnlinkOutcome.LAST_METHOD -> LinkResult.LAST_METHOD
             UnlinkOutcome.NOT_FOUND -> LinkResult.NOT_FOUND
         }
+
+    override suspend fun mfaAccount(memberId: String): MfaAccount? =
+        userUseCase.totp(memberId)?.let { MfaAccount(email = it.email, totpSecret = it.sealedSecret) }
+
+    override suspend fun setTotpSecret(
+        memberId: String,
+        sealed: String?,
+    ): Boolean = userUseCase.setTotpSecret(memberId, sealed)
 
     override suspend fun active(memberId: String): Member? = userUseCase.findActive(memberId)?.toMember()
 

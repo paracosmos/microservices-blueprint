@@ -17,6 +17,14 @@ sealed interface OAuthSignin {
     ) : OAuthSignin
 }
 
+/** The active member's email and sealed TOTP secret (null while TOTP is off); auth owns the format. */
+data class TotpRecord(
+    val email: String,
+    val sealedSecret: String?,
+) {
+    override fun toString(): String = "TotpRecord(sealedSecret=${if (sealedSecret == null) "null" else "***"})"
+}
+
 /** How a member signs in: a password, and linked providers in lower case ("github", "google"). */
 data class SignInMethodsView(
     val password: Boolean,

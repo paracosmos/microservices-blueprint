@@ -5,6 +5,7 @@ import com.matoo.auth.application.port.`in`.AuthUseCase
 import com.matoo.auth.application.port.out.ExternalSignIn
 import com.matoo.auth.application.port.out.LinkResult
 import com.matoo.auth.application.port.out.MemberPort
+import com.matoo.auth.application.port.out.MfaStorePort
 import com.matoo.auth.application.port.out.OAuthClientPort
 import com.matoo.auth.application.port.out.PasswordChangeResult
 import com.matoo.auth.application.port.out.PendingLink
@@ -18,6 +19,7 @@ import com.matoo.auth.domain.model.Member
 import com.matoo.auth.domain.model.OAuthOutcome
 import com.matoo.auth.domain.model.RotateResult
 import com.matoo.auth.domain.model.SessionTokens
+import com.matoo.auth.domain.model.SignInOutcome
 import com.matoo.auth.domain.service.AuthDomainService
 import com.matoo.auth.domain.service.PkceVerifier
 import com.matoo.core.constant.EmailType
@@ -43,6 +45,8 @@ class AuthApplicationService(
     private val refreshTokenPort: RefreshTokenPort,
     private val signInThrottlePort: SignInThrottlePort,
     private val pendingLinkPort: PendingLinkPort,
+    private val mfaGuard: MfaGuard,
+    private val mfaStorePort: MfaStorePort,
 ) : AuthUseCase {
     private val logger = LoggerFactory.getLogger(this::class.java)
 
@@ -50,14 +54,30 @@ class AuthApplicationService(
         email: String,
         password: String,
         linkToken: String?,
-    ): SessionTokens {
+    ): SignInOutcome {
         signInThrottlePort.attempt(ThrottleKey.SignIn(email))?.let { wait ->
             logger.info("sign-in refused: too many attempts for this email")
             throw TooManyRequestsException(wait, "too many failed sign-ins, try again later")
         }
         val member = memberPort.verify(email, password) ?: throw DomainException(ErrorCode.UNAUTHORIZED)
         signInThrottlePort.reset(ThrottleKey.SignIn(email))
+        mfaGuard.challengeFor(member.id, linkToken)?.let { return SignInOutcome.MfaRequired(it) }
         val linked = linkToken?.let { linkPending(member, it) }
+        return SignInOutcome.Tokens(start(member).copy(linkedProvider = linked))
+    }
+
+    override suspend fun verifyMfa(
+        mfaToken: String,
+        code: String,
+    ): SessionTokens {
+        if (!mfaGuard.enabled) throw DomainException(ErrorCode.NOT_FOUND)
+        val challenge = mfaStorePort.challenge(mfaToken) ?: throw DomainException(ErrorCode.UNAUTHORIZED)
+        val sealed =
+            memberPort.mfaAccount(challenge.memberId)?.totpSecret ?: throw DomainException(ErrorCode.UNAUTHORIZED)
+        if (!mfaGuard.check(challenge.memberId, sealed, code)) throw DomainException(ErrorCode.UNAUTHORIZED, MfaGuard.WRONG_CODE)
+        if (!mfaStorePort.endChallenge(mfaToken)) throw DomainException(ErrorCode.UNAUTHORIZED)
+        val member = memberPort.active(challenge.memberId) ?: throw DomainException(ErrorCode.UNAUTHORIZED)
+        val linked = challenge.linkToken?.let { linkPending(member, it) }
         return start(member).copy(linkedProvider = linked)
     }
 
@@ -119,7 +139,8 @@ class AuthApplicationService(
         val identity = identify(model)
         return when (val outcome = memberPort.signinOAuth(identity)) {
             is ExternalSignIn.SignedIn -> {
-                OAuthOutcome.Tokens(start(outcome.member))
+                mfaGuard.challengeFor(outcome.member.id, null)?.let { OAuthOutcome.MfaRequired(it) }
+                    ?: OAuthOutcome.Tokens(start(outcome.member))
             }
 
             is ExternalSignIn.LinkRequired -> {
@@ -142,12 +163,15 @@ class AuthApplicationService(
     }
 
     override suspend fun signInMethods(memberId: String): SignInMethods =
-        memberPort.signInMethods(memberId) ?: throw DomainException(ErrorCode.UNAUTHORIZED)
+        (memberPort.signInMethods(memberId) ?: throw DomainException(ErrorCode.UNAUTHORIZED))
+            .copy(totpAvailable = mfaGuard.enabled, totpEnabled = mfaGuard.totpEnabled(memberId))
 
     override suspend fun unlinkOAuth(
         memberId: String,
         provider: OAuthProvider,
+        code: String?,
     ) {
+        mfaGuard.stepUp(memberId, code)
         linkProblem(memberPort.unlinkOAuth(memberId, provider))?.let { throw it }
         logger.info("provider {} unlinked", provider)
     }

@@ -18,8 +18,33 @@ data class SessionTokens(
     val linkedProvider: OAuthProvider? = null,
 )
 
+/** What a password sign-in returns. */
+sealed interface SignInOutcome {
+    data class Tokens(
+        val tokens: SessionTokens,
+    ) : SignInOutcome
+
+    /** TOTP is on: [mfaToken] and a code finish the sign-in. */
+    data class MfaRequired(
+        val required: MfaPending,
+    ) : SignInOutcome
+}
+
+/** The token that waits for the one-time code, and its lifetime in seconds. */
+data class MfaPending(
+    val mfaToken: String,
+    val expiresIn: Long,
+) {
+    override fun toString(): String = "MfaPending(mfaToken=***, expiresIn=$expiresIn)"
+}
+
 /** What a provider sign-in returns. */
 sealed interface OAuthOutcome {
+    /** TOTP is on: [mfaToken] and a code finish the sign-in. */
+    data class MfaRequired(
+        val required: MfaPending,
+    ) : OAuthOutcome
+
     data class Tokens(
         val tokens: SessionTokens,
     ) : OAuthOutcome

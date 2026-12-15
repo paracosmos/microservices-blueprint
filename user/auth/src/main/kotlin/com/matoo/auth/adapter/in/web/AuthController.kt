@@ -8,8 +8,10 @@ import com.matoo.auth.adapter.`in`.web.dto.SignInRequest
 import com.matoo.auth.adapter.`in`.web.dto.TokenResponse
 import com.matoo.auth.application.model.OAuthRequestModel
 import com.matoo.auth.application.port.`in`.AuthUseCase
+import com.matoo.auth.domain.model.MfaPending
 import com.matoo.auth.domain.model.OAuthOutcome
 import com.matoo.auth.domain.model.SessionTokens
+import com.matoo.auth.domain.model.SignInOutcome
 import com.matoo.core.constant.TraceConstants
 import com.matoo.core.dto.OAuthProvider
 import io.swagger.v3.oas.annotations.Operation
@@ -44,12 +46,17 @@ class AuthController(
         description =
             "Checks email and password and starts a session. An unknown email and a wrong password get the same 401. " +
                 "Too many attempts for one email get 429 with Retry-After. A linkToken from a provider sign-in links " +
-                "that provider once the password is right; linkedProvider names it.",
+                "that provider once the password is right; linkedProvider names it. A member with TOTP on gets 403 " +
+                "with mfaToken and expiresIn instead of tokens: send it with a code to /api/v1/auth/mfa/verify.",
     )
     @PostMapping("/signin")
     suspend fun signIn(
         @Valid @RequestBody request: SignInRequest,
-    ): ResponseEntity<TokenResponse> = tokens(authUseCase.signIn(request.email, request.password, request.linkToken))
+    ): ResponseEntity<*> =
+        when (val outcome = authUseCase.signIn(request.email, request.password, request.linkToken)) {
+            is SignInOutcome.Tokens -> tokens(outcome.tokens)
+            is SignInOutcome.MfaRequired -> mfaRequired(outcome.required)
+        }
 
     @Operation(
         summary = "Refresh",
@@ -90,6 +97,10 @@ class AuthController(
                 tokens(outcome.tokens)
             }
 
+            is OAuthOutcome.MfaRequired -> {
+                mfaRequired(outcome.required)
+            }
+
             is OAuthOutcome.LinkRequired -> {
                 // RFC 9457 problem with provider and linkToken as extension members.
                 val problem =
@@ -123,25 +134,28 @@ class AuthController(
         return ResponseEntity.noContent().build()
     }
 
-    @Operation(summary = "Sign-in methods", description = "The member's ways to sign in: a password, linked providers.")
+    @Operation(summary = "Sign-in methods", description = "The member's ways to sign in: a password, linked providers, TOTP.")
     @GetMapping("/identities")
     suspend fun identities(
         @RequestHeader(TraceConstants.HEADER_USER_ID) memberId: String,
     ): SignInMethodsResponse {
         val methods = authUseCase.signInMethods(memberId)
-        return SignInMethodsResponse(methods.password, methods.providers)
+        return SignInMethodsResponse(methods.password, methods.providers, methods.totpAvailable, methods.totpEnabled)
     }
 
     @Operation(
         summary = "Unlink a provider",
-        description = "204; 404 for an unknown or unlinked provider; 409 when it is the last way to sign in.",
+        description =
+            "204; 404 for an unknown or unlinked provider; 409 when it is the last way to sign in. A member with " +
+                "TOTP on sends a fresh code in X-MFA-Code: 403 when it is missing, wrong or used, 429 after too many.",
     )
     @DeleteMapping("/identities/{provider}")
     suspend fun unlink(
         @RequestHeader(TraceConstants.HEADER_USER_ID) memberId: String,
         @PathVariable provider: String,
+        @RequestHeader(MfaController.CODE_HEADER, required = false) code: String?,
     ): ResponseEntity<Unit> {
-        authUseCase.unlinkOAuth(memberId, provider(provider))
+        authUseCase.unlinkOAuth(memberId, provider(provider), code)
         return ResponseEntity.noContent().build()
     }
 
@@ -174,6 +188,19 @@ class AuthController(
         provider = provider(provider),
         redirectUri = request.redirectUri,
     )
+
+    /** 403 with the token that finishes the sign-in: an RFC 9457 problem with mfaToken and expiresIn. */
+    private fun mfaRequired(pending: MfaPending): ResponseEntity<ProblemDetail> {
+        val problem =
+            ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "a one-time code from the authenticator app is required")
+        problem.setProperty("mfaToken", pending.mfaToken)
+        problem.setProperty("expiresIn", pending.expiresIn)
+        return ResponseEntity
+            .status(HttpStatus.FORBIDDEN)
+            .cacheControl(CacheControl.noStore())
+            .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+            .body(problem)
+    }
 
     // RFC 6749 section 5.1: responses with tokens must not be cached.
     private fun tokens(tokens: SessionTokens): ResponseEntity<TokenResponse> =

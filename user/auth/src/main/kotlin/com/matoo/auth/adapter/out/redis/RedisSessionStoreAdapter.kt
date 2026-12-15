@@ -22,7 +22,7 @@ import java.util.Base64
  * `auth:`: `rt:<hash>` (live token: `<member>|<family>`), `rt-used:<hash>` (spent token),
  * `rt-grace:<hash>` (a spent token may still rotate), `rt-family:<family>` (live hashes of one
  * sign-in), `rt-member:<member>` (the member's families), `signin-fail:<hash of email>` and
- * `pwchange-fail:<hash of member>` (attempts since the last success). The scripts build
+ * `pwchange-fail:<hash of member>`, `mfa-fail:<hash of member>` (attempts since the last success). The scripts build
  * key names at run time, so they need a single Redis node, not Redis Cluster.
  */
 @Component
@@ -116,6 +116,7 @@ class RedisSessionStoreAdapter(
             when (key) {
                 is ThrottleKey.SignIn -> "${PREFIX}signin-fail:${hash(key.email.trim().lowercase())}"
                 is ThrottleKey.PasswordChange -> "${PREFIX}pwchange-fail:${hash(key.memberId)}"
+                is ThrottleKey.Mfa -> "${PREFIX}mfa-fail:${hash(key.memberId)}"
             }
 
         // A list reply; Spring hands back its items or the list itself depending on the driver.

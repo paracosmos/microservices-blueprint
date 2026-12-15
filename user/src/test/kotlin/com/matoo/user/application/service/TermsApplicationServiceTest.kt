@@ -1,7 +1,9 @@
 package com.matoo.user.application.service
 
+import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
+import com.matoo.user.application.model.TotpRecord
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.domain.model.terms.ConsentAction
 import com.matoo.user.domain.model.terms.Terms
@@ -46,6 +48,8 @@ class TermsApplicationServiceTest {
         ): User? = null
 
         override fun findByEmail(email: String): User? = null
+
+        override fun findTotp(userId: IdType): TotpRecord? = null
 
         override fun existsByEmail(email: String) = false
 

@@ -84,7 +84,7 @@ env_user() {
   APP__AUTH__JWT__PRIVATE_KEY_PEM=$(val APP__AUTH__JWT__PRIVATE_KEY_PEM)
   [ -n "$APP__AUTH__JWT__PRIVATE_KEY_PEM" ] || eval "$("$root/scripts/gen-jwt-keys.sh" "$root/.keys")"
   printf '%s\n' "APP__AUTH__JWT__PRIVATE_KEY_PEM=$APP__AUTH__JWT__PRIVATE_KEY_PEM"
-  pass 'APP__AUTH__OAUTH__[A-Z_]+'
+  pass 'APP__AUTH__(OAUTH|MFA)__[A-Z_]+'
   pass 'APP__ADMIN__[A-Z_]+'
   pass 'APP__(MAIL|RECOVERY|NOTIFICATION)__[A-Z_]+|GMAIL_[A-Z_]+|SES_FROM|AWS_SES_[A-Z_]+'
   pass 'APP__PUSH__(ENABLED|SUBJECT)|VAPID_[A-Z_]+'

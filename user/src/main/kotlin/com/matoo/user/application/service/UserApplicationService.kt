@@ -15,6 +15,7 @@ import com.matoo.user.application.model.OAuthSigninCommand
 import com.matoo.user.application.model.PasswordChange
 import com.matoo.user.application.model.SignInMethodsView
 import com.matoo.user.application.model.SigninQuery
+import com.matoo.user.application.model.TotpRecord
 import com.matoo.user.application.model.toView
 import com.matoo.user.application.port.`in`.UserUseCase
 import com.matoo.user.application.port.out.TermsPort
@@ -240,6 +241,13 @@ class UserApplicationService(
             }
         }
     }
+
+    override suspend fun totp(userId: IdType): TotpRecord? = txExecutor.readTx { userQueryPort.findTotp(userId) }
+
+    override suspend fun setTotpSecret(
+        userId: IdType,
+        sealed: String?,
+    ): Boolean = txExecutor.tx { userCommandPort.updateTotpSecret(userId, sealed) }
 
     override suspend fun findActive(userId: IdType): SigninQuery? = txExecutor.readTx { userQueryPort.findById(userId) }?.toQuery()
 
