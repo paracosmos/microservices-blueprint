@@ -11,9 +11,12 @@ import jakarta.persistence.PrePersist
 import jakarta.persistence.PreUpdate
 import jakarta.persistence.Table
 import org.hibernate.annotations.ColumnDefault
+import org.hibernate.annotations.DynamicUpdate
 import org.hibernate.annotations.SQLRestriction
 import java.time.Instant
 
+// Updates only the columns a save changed, so a stale save cannot undo an email verified meanwhile.
+@DynamicUpdate
 @Entity
 @Table(name = "users")
 @SQLRestriction("deleted_at IS NULL")

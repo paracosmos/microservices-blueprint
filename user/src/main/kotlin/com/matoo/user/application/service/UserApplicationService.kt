@@ -125,10 +125,10 @@ class UserApplicationService(
 
     /**
      * Linking by email is automatic only when both sides verified it: the provider (callers pass only
-     * verified emails) and the account (an OAuth sign-up, or a provider linked with the same email). An
-     * account whose email was never verified, such as a password sign-up, could have been registered by
-     * someone else first, who would then share the provider account (pre-account hijacking, Sudhodanan
-     * and Paverd, USENIX Security 2022). A withdrawn account that still holds the email is never linked.
+     * verified emails) and the account (User.isEmailVerified). An account whose email was never verified,
+     * such as a password sign-up before its mail is confirmed, could have been registered by someone
+     * else first, who would then share the provider account (pre-account hijacking, Sudhodanan and
+     * Paverd, USENIX Security 2022). A withdrawn account that still holds the email is never linked.
      */
     private suspend fun signinOAuthTx(
         command: OAuthSigninCommand,

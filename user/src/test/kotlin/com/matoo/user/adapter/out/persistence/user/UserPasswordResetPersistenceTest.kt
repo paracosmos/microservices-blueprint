@@ -151,6 +151,26 @@ class UserPasswordResetPersistenceTest {
         }
     }
 
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    fun `saving a member read before the email was verified keeps the verification`() {
+        val tx = TransactionTemplate(transactions)
+        tx.executeWithoutResult { member() }
+        try {
+            tx.executeWithoutResult {
+                val stale = assertNotNull(adapter.findById("kim"))
+                CompletableFuture.supplyAsync { tx.execute { adapter.verifyEmail("kim", now) } }.get(10, TimeUnit.SECONDS)
+                adapter.save(stale)
+            }
+            assertEquals(now, tx.execute { users.findByUserId("kim")?.emailVerifiedAt })
+        } finally {
+            tx.executeWithoutResult {
+                sql("delete from user_identities where user_id = 'kim'")
+                sql("delete from users where id = 'kim'")
+            }
+        }
+    }
+
     private fun sql(statement: String) = em.entityManager.createNativeQuery(statement).executeUpdate()
 
     @Test

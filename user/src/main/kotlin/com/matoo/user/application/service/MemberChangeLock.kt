@@ -55,7 +55,7 @@ class MemberChangeLock(
         } catch (e: CancellationException) {
             throw e
         } catch (e: RuntimeException) {
-            log.error("account change refused: {}", what, e)
+            log.error("store call failed: {}", what, e)
             throw DomainException(ErrorCode.SERVICE_UNAVAILABLE, "$what, try again", e)
         }
 }

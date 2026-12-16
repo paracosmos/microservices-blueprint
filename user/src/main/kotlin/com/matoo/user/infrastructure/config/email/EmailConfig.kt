@@ -49,7 +49,7 @@ class EmailConfig(
             }
             sender()
             if (!environment.acceptsProfiles(Profiles.of("local")) && "localhost" in notification.postUrlBase) {
-                log.warn("APP__NOTIFICATION__POST_URL_BASE is a localhost URL; notice mail links will not work")
+                log.warn("APP__NOTIFICATION__POST_URL_BASE is a localhost URL; links in mail will not work")
             }
         }
     }

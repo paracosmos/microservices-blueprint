@@ -83,7 +83,8 @@ class VerificationTokenRedisAdapterTest {
 
     @Test
     fun `the key is the one the Rust services read`() {
-        val tokens = store(50, VerificationTokenRedisAdapter.PREFIX)
+        val offline = ReactiveStringRedisTemplate(LettuceConnectionFactory())
+        val tokens = VerificationTokenRedisAdapter(offline, 50)
         // SHA-256 of "abc" (FIPS 180-2) in base64url.
         assertEquals("emailverify:token:ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0", tokens.tokenKey("abc"))
     }
