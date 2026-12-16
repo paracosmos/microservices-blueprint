@@ -4,7 +4,7 @@
 #
 #   REGISTRY=localhost:5000 PUSH=1 scripts/ci/build-images.sh <tag> [service...]
 #
-#   services      user board (default: both)
+#   service       a name from scripts/services.sh (default: all of them)
 #   REGISTRY      image name prefix (default localhost:5000)
 #   IMAGE_PREFIX  image name is <REGISTRY>/<IMAGE_PREFIX>-<service> (default matoo)
 #   PLATFORM      target platform, e.g. linux/amd64 for fly.io from Apple
@@ -25,16 +25,17 @@ registry=${REGISTRY:-localhost:5000}
 prefix=${IMAGE_PREFIX:-matoo}
 mode=${IMAGE_MODE:-jvm}
 case "$mode" in jvm | native) ;; *) echo "IMAGE_MODE must be jvm or native" >&2; exit 1 ;; esac
-services=${*:-user board}
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root"
+known=$(scripts/services.sh)
+services=${*:-$known}
 
 for name in $services; do
-  case "$name" in
-    user | board) ;;
-    *) echo "unknown service: $name" >&2; exit 1 ;;
-  esac
+  printf '%s\n' "$known" | grep -qxF -- "$name" || { echo "unknown service: $name" >&2; exit 1; }
+done
+
+for name in $services; do
   image="$registry/$prefix-$name:$tag"
   echo "==> $image $mode ${PLATFORM:-}"
   docker build ${PLATFORM:+--platform "$PLATFORM"} -f deploy/docker/Dockerfile --target "$mode" \
