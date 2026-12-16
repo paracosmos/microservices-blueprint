@@ -1,6 +1,6 @@
 # Local Kubernetes (minikube) deployment runbook
 
-One Helm chart, `deploy/helm/matoo`, deploys user, board and the entry point (Gateway API resources). The services are the `services:` map in `values.yaml`.
+One Helm chart, `deploy/helm/matoo`, deploys user, board and the entry point (Gateway API resources). The services are the `services:` map in `values.yaml`, and each key is the Kubernetes Service name. A service's entry also declares what the edge sends to it (`routes`): the templates name no service.
 
 The entry point is the Envoy that Envoy Gateway creates. It does the same job as the Envoy on fly and locally (`deploy/envoy`): routing, JWT verification then `x-user-id` injection, removal of a client-sent `x-user-id`, CORS, and 404 for internal paths. For why Gateway API instead of Ingress, see the [Kubernetes docs](https://kubernetes.io/docs/concepts/services-networking/gateway/).
 
@@ -9,12 +9,15 @@ The entry point is the Envoy that Envoy Gateway creates. It does the same job as
 | Template | Contents |
 |---|---|
 | `services.yaml` | A Deployment + Service per service. Probes `/actuator/health/liveness`, `/actuator/health/readiness`. Non-root (65532), read-only root filesystem (only `/tmp` as `emptyDir`), capabilities dropped |
-| `gateway.yaml` | Gateway (`matoo.local`:80), two HTTPRoutes (`-public`: token optional, `-members`: token required), a SecurityPolicy for each (JWT, claims `sub` -> `x-user-id` and `role` -> `x-user-role`, CORS), ClientTrafficPolicy (early `x-user-id` and `x-user-role` removal), HTTPRouteFilter (404 for internal paths) |
+| `gateway.yaml` | From `services.<name>.routes`: Gateway (`matoo.local`:80), two HTTPRoutes (`-public`: token optional, `-members`: token required) with one rule per service, an HTTPRoute and a BackendTrafficPolicy per route with `perMinute`, two SecurityPolicies that cover all of them (`-public`, `-members`: JWT, claims `sub` -> `x-user-id` and `role` -> `x-user-role`, CORS), ClientTrafficPolicy (early `x-user-id` and `x-user-role` removal), HTTPRouteFilter (404 for internal paths) |
+| `jobs.yaml` | A CronJob `<service>-<job>` per `services.<name>.jobs` entry: the service's image run with the job's name as its command |
 | `networkpolicy.yaml` | Deny by default, then allow only the needed paths. Ingress: Envoy Gateway namespace -> user, board HTTP. Egress: DNS, service to service, and external database, Redis, AMQP, 443 and 587 only |
 | `pdb.yaml` | A PodDisruptionBudget (`minAvailable: 1`) for services with two or more replicas |
 | `hpa.yaml` | An HPA (`autoscaling/v2`, CPU 70%) only when `autoscaling.enabled=true`. Off by default. Needs metrics-server |
 
 Each service runs its own database migration with Flyway at startup. There is no separate Job. When two replicas start at once, Flyway locks the schema history table so only one applies it.
+
+Route settings (`values.yaml` lists them): a route without `public: true` needs a valid token, and a route without `perMinute` has no limit. The chart refuses to render a wrong entry: an unknown key in a route or job, a match declared twice, an internal path or one with a trailing slash, a `perMinute` below 1, not exactly one `jwks: true`, or the former `gateway.publicPaths`, `gateway.rateLimit` and `jobs`. Gateway API allows 16 rules in an HTTPRoute, so the shared `-public` route holds up to 15 services.
 
 Values for small or stalled nodes; the defaults keep the usual behavior: `probes.timeoutSeconds` and `probes.startupFailureThreshold` (every service), `strategy` (Deployment strategy, e.g. `{type: Recreate}` without memory for a second pod), `gateway.envoyProxy` (the whole spec of an EnvoyProxy for this Gateway; it replaces the one of the GatewayClass) and `gateway.xffTrustedCIDRs` (networks whose `X-Forwarded-For` counts, instead of `gateway.xffNumTrustedHops`).
 

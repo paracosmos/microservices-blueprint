@@ -42,16 +42,6 @@ strategy: {}
 # integration). Flyway takes a database lock, so replicas starting together
 # apply each migration once.
 
-# Scheduled runs of a service's one-shot commands (CronJobs). purgeWithdrawn
-# deletes members withdrawn longer than retention.withdrawn-member-days; it
-# is idempotent, so a missed or repeated run is harmless.
-jobs:
-  purgeWithdrawn:
-    enabled: true
-    service: user
-    schedule: "30 3 * * *"
-    timeZone: Etc/UTC
-
 # Applies to every service unless the service sets its own `autoscaling`.
 # Needs metrics-server: `minikube addons enable metrics-server`.
 # When enabled, the HPA owns the replica count and `replicas` is ignored.
@@ -90,14 +80,47 @@ networkPolicy:
   externalEgressPorts: [443, 587, 5432, 5672, 6379]
 
 # One entry per service. The key is the Kubernetes Service name.
+#
+# `routes` is what the edge sends to the service; the key names the route.
+#   path       required, without a trailing slash
+#   match      PathPrefix (default) or Exact
+#   method     only this method (default: all); a wider route gets the others
+#   public     true: works without a token, an invalid one still gets 401.
+#              Default false: a valid token is required.
+#   perMinute  requests a minute per client address, on each Envoy replica
+#              (default: no limit)
+# A null in an override file removes the key, so `perMinute:` left blank there
+# removes the limit.
+# `jwks: true` marks the one service that serves /.well-known/jwks.json.
+#
+# `jobs` runs the service's one-shot commands on a schedule (CronJobs); the key
+# is the command.
+#   schedule   cron expression, required
+#   timeZone   default Etc/UTC
+#   enabled    default true
 services:
   user:
     enabled: true
     image: matoo-user
     replicas: 2
     port: 8082
-    # NetworkPolicy: HTTP comes from the edge (Envoy Gateway namespace).
+    # NetworkPolicy: the edge (Envoy Gateway namespace) may connect. Whether a
+    # path needs a token is routes.<name>.public.
     public: true
+    jwks: true
+    routes:
+      auth: { path: /api/v1/auth, public: true, perMinute: 20 }
+      sign-up: { path: /api/v1/users, match: Exact, method: POST, public: true, perMinute: 5 }
+      recovery-request: { path: /api/v1/users/recovery/request, match: Exact, public: true, perMinute: 20 }
+      recovery-confirm: { path: /api/v1/users/recovery/confirm, match: Exact, public: true, perMinute: 20 }
+      password-reset-request: { path: /api/v1/users/password-reset/request, match: Exact, public: true, perMinute: 20 }
+      password-reset-confirm: { path: /api/v1/users/password-reset/confirm, match: Exact, public: true, perMinute: 20 }
+      terms: { path: /api/v1/terms, public: true }
+      users: { path: /api/v1/users }
+    jobs:
+      # Deletes members withdrawn longer than retention.withdrawn-member-days;
+      # idempotent, so a missed or repeated run is harmless.
+      purge-withdrawn: { schedule: "30 3 * * *" }
     existingSecret: user-secrets
     resources:
       requests: { cpu: 50m, memory: 320Mi }
@@ -109,6 +132,12 @@ services:
     replicas: 2
     port: 8083
     public: true
+    routes:
+      posts: { path: /api/v1/posts, public: true }
+      # Each search costs the search engine.
+      search: { path: /api/v1/posts/search, match: Exact, public: true, perMinute: 60 }
+      files: { path: /api/v1/files }
+      admin-posts: { path: /api/v1/admin/posts }
     existingSecret: board-secrets
     resources:
       requests: { cpu: 50m, memory: 320Mi }
@@ -131,15 +160,7 @@ gateway:
   # Browser origins allowed by CORS, e.g. the Next.js front end.
   corsAllowedOrigins:
     - http://localhost:3000
-  # Paths that work without a token: a missing token passes, an invalid one
-  # gets 401, and every other API path needs a valid token. Sign-in, sign-up,
-  # recovery and password reset are public on their own rate-limited routes.
-  # /api/v1/posts must stay listed: it is the only route to the board posts API.
-  publicPaths:
-    prefix:
-      - /api/v1/posts
-      - /api/v1/terms
-    exact: []
+  # Public paths and rate limits are declared per service: services.<name>.routes.
   # Proxies in front of Envoy that append X-Forwarded-For (0: use the
   # connection's address). Rate limits count per detected client address.
   xffNumTrustedHops: 0
@@ -152,9 +173,3 @@ gateway:
   # file outside Git (docs/deploy-k8s.md). Empty: the headers are ignored.
   trustedClient:
     secret: ""
-  # Requests per minute per client address, on each Envoy replica.
-  rateLimit:
-    authPerMinute: 20
-    signUpPerMinute: 5
-    # Each search costs the search engine.
-    searchPerMinute: 60
