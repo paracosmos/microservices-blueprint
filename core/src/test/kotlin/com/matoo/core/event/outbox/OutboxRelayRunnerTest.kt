@@ -12,7 +12,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class OutboxRelayRunnerTest {
-    private fun event(id: String) = OutboxEvent(id = id, eventType = "board.comment.created", body = id)
+    private fun event(id: String) = OutboxEvent(id = id, eventType = "sample.thing.changed", body = id)
 
     @Test
     fun `relays while running and makes a last pass on stop`() {

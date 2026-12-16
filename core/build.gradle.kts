@@ -8,7 +8,7 @@ plugins {
     alias(libs.plugins.kotlin.allopen)
 
     // Publishes the shared ArchUnit hexagonal rules as a test-fixtures artifact
-    // consumed by auth/user/board via testFixtures(project(":core")).
+    // consumed by the other modules via testFixtures(project(":core")).
     `java-test-fixtures`
 }
 
@@ -27,7 +27,7 @@ dependencies {
     api("org.springframework.boot:spring-boot-starter-webclient")
 
     // spring-tx: PlatformTransactionManager / TransactionTemplate for TxExecutor.
-    // Not in the springFramework bundle; api-exposed so user/board inherit it.
+    // Not in the springFramework bundle; api-exposed so services inherit it.
     api("org.springframework:spring-tx")
 
     // jackson
@@ -60,7 +60,7 @@ dependencies {
     testFixturesImplementation(libs.archunit.junit5)
 
     compileOnly("com.querydsl:querydsl-core")
-    // Event publishers and consumers shared by user and board; both services bring these.
+    // Event publishers and consumers shared by the services, which bring these.
     compileOnly("org.springframework.boot:spring-boot-starter-rabbitmq")
     compileOnly("org.springframework.boot:spring-boot-starter-data-redis-reactive")
     compileOnly("org.springframework.boot:spring-boot-starter-data-jpa")

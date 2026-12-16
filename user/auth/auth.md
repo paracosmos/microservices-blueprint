@@ -25,7 +25,8 @@ com.matoo.auth
 │
 ├─ application
 │   ├─ model
-│   │   └─ OAuthRequestModel.kt
+│   │   ├─ OAuthRequestModel.kt
+│   │   └─ OAuthSigninRequest.kt
 │   ├─ port
 │   │   ├─ in
 │   │   │   └─ AuthUseCase.kt
@@ -45,6 +46,7 @@ com.matoo.auth
 │   ├─ model
 │   │   ├─ IssuedToken.kt
 │   │   ├─ Member.kt
+│   │   ├─ OAuthProvider.kt
 │   │   ├─ OAuthUserInfo.kt
 │   │   └─ RotateResult.kt
 │   └─ service
