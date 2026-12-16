@@ -1,6 +1,6 @@
 package com.matoo.auth.application.port.out
 
-import com.matoo.core.dto.OAuthProvider
+import com.matoo.auth.domain.model.OAuthProvider
 
 /** A provider identity waiting to be linked once its member signs in. */
 data class PendingLink(

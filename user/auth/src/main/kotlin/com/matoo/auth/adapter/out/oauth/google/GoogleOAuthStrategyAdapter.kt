@@ -6,8 +6,8 @@ import com.matoo.auth.adapter.out.oauth.dto.GoogleOAuthParams
 import com.matoo.auth.adapter.out.oauth.dto.GoogleTokenResponse
 import com.matoo.auth.adapter.out.oauth.dto.OAuthGrantTypes
 import com.matoo.auth.application.port.out.OAuthStrategyPort
+import com.matoo.auth.domain.model.OAuthProvider
 import com.matoo.auth.domain.model.OAuthUserInfo
-import com.matoo.core.dto.OAuthProvider
 import org.slf4j.LoggerFactory
 import org.springframework.aot.hint.annotation.RegisterReflectionForBinding
 import org.springframework.beans.factory.annotation.Value

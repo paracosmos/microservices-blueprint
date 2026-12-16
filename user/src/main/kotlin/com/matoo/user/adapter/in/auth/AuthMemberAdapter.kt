@@ -1,5 +1,6 @@
 package com.matoo.user.adapter.`in`.auth
 
+import com.matoo.auth.application.model.OAuthSigninRequest
 import com.matoo.auth.application.port.out.ExternalSignIn
 import com.matoo.auth.application.port.out.LinkResult
 import com.matoo.auth.application.port.out.MemberPort
@@ -8,16 +9,16 @@ import com.matoo.auth.application.port.out.PasswordChangeResult
 import com.matoo.auth.application.port.out.SignInMethods
 import com.matoo.auth.application.port.out.StoredTotp
 import com.matoo.auth.domain.model.Member
-import com.matoo.core.dto.OAuthProvider
-import com.matoo.core.dto.user.OAuthSigninRequest
+import com.matoo.auth.domain.model.OAuthProvider
 import com.matoo.user.application.model.LocalSigninCommand
 import com.matoo.user.application.model.OAuthSignin
+import com.matoo.user.application.model.OAuthSigninCommand
 import com.matoo.user.application.model.PasswordChange
 import com.matoo.user.application.model.SigninQuery
 import com.matoo.user.application.model.TotpSecret
-import com.matoo.user.application.model.toCommand
 import com.matoo.user.application.port.`in`.TotpUseCase
 import com.matoo.user.application.port.`in`.UserUseCase
+import com.matoo.user.domain.model.provider.ProviderKey
 import com.matoo.user.domain.model.user.LinkOutcome
 import com.matoo.user.domain.model.user.UnlinkOutcome
 import org.springframework.stereotype.Component
@@ -57,7 +58,7 @@ class AuthMemberAdapter(
         memberId: String,
         provider: OAuthProvider,
     ): LinkResult =
-        when (userUseCase.unlinkOAuth(memberId, provider)) {
+        when (userUseCase.unlinkOAuth(memberId, provider.toKey())) {
             UnlinkOutcome.REMOVED -> LinkResult.DONE
             UnlinkOutcome.NOT_LINKED -> LinkResult.NOT_LINKED
             UnlinkOutcome.LAST_METHOD -> LinkResult.LAST_METHOD
@@ -109,6 +110,21 @@ class AuthMemberAdapter(
             PasswordChange.WRONG_PASSWORD -> PasswordChangeResult.WRONG_PASSWORD
             PasswordChange.NO_PASSWORD -> PasswordChangeResult.NO_PASSWORD
             PasswordChange.NOT_FOUND -> PasswordChangeResult.NOT_FOUND
+        }
+
+    private fun OAuthSigninRequest.toCommand() =
+        OAuthSigninCommand(
+            email = email.value,
+            oauthProvider = oauthProvider.toKey(),
+            providerUid = providerUid,
+            providerName = providerName,
+            providerPicture = providerPicture,
+        )
+
+    private fun OAuthProvider.toKey(): ProviderKey =
+        when (this) {
+            OAuthProvider.GOOGLE -> ProviderKey.GOOGLE
+            OAuthProvider.GITHUB -> ProviderKey.GITHUB
         }
 
     private fun SigninQuery.toMember() = Member(id = userId, role = role)

@@ -1,7 +1,5 @@
 package com.matoo.auth.domain.model
 
-import com.matoo.core.dto.OAuthProvider
-
 data class OAuthUserInfo(
     val id: String,
     val email: String,

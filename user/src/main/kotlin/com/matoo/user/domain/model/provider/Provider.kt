@@ -1,7 +1,6 @@
 package com.matoo.user.domain.model.provider
 
 import com.matoo.core.constant.IdType
-import com.matoo.core.dto.OAuthProvider
 import com.matoo.core.util.CoreUtil
 import com.matoo.user.domain.model.user.User
 import java.time.Instant
@@ -23,20 +22,18 @@ class Provider(
             )
 
         fun oauth(
-            oauthProvider: OAuthProvider,
+            oauthProvider: ProviderKey,
             uid: String,
             name: String? = null,
             picture: String? = null,
-        ): Provider {
-            val providerKey = ProviderKey.fromOAuthProvider(oauthProvider)
-            return Provider(
+        ): Provider =
+            Provider(
                 providerId = CoreUtil.generateId(),
-                providerKey = providerKey,
+                providerKey = oauthProvider,
                 providerUid = uid,
                 providerName = name,
                 providerPicture = picture,
             )
-        }
     }
 
     override fun toString(): String =

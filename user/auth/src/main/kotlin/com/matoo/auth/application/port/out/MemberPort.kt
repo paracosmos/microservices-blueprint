@@ -1,8 +1,8 @@
 package com.matoo.auth.application.port.out
 
+import com.matoo.auth.application.model.OAuthSigninRequest
 import com.matoo.auth.domain.model.Member
-import com.matoo.core.dto.OAuthProvider
-import com.matoo.core.dto.user.OAuthSigninRequest
+import com.matoo.auth.domain.model.OAuthProvider
 
 /** The member store auth signs in against; served in-process by the user module. */
 interface MemberPort {

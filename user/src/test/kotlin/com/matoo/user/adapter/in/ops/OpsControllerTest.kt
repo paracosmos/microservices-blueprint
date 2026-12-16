@@ -52,7 +52,7 @@ class OpsControllerTest {
 
         override suspend fun unlinkOAuth(
             userId: IdType,
-            provider: com.matoo.core.dto.OAuthProvider,
+            provider: com.matoo.user.domain.model.provider.ProviderKey,
         ): com.matoo.user.domain.model.user.UnlinkOutcome = error("unused")
 
         override suspend fun findActive(userId: IdType): SigninQuery? = error("unused")

@@ -2,7 +2,7 @@ package com.matoo.auth.adapter.out.redis
 
 import com.matoo.auth.application.port.out.PendingLink
 import com.matoo.auth.application.port.out.PendingLinkPort
-import com.matoo.core.dto.OAuthProvider
+import com.matoo.auth.domain.model.OAuthProvider
 import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.reactor.awaitSingleOrNull
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate
