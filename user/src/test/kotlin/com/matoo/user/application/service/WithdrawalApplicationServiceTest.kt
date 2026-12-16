@@ -191,6 +191,7 @@ class WithdrawalApplicationServiceTest {
         users,
         users,
         sessions,
+        MemberChangeLock(sessions),
         tx,
         WithdrawalProperties(withdrawnMemberDays = 30),
         Clock.fixed(now, ZoneOffset.UTC),
