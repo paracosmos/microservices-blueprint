@@ -229,6 +229,36 @@ class AbstractRedisEventListenerTest {
     }
 
     @Test
+    fun `an Error from a handler is a failure and does not stop the consumer`() {
+        val listener =
+            Listener(redis, stream) {
+                if (it == "broken") throw NoClassDefFoundError("missing") else true
+            }
+
+        consuming(listener) {
+            publish("broken")
+            publish("next")
+            until { pending() == 0L && dead().isNotEmpty() }
+
+            assertEquals(listOf("broken", "next", "broken"), listener.calls)
+            assertEquals("missing", dead().single()[EventStreams.ERROR_FIELD])
+        }
+    }
+
+    @Test
+    fun `every failed event gets its retry before any gets another`() {
+        val events = (1..40).map { "e$it" }
+        val listener = Listener(redis, stream, claimIdle = Duration.ofSeconds(1), maxDeliveries = 10) { false }
+
+        runBlocking { events.forEach { publish(it) } }
+        consuming(listener) {
+            until { listener.calls.size >= events.size * 2 }
+
+            assertEquals(events + events, listener.calls.take(events.size * 2))
+        }
+    }
+
+    @Test
     fun `a batch slower than the claim idle time is handled once`() {
         val events = (1..4).map { "e$it" }
         val listener =

@@ -122,18 +122,23 @@ abstract class AbstractRedisEventListener<T : EventDto>(
     ) {
         createGroup(streamKey)
         logger.info("event consumer started. stream={}, group={}, consumer={}", streamKey, group, consumer.name)
-        val readOptions = StreamReadOptions.empty().count(BATCH).block(minOf(MAX_BLOCK, claimIdle))
+        val readNow = StreamReadOptions.empty().count(BATCH)
+        val waitForNew = readNow.block(minOf(MAX_BLOCK, claimIdle))
         var nextClaim = TimeSource.Monotonic.markNow()
         while (true) {
+            var moreToClaim = false
             if (nextClaim.hasPassedNow()) {
-                failureOf { reclaim(connection, streamKey, consumer) }
+                failureOf { moreToClaim = reclaim(connection, streamKey, consumer) }
                     ?.let { logger.warn("Reclaiming pending events on {} failed", streamKey, it) }
-                nextClaim = TimeSource.Monotonic.markNow() + claimIdle.toKotlinDuration()
+                if (!moreToClaim) nextClaim = TimeSource.Monotonic.markNow() + claimIdle.toKotlinDuration()
             }
             connection
                 .streamCommands()
-                .xReadGroup(consumer, readOptions, StreamOffset.create(keyOf(streamKey), ReadOffset.lastConsumed()))
-                .map { ops.deserializeRecord(it) }
+                .xReadGroup(
+                    consumer,
+                    if (moreToClaim) readNow else waitForNew,
+                    StreamOffset.create(keyOf(streamKey), ReadOffset.lastConsumed()),
+                ).map { ops.deserializeRecord(it) }
                 .collectList()
                 .awaitSingle()
                 .forEach { process(streamKey, it, deliveries = 1) }
@@ -142,27 +147,29 @@ abstract class AbstractRedisEventListener<T : EventDto>(
 
     private suspend fun createGroup(streamKey: String) {
         failureOf { ops.createGroup(streamKey, ReadOffset.from(TraceConstants.READ_OFFSET), group).awaitSingleOrNull() }
-            ?.let { e -> if (generateSequence<Throwable>(e) { it.cause }.none { "BUSYGROUP" in it.message.orEmpty() }) throw e }
+            ?.let { e -> if (generateSequence(e) { it.cause }.none { "BUSYGROUP" in it.message.orEmpty() }) throw e }
     }
 
+    /** True when a full batch was idle, so more may be waiting. */
     private suspend fun reclaim(
         connection: ReactiveRedisConnection,
         streamKey: String,
         consumer: Consumer,
-    ) {
+    ): Boolean {
         val idle =
             connection
                 .streamCommands()
                 .xPending(keyOf(streamKey), group, Range.unbounded<String>(), BATCH, claimIdle)
                 .awaitSingle()
                 .associate { it.id to it.totalDeliveryCount }
-        if (idle.isEmpty()) return
+        if (idle.isEmpty()) return false
         // An entry another instance claimed first, or one trimmed from the stream, is not returned.
         ops
             .claim(streamKey, group, consumer.name, XClaimOptions.minIdle(claimIdle).ids(idle.keys.toList()))
             .collectList()
             .awaitSingle()
             .forEach { process(streamKey, it, deliveries = idle.getValue(it.id) + 1) }
+        return idle.size >= BATCH
     }
 
     private suspend fun process(
@@ -185,7 +192,7 @@ abstract class AbstractRedisEventListener<T : EventDto>(
         streamKey: String,
         record: MapRecord<String, String, String>,
         deliveries: Long,
-        cause: Exception,
+        cause: Throwable,
     ) {
         val entry =
             record.value.filterKeys { it == EventStreams.FIELD } +
@@ -209,15 +216,16 @@ abstract class AbstractRedisEventListener<T : EventDto>(
     }
 
     // A CancellationException of the block's own (a handler's timeout) is a failure; this consumer's stop is not.
+    // An Error is one too: it would end the consumer, and then the next one that claims the entry.
     @Suppress("TooGenericExceptionCaught")
-    private suspend fun failureOf(block: suspend () -> Unit): Exception? =
+    private suspend fun failureOf(block: suspend () -> Unit): Throwable? =
         try {
             block()
             null
         } catch (e: CancellationException) {
             currentCoroutineContext().ensureActive()
             e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             e
         }
 
