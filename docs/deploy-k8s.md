@@ -16,6 +16,8 @@ The entry point is the Envoy that Envoy Gateway creates. It does the same job as
 
 Each service runs its own database migration with Flyway at startup. There is no separate Job. When two replicas start at once, Flyway locks the schema history table so only one applies it.
 
+Values for small or stalled nodes; the defaults keep the usual behavior: `probes.timeoutSeconds` and `probes.startupFailureThreshold` (every service), `strategy` (Deployment strategy, e.g. `{type: Recreate}` without memory for a second pod), `gateway.envoyProxy` (the whole spec of an EnvoyProxy for this Gateway; it replaces the one of the GatewayClass) and `gateway.xffTrustedCIDRs` (networks whose `X-Forwarded-For` counts, instead of `gateway.xffNumTrustedHops`).
+
 ## Security and availability defaults
 
 The defaults follow the configurations the official Kubernetes docs recommend ([Pod Security Standards](https://kubernetes.io/docs/concepts/security/pod-security-standards/), [NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/), [PodDisruptionBudget](https://kubernetes.io/docs/tasks/run-application/configure-pdb/)).
