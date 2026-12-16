@@ -6,8 +6,12 @@
 # Sourced by scripts/fly/deploy.sh and scripts/k8s/deploy.sh, which set
 # envfile, prefix (schema names <prefix>_user, <prefix>_board) and root.
 
-# Value of key $1 in $envfile (empty if missing).
-val() { grep -E "^$1=" "$envfile" | tail -1 | cut -d= -f2-; }
+# Value of key $1 in $envfile (empty if missing), with one pair of
+# surrounding quotes removed as a shell `. .env` would (KEY="v" or KEY='v').
+val() { grep -E "^$1=" "$envfile" | tail -1 | cut -d= -f2- | unquote; }
+
+# Strips one pair of matching surrounding quotes from each line's value.
+unquote() { sed -e "s/^\"\(.*\)\"\$/\1/" -e "s/^'\(.*\)'\$/\1/"; }
 
 # A postgres:// URL with currentSchema=$2 added, so each service keeps its
 # tables in its own schema (<prefix>_user, <prefix>_board).
@@ -71,8 +75,12 @@ shared_env() {
   echo "APP__TELEMETRY__SENTRY__DSN=$(val SENTRY_DSN)"
 }
 
-# Copies the keys of $envfile that match $1 (a grep -E pattern) as they are.
-pass() { grep -E "^($1)=" "$envfile" || true; }
+# Copies the keys of $envfile that match $1 (a grep -E pattern), values unquoted.
+pass() {
+  grep -E "^($1)=" "$envfile" | while IFS= read -r line; do
+    printf '%s=%s\n' "${line%%=*}" "$(printf '%s\n' "${line#*=}" | unquote)"
+  done || true
+}
 
 env_user() {
   shared_env
