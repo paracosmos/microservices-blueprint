@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 
-/** Administrator moderation: 401 without a token, 403 unless the token's role is admin. */
+/** Administrator moderation: 401 without a token, 403 unless the token's role is admin or once the admin withdrew. */
 @Tag(name = "Admin posts", description = "Moderation by administrators")
 @RestController
 @RequestMapping("/api/v1/admin/posts")
@@ -24,7 +24,12 @@ class AdminPostController(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    @Operation(summary = "Remove any post", description = "Admin only; its comments go with it. 404 when the post does not exist.")
+    @Operation(
+        summary = "Remove any post",
+        description =
+            "Admin only; its comments go with it. 404 when the post does not exist. " +
+                "403 for a withdrawn admin, 503 when the member check does not answer.",
+    )
     @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
     @DeleteMapping("/{postId}")
     suspend fun remove(
@@ -33,7 +38,7 @@ class AdminPostController(
         @PathVariable postId: String,
     ): ResponseEntity<Unit> {
         val adminId = AdminGuard.requireAdmin(userId, role)
-        val authorId = adminPostUseCase.remove(postId)
+        val authorId = adminPostUseCase.remove(postId, adminId)
         log.info("admin removed a post: post_id={} author_id={} admin_id={}", postId, authorId, adminId)
         return ResponseEntity.noContent().build()
     }

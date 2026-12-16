@@ -113,7 +113,12 @@ class PostController(
         return PostResponse.from(boardQueryUseCase.getPost(postId))
     }
 
-    @Operation(summary = "Delete a post", description = "Author only; its comments go with it.")
+    @Operation(
+        summary = "Delete a post",
+        description =
+            "Author only; its comments go with it. " +
+                "403 for a withdrawn member, 503 when the member check does not answer.",
+    )
     @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
     @DeleteMapping("/{postId}")
     suspend fun delete(

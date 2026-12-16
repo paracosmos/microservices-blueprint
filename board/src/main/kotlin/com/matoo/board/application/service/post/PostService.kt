@@ -67,7 +67,8 @@ class PostService(
     override suspend fun delete(
         postId: String,
         userId: String,
-    ): Unit =
+    ) {
+        memberPort.requireActive(userId)
         txExecutor.tx {
             // Make the post soft-delete and the cascading cleanup of the same postId's comments atomic in one transaction (no partial
             // commit).
@@ -76,4 +77,5 @@ class PostService(
             if (postCommandPort.deleteById(postId)) outboxPort.postChanged(postId)
             commentCommandPort.deleteByPostId(postId)
         }
+    }
 }

@@ -11,9 +11,11 @@ import kotlin.test.assertEquals
 
 class AdminPostControllerTest {
     private val removed = mutableListOf<String>()
+    private val admins = mutableListOf<String>()
 
     private val admin =
-        AdminPostUseCase { postId ->
+        AdminPostUseCase { postId, adminId ->
+            admins.add(adminId)
             if (postId != "p-1") throw DomainException(ErrorCode.NOT_FOUND)
             removed.add(postId)
             "author"
@@ -41,6 +43,7 @@ class AdminPostControllerTest {
     fun `an admin removes any post`() {
         remove("p-1", "a-1", "admin").expectStatus().isNoContent
         assertEquals(listOf("p-1"), removed)
+        assertEquals(listOf("a-1"), admins, "the service checks this member")
     }
 
     @Test
@@ -54,6 +57,7 @@ class AdminPostControllerTest {
         remove("p-1", "u-1", null).expectStatus().isForbidden
         remove("missing", "u-1", null).expectStatus().isForbidden
         assertEquals(emptyList(), removed)
+        assertEquals(emptyList(), admins, "refused before the service is asked")
     }
 
     @Test
