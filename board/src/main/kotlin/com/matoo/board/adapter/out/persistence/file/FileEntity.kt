@@ -19,11 +19,11 @@ import java.time.Instant
 @SQLRestriction("deleted_at IS NULL")
 class FileEntity(
     @Id
-    @Column(name = "file_id", length = 26, nullable = false)
-    val fileId: String, // ULID(26)
-    @Column(name = "user_id", length = 26)
+    @Column(name = "id", length = 36, nullable = false)
+    val fileId: String,
+    @Column(name = "owner_id", length = 36)
     var userId: String? = null,
-    @Column(name = "related_id", length = 26)
+    @Column(name = "related_id", length = 36)
     var relatedId: String?,
     @Enumerated(EnumType.STRING)
     @Column(name = "related_type", length = 30)
@@ -37,7 +37,7 @@ class FileEntity(
     var fileName: String? = null,
     @Column(name = "mime_type", length = 150)
     var mimeType: String? = null,
-    @Column(name = "file_size")
+    @Column(name = "size")
     var fileSize: Long? = null,
     @Enumerated(EnumType.STRING)
     @Column(name = "status", length = 20, nullable = false)

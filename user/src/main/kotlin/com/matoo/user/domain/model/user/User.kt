@@ -15,6 +15,11 @@ class User private constructor(
     val createdAt: Instant = Instant.now(),
     /** null for ordinary members, "admin" for admins. Granted with SQL only, never through the API. */
     val role: String? = null,
+    /**
+     * When a provider showed the email belongs to the member: an OAuth sign-up, or a linked provider with
+     * the same email. null for password sign-ups, which do not verify the email.
+     */
+    private var emailVerifiedAt: Instant? = null,
 ) {
     private var updatedAt: Instant? = null
 
@@ -55,12 +60,55 @@ class User private constructor(
             }
         }
 
-        if (name == null && !providerName.isNullOrBlank()) {
-            name = providerName
+        if (name == null) {
+            name = Nickname.forOAuth(providerName)
             touched = touch()
         }
         return touched
     }
+
+    /**
+     * Links a provider identity the member has proven. [verifiesEmail]: the provider verified this
+     * member's own email, so the email is marked verified too.
+     */
+    fun linkOAuth(
+        oauthProvider: OAuthProvider,
+        providerUid: String,
+        verifiesEmail: Boolean,
+        providerName: String? = null,
+        providerPicture: String? = null,
+    ): LinkOutcome {
+        val key = ProviderKey.fromOAuthProvider(oauthProvider)
+        val existing = providers.firstOrNull { it.providerKey == key }
+        if (existing != null && existing.providerUid != providerUid) return LinkOutcome.PROVIDER_IN_USE
+        registerOAuth(oauthProvider, providerUid, providerName, providerPicture)
+        if (verifiesEmail) verifyEmail()
+        return LinkOutcome.LINKED
+    }
+
+    /** Marks the email verified, once. */
+    fun verifyEmail() {
+        if (emailVerifiedAt == null) {
+            emailVerifiedAt = Instant.now()
+            touch()
+        }
+    }
+
+    fun isEmailVerified(): Boolean = emailVerifiedAt != null
+
+    fun emailVerifiedAt(): Instant? = emailVerifiedAt
+
+    fun hasPassword(): Boolean = password != null
+
+    /** Linked providers other than the local password, in name order. */
+    fun oauthProviders(): List<ProviderKey> =
+        providers
+            .map { it.providerKey }
+            .filter { it != ProviderKey.LOCAL }
+            .sortedBy { it.name }
+
+    /** Whether [key] can go: something else must remain to sign in with. */
+    fun canUnlink(key: ProviderKey): Boolean = hasPassword() || oauthProviders().any { it != key }
 
     // Sign-in
     fun verifyPassword(
@@ -69,13 +117,6 @@ class User private constructor(
     ) {
         requireNotNull(password) { "local account does not exist" }
         require(matcher(raw, password!!)) { "invalid password" }
-    }
-
-    /** Swaps the stored hash for a stronger one of the same password. */
-    fun replacePasswordHash(encodedPassword: String) {
-        requireNotNull(password) { "local account does not exist" }
-        password = encodedPassword
-        touch()
     }
 
     private fun touch(): Boolean {
@@ -116,6 +157,7 @@ class User private constructor(
             createdAt: Instant,
             providers: Set<Provider>,
             role: String? = null,
+            emailVerifiedAt: Instant? = null,
         ): User =
             User(
                 userId = userId,
@@ -125,6 +167,7 @@ class User private constructor(
                 providers = providers.toMutableSet(),
                 createdAt = createdAt,
                 role = role,
+                emailVerifiedAt = emailVerifiedAt,
             )
     }
 }

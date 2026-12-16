@@ -2,13 +2,15 @@ package com.matoo.board.application.service.post
 
 import com.matoo.board.application.port.out.CommentCommandPort
 import com.matoo.board.application.port.out.PostCommandPort
-import com.matoo.board.application.port.out.PostQueryPort
+import com.matoo.board.application.port.out.PostLoadPort
 import com.matoo.board.domain.model.Comment
 import com.matoo.board.domain.model.Post
-import com.matoo.board.testsupport.NoopTxExecutor
+import com.matoo.board.testsupport.FakeMemberPort
 import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
+import com.matoo.core.testsupport.FakeOutboxPort
+import com.matoo.core.testsupport.NoopTxExecutor
 import kotlinx.coroutines.runBlocking
 import java.time.Instant
 import kotlin.test.Test
@@ -25,7 +27,7 @@ import kotlin.test.assertTrue
 class PostServiceAuthorizationTest {
     private class FakePorts(
         private val stored: Post?,
-    ) : PostQueryPort,
+    ) : PostLoadPort,
         PostCommandPort {
         val saved = mutableListOf<Post>()
         var deletedId: IdType? = null
@@ -34,8 +36,9 @@ class PostServiceAuthorizationTest {
 
         override fun save(data: Post): Post = data.also { saved.add(it) }
 
-        override fun deleteById(id: IdType) {
+        override fun deleteById(id: IdType): Boolean {
             deletedId = id
+            return true
         }
     }
 
@@ -62,7 +65,36 @@ class PostServiceAuthorizationTest {
         createdAt = Instant.now(),
     )
 
-    private fun service(ports: FakePorts) = PostService(ports, ports, FakeCommentCommandPort(), NoopTxExecutor())
+    private fun service(ports: FakePorts) =
+        PostService(ports, ports, FakeCommentCommandPort(), FakeMemberPort(), FakeOutboxPort(), NoopTxExecutor())
+
+    @Test
+    fun `a withdrawn member cannot write or edit`() {
+        val ports = FakePorts(ownedPost(ownerId = FakeMemberPort.WITHDRAWN))
+
+        for (write in listOf<suspend () -> Unit>(
+            { service(ports).create(FakeMemberPort.WITHDRAWN, "title", "content") },
+            { service(ports).update("post-1", FakeMemberPort.WITHDRAWN, "x", "y") },
+        )) {
+            val ex = assertFailsWith<DomainException> { runBlocking { write() } }
+            assertEquals(ErrorCode.FORBIDDEN, ex.errorCode)
+        }
+        assertTrue(ports.saved.isEmpty(), "nothing is saved for a withdrawn member")
+    }
+
+    @Test
+    fun `a write or edit fails with SERVICE_UNAVAILABLE while user cannot answer`() {
+        val ports = FakePorts(ownedPost(ownerId = FakeMemberPort.DOWN))
+
+        for (write in listOf<suspend () -> Unit>(
+            { service(ports).create(FakeMemberPort.DOWN, "title", "content") },
+            { service(ports).update("post-1", FakeMemberPort.DOWN, "x", "y") },
+        )) {
+            val ex = assertFailsWith<DomainException> { runBlocking { write() } }
+            assertEquals(ErrorCode.SERVICE_UNAVAILABLE, ex.errorCode)
+        }
+        assertTrue(ports.saved.isEmpty())
+    }
 
     @Test
     fun `update by a non-owner throws FORBIDDEN`() {
@@ -87,6 +119,21 @@ class PostServiceAuthorizationTest {
             }
 
         assertEquals(ErrorCode.NOT_FOUND, ex.errorCode)
+    }
+
+    @Test
+    fun `a withdrawn member cannot delete, nor can one who cannot be checked`() {
+        for ((member, code) in listOf(
+            FakeMemberPort.WITHDRAWN to ErrorCode.FORBIDDEN,
+            FakeMemberPort.DOWN to ErrorCode.SERVICE_UNAVAILABLE,
+        )) {
+            val ports = FakePorts(ownedPost(ownerId = member))
+            for (id in listOf("post-1", "missing")) {
+                val ex = assertFailsWith<DomainException> { runBlocking { service(ports).delete(id, member) } }
+                assertEquals(code, ex.errorCode, "$member $id")
+            }
+            assertNull(ports.deletedId, "nothing is deleted")
+        }
     }
 
     @Test
@@ -118,15 +165,13 @@ class PostServiceAuthorizationTest {
     fun `update by the owner applies changes and saves`() {
         val ports = FakePorts(ownedPost())
 
-        val result =
-            runBlocking {
-                service(ports).update("post-1", userId = "owner", title = "new title", content = "new content")
-            }
+        runBlocking {
+            service(ports).update("post-1", userId = "owner", title = "new title", content = "new content")
+        }
 
+        val result = ports.saved.single()
         assertEquals("new title", result.title)
         assertEquals("new content", result.content)
         assertEquals("owner", result.userId)
-        assertEquals(1, ports.saved.size)
-        assertEquals("new title", ports.saved.single().title)
     }
 }

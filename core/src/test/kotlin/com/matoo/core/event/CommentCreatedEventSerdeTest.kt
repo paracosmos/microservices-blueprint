@@ -7,58 +7,51 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
-/** CommentCreatedEvent compatibility with events already in the stream (no Spring). */
+/** The envelope shape shared with the Rust services (no Spring). */
 class CommentCreatedEventSerdeTest {
-    private fun envelope(data: String) =
+    // As the Rust board service writes it.
+    private val rust =
         """
         {
-          "eventId": "01OLDEVENTID0000000000000",
-          "occurredAt": "2024-01-01T00:00:00Z",
-          "type": "comment.created",
+          "eventId": "0193c2a4-5b6e-7c3d-8e9f-0123456789ab",
+          "eventType": "board.comment.created",
           "version": 1,
-          "data": $data
+          "occurredAt": "2026-12-10T00:00:00Z",
+          "source": "board",
+          "payload": {"postId":"p-1","commentId":"c-1","postAuthorId":"a-1","commenterId":"u-1","extra":"ignored"}
         }
         """.trimIndent()
 
     @Test
-    fun `an event without postAuthorId reads it as null`() {
-        val data =
-            EventSerde
-                .deserializeEnvelope(
-                    envelope("""{"commentId":"c-1","postId":"p-1","userId":"commenter-1"}"""),
-                    CommentCreatedEvent::class.java,
-                ).data
+    fun `an event from the Rust services reads`() {
+        val envelope = EventSerde.deserializeEnvelope(rust, CommentCreatedEvent::class.java)
 
-        assertEquals("c-1", data.commentId)
-        assertNull(data.postAuthorId)
+        assertEquals(CommentCreatedEvent("p-1", "c-1", "a-1", "u-1"), envelope.payload)
+        assertEquals("board", envelope.source)
+        assertEquals("board.comment.created", EventSerde.eventType(rust))
     }
 
     @Test
-    fun `an event that still carries the title and text is read without them`() {
-        val data =
-            EventSerde
-                .deserializeEnvelope(
-                    envelope(
-                        """{"commentId":"c-1","postId":"p-1","userId":"u","postAuthorId":"a","postTitle":"T","content":"x"}""",
-                    ),
-                    CommentCreatedEvent::class.java,
-                ).data
-
-        assertEquals(CommentCreatedEvent("c-1", "p-1", "u", "a"), data)
-    }
-
-    @Test
-    fun `a new event carries ids only`() {
+    fun `a new event carries the shared field names and ids only`() {
         val json =
             EventSerde.serializeEnvelope(
                 UserEventTopic.COMMENT_CREATED,
-                CommentCreatedEvent(commentId = "c-2", postId = "p-2", userId = "u-2", postAuthorId = "a-2"),
+                "board",
+                CommentCreatedEvent(postId = "p-2", commentId = "c-2", postAuthorId = "a-2", commenterId = "u-2"),
             )
 
-        assertFalse(json.contains("postTitle") || json.contains("content"))
-        assertEquals(
-            "a-2",
-            EventSerde.deserializeEnvelope(json, CommentCreatedEvent::class.java).data.postAuthorId,
-        )
+        for (field in listOf("eventId", "eventType", "version", "occurredAt", "source", "payload", "commenterId")) {
+            assert(json.contains("\"$field\"")) { "missing $field in $json" }
+        }
+        assertFalse(json.contains("\"type\"") || json.contains("\"data\""))
+        // RFC 3339 text, as the Rust side reads it.
+        assert(Regex("\"occurredAt\":\"\\d{4}-\\d{2}-\\d{2}T[^\"]+Z\"").containsMatchIn(json)) { json }
+        assertEquals("board.comment.created", EventSerde.eventType(json))
+    }
+
+    @Test
+    fun `text that is not an envelope has no event type`() {
+        assertNull(EventSerde.eventType("not json"))
+        assertNull(EventSerde.eventType("""{"type":"comment.created"}"""))
     }
 }

@@ -5,6 +5,19 @@ spring:
   lifecycle:
     timeout-per-shutdown-phase: 30s
 
+  rabbitmq:
+    # APP__EVENTS__AMQP__URL sets host, port, credentials, virtual host and TLS (AppEnvironment),
+    # which win over these throwaway local values (deploy/compose/dev.yml).
+    host: localhost
+    port: 5672
+    username: blueprint
+    password: blueprint
+    # Publisher confirms and returns: a publish counts only once the broker stored and routed it.
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+
   data:
     redis:
       # APP__EVENTS__REDIS__URL sets spring.data.redis.url (AppEnvironment), which wins over these.
@@ -16,7 +29,9 @@ spring:
     # url, username and password come from APP__DATABASE__URL (AppEnvironment).
     driver-class-name: org.postgresql.Driver
     hikari:
-      maximum-pool-size: 2
+      maximum-pool-size: ${APP__DATABASE__MAX_CONNECTIONS:5}
+      # Opens connections on demand, like the Rust pool, instead of holding all of them.
+      minimum-idle: 1
 
   flyway:
     default-schema: public
@@ -24,12 +39,6 @@ spring:
     enabled: true
     baseline-on-migrate: true
     locations: classpath:db/migration/board/postgres
-
-  webflux:
-    multipart:
-      # Parts spooled to disk are capped too, not only what the service reads (10 MB, the file size limit).
-      max-disk-usage-per-part: 10MB
-      max-parts: 4
 
   jpa:
     open-in-view: false
@@ -39,8 +48,14 @@ spring:
         format_sql: true
         default_schema: public
 
-# Outbox relay (the same keys as the Rust board service).
+# Broker and outbox relay (the same keys as the Rust board service).
 events:
+  # Broker: rabbitmq (AMQP: RabbitMQ, or LavinMQ on CloudAMQP) or redis (Redis Streams).
+  provider: ${APP__EVENTS__PROVIDER:rabbitmq}
+  amqp:
+    # quorum on RabbitMQ; classic on brokers without quorum queues (LavinMQ).
+    queue-type: ${APP__EVENTS__AMQP__QUEUE_TYPE:quorum}
+    prefetch: ${APP__EVENTS__AMQP__PREFETCH:16}
   redis:
     stream-max-len: ${APP__EVENTS__REDIS__STREAM_MAX_LEN:10000}
   relay-interval-ms: ${APP__EVENTS__RELAY_INTERVAL_MS:1000}
@@ -51,38 +66,50 @@ server:
   # Finish in-flight requests on SIGTERM (Kubernetes preStop, fly kill_signal).
   shutdown: graceful
 
-# OpenAPI/Swagger is OFF in the default (production-capable) profile and enabled only in local.
+# OpenAPI/Swagger is off by default and on only in the local profile (the local section at the end of this file).
 springdoc:
   api-docs:
     enabled: false
   swagger-ui:
     enabled: false
 
-# File uploads. Off by default (APP__STORAGE__ENABLED): the file endpoints answer 503.
-# The provider is fixed at build time (native image).
+# File uploads: the client uploads straight to the store with a presigned URL.
+# Off by default (APP__STORAGE__ENABLED): the file endpoints answer 503.
+# The provider (supabase|s3) is read at startup; on with a needed value empty, startup fails.
 storage:
   enabled: ${APP__STORAGE__ENABLED:false}
-  provider: SUPABASE
-
-cloud:
-  aws:
-    credentials:
-      access-key: ${AWS_S3_ACCESS_KEY:}
-      secret-key: ${AWS_S3_SECRET_KEY:}
-    region:
-      static: ${AWS_S3_REGION:ap-northeast-2}
-    s3:
-      bucket: "lp-test-file-s3"
-      cdn-url: "https://d2852js64u96av.cloudfront.net"
-
+  provider: ${APP__STORAGE__PROVIDER:supabase}
+  bucket: ${APP__STORAGE__BUCKET:}
+  public-base-url: ${APP__STORAGE__PUBLIC_BASE_URL:}
   supabase:
-    storage:
-      url: "https://bslqqhqazltmfngmmznr.supabase.co"
-      bucket: "test-file-supabase"
-      service-role-key: ${SUPABASE_SERVICE_ROLE:}
+    url: ${APP__STORAGE__SUPABASE__URL:}
+    secret-key: ${APP__STORAGE__SUPABASE__SECRET_KEY:}
+  s3:
+    region: ${APP__STORAGE__S3__REGION:ap-northeast-2}
+    endpoint: ${APP__STORAGE__S3__ENDPOINT:}
+    access-key-id: ${APP__STORAGE__S3__ACCESS_KEY_ID:}
+    secret-access-key: ${APP__STORAGE__S3__SECRET_ACCESS_KEY:}
+
+# Post search: a search-engine index (OpenSearch), a projection kept from board.events.
+# Off by default (APP__SEARCH__ENABLED): the search endpoint answers 503. On with no URL, startup fails.
+# analyzer: nori (Korean, needs the analysis-nori plugin), icu (managed services without nori), standard.
+search:
+  enabled: ${APP__SEARCH__ENABLED:false}
+  url: ${APP__SEARCH__URL:}
+  index: ${APP__SEARCH__INDEX:posts}
+  analyzer: ${APP__SEARCH__ANALYZER:nori}
+  timeout-ms: ${APP__SEARCH__TIMEOUT_MS:3000}
+
+admin:
+  # Bearer token of the internal operations API (/internal/v1/posts/reindex-search); empty turns it off.
+  job-token: ${APP__ADMIN__JOB_TOKEN:}
 
 # Observability (safe operational defaults). local profile widens exposure.
 management:
+  # Readiness follows the Rust services (database only): the broker clients reconnect on their own.
+  health:
+    rabbit:
+      enabled: false
   endpoints:
     web:
       exposure:
@@ -101,15 +128,14 @@ management:
           include: livenessState
         readiness:
           include: readinessState
-  # Tracer/Propagator beans stay present; sampling 0.0 means no spans are exported,
-  # so no collector is required. The deploy scripts set the rate to 1.0 when
-  # APP__TELEMETRY__OTLP__ENDPOINT is set (the same names as the Rust services).
+  # Tracer/Propagator beans stay present. Without APP__TELEMETRY__OTLP__ENDPOINT the
+  # rate is 0.0 (AppEnvironment), so no spans are exported and no collector is needed.
   tracing:
     sampling:
-      probability: ${TRACING_SAMPLE_RATE:0.0}
+      probability: ${APP__TELEMETRY__OTLP__SAMPLE_RATIO:1.0}
   # The endpoint keys must exist at build time: a native image fixes the
   # auto-configuration conditions then. Log records go out only when the
-  # endpoint is set (TelemetryAppenders).
+  # endpoint is set and APP__TELEMETRY__LOG__SINK includes otlp (TelemetryAppenders).
   # Metrics stay on /actuator/prometheus, like the Rust services: no OTLP metrics.
   otlp:
     metrics:
@@ -128,3 +154,15 @@ management:
           endpoint: ${APP__TELEMETRY__OTLP__ENDPOINT:http://localhost:4318}/v1/logs
           headers:
             Authorization: ${APP__TELEMETRY__OTLP__HEADERS__AUTHORIZATION:}
+
+---
+# API docs (/v3/api-docs, /swagger-ui.html) on the service port; the edge does not route them.
+spring:
+  config:
+    activate:
+      on-profile: local
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true

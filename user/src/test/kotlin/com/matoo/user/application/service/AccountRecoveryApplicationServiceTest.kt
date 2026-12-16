@@ -4,16 +4,17 @@ import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.user.application.port.`in`.EmailUseCase
+import com.matoo.user.application.port.`in`.WithdrawalUseCase
 import com.matoo.user.application.port.out.RecoveryCodeStorePort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.domain.model.notification.EmailMessage
 import com.matoo.user.domain.model.recovery.RecoveryCode
 import com.matoo.user.domain.model.user.User
 import com.matoo.user.infrastructure.config.recovery.RecoveryProperties
-import com.matoo.user.support.NoopTxExecutor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -27,7 +28,7 @@ import kotlin.test.assertTrue
  * account enumeration).
  * - A submit handles the expired / wrong code / too many attempts / success paths, and every failure is the same DomainException
  * (BAD_REQUEST).
- * - A successful submit does restoreByUserId + clear (single use); too many attempts invalidates the code and then fails,
+ * - A successful submit restores (withdrawal use case) + clear (single use); too many attempts invalidates the code, then fails,
  *   and the attempt count survives a new code.
  */
 class AccountRecoveryApplicationServiceTest {
@@ -38,16 +39,23 @@ class AccountRecoveryApplicationServiceTest {
 
         override fun findById(id: IdType): User? = null
 
+        override fun findByIdentity(
+            provider: com.matoo.user.domain.model.provider.ProviderKey,
+            providerUid: String,
+        ): User? = null
+
         override fun findByEmail(email: String): User? = null
+
+        override fun existsActiveAdmin(): Boolean = false
+
+        override fun hasAnyUser(): Boolean = false
 
         override fun existsByEmail(email: String): Boolean = false
 
-        override fun findDeletedUserIdByEmail(email: String): IdType? = deletedByEmail[email]
-
-        override fun restoreByUserId(userId: IdType): Int {
-            restored.add(userId)
-            return 1
-        }
+        override fun findDeletedUserIdByEmail(
+            email: String,
+            since: Instant,
+        ): IdType? = deletedByEmail[email]
     }
 
     private class FakeRecoveryCodeStore(
@@ -58,13 +66,17 @@ class AccountRecoveryApplicationServiceTest {
         var attempts = 0L
         val invalidated = mutableListOf<String>()
 
+        var maxAttempts = 5L
+
         override suspend fun issue(
             email: String,
             codeHash: String,
-        ) {
+        ): Boolean {
             if (throwOnIssue) error("redis down")
+            if (attempts >= maxAttempts) return false
             issued.add(email to codeHash)
             storedHash = codeHash
+            return true
         }
 
         override suspend fun find(email: String): String? = storedHash
@@ -110,15 +122,27 @@ class AccountRecoveryApplicationServiceTest {
 
     private val properties = RecoveryProperties(codeLength = 8, ttlSeconds = 600, maxAttempts = 5)
 
+    // Restores every member it is asked to, recording them on the query fake.
+    private class FakeWithdrawal(
+        private val query: FakeUserQueryPort,
+    ) : WithdrawalUseCase {
+        override suspend fun withdraw(userId: IdType) = Unit
+
+        override suspend fun restore(userId: IdType): Boolean = query.restored.add(userId)
+
+        override suspend fun findRestorable(email: String): IdType? = query.findDeletedUserIdByEmail(email, Instant.EPOCH)
+
+        override suspend fun purgeWithdrawn(): Int = 0
+    }
+
     private fun service(
-        query: UserQueryPort,
+        query: FakeUserQueryPort,
         store: RecoveryCodeStorePort,
         email: EmailUseCase,
     ) = AccountRecoveryApplicationService(
-        userQueryPort = query,
         recoveryCodeStorePort = store,
         emailUseCase = email,
-        txExecutor = NoopTxExecutor(),
+        withdrawalUseCase = FakeWithdrawal(query),
         recoveryProperties = properties,
         // Unconfined: lets the fire-and-forget issue/send branch finish synchronously in the test
         // (the fake ports never really suspend, so the launch block ends at once).
@@ -278,7 +302,23 @@ class AccountRecoveryApplicationServiceTest {
         }
 
     @Test
-    fun `a new code does not grant new attempts once the limit is reached`() =
+    fun `request and confirm match the stored lower-case email whatever the casing`() =
+        runBlocking {
+            val query = FakeUserQueryPort(mapOf("gone@example.test" to "user-gone"))
+            val store = FakeRecoveryCodeStore()
+            val email = RecordingEmailUseCase()
+            val svc = service(query, store, email)
+
+            svc.requestRecovery("  Gone@Example.TEST ")
+            val (to, code) = email.sent.single()
+            assertEquals("gone@example.test", to)
+            svc.confirmRecovery("GONE@example.test", code)
+
+            assertEquals(listOf("user-gone"), query.restored)
+        }
+
+    @Test
+    fun `no code is mailed once the attempts are used up`() =
         runBlocking {
             val query = FakeUserQueryPort(mapOf("gone@example.test" to "user-gone"))
             val store = FakeRecoveryCodeStore()
@@ -287,9 +327,23 @@ class AccountRecoveryApplicationServiceTest {
             store.attempts = properties.maxAttempts.toLong()
 
             svc.requestRecovery("gone@example.test")
-            val code = email.sent.single().second
 
-            assertFailsWith<DomainException> { svc.confirmRecovery("gone@example.test", code) }
-            assertTrue(query.restored.isEmpty())
+            assertTrue(store.issued.isEmpty())
+            assertTrue(email.sent.isEmpty(), "no mail with a code that could never work")
+        }
+
+    @Test
+    fun `a restored account answers success even if clearing the code fails`() =
+        runBlocking {
+            val validCode = "ABCD1234"
+            val query = FakeUserQueryPort(mapOf("gone@example.test" to "user-gone"))
+            val store =
+                object : RecoveryCodeStorePort by FakeRecoveryCodeStore(storedHash = RecoveryCode.hash(validCode)) {
+                    override suspend fun clear(email: String): Unit = error("redis down")
+                }
+
+            service(query, store, RecordingEmailUseCase()).confirmRecovery("gone@example.test", validCode)
+
+            assertEquals(listOf("user-gone"), query.restored)
         }
 }

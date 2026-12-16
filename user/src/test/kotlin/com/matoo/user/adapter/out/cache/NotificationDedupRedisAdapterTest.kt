@@ -35,7 +35,7 @@ class NotificationDedupRedisAdapterTest {
     }
 
     @Test
-    fun `a key is claimed once`() =
+    fun `a key is claimed once`(): Unit =
         runBlocking {
             assumeTrue(factory != null, "TEST_REDIS_URL not set")
             val adapter = NotificationDedupRedisAdapter(redis)

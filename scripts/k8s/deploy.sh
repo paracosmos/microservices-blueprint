@@ -53,6 +53,7 @@ telemetry=direct
 envfile=.env.k8s
 prefix=matoo
 . "$root/scripts/lib/spring-env.sh"
+provider=$(events_provider)
 env_user | apply_secret user-secrets
 env_board | apply_secret board-secrets
 
@@ -63,13 +64,26 @@ url_port() {
   case $hp in *:*) echo "${hp##*:}" ;; *) echo "$2" ;; esac
 }
 
-# NetworkPolicy egress: the DB and Redis ports (Redis Cloud uses a
-# per-database port), 443 for AWS, OTLP and Sentry, 587 for SMTP.
+# NetworkPolicy egress: the DB, Redis and AMQP ports (Redis Cloud uses a
+# per-database port; amqps defaults to 5671), the search engine's port, 443
+# for AWS, OTLP and Sentry, 587 for SMTP.
 egress_ports="443,587,$(url_port "$(val USER_DATABASE_URL)" 5432),$(url_port "$(val BOARD_DATABASE_URL)" 5432),$(url_port "$(val REDIS_URL)" 6379)"
+case $(val AMQP_URL) in
+  amqps://*) egress_ports="$egress_ports,$(url_port "$(val AMQP_URL)" 5671)" ;;
+  amqp://*) egress_ports="$egress_ports,$(url_port "$(val AMQP_URL)" 5672)" ;;
+esac
+# A hosted search engine listens on its own port (Aiven: per service).
+case $(val APP__SEARCH__URL) in
+  https://*) egress_ports="$egress_ports,$(url_port "$(val APP__SEARCH__URL)" 443)" ;;
+  http://*) egress_ports="$egress_ports,$(url_port "$(val APP__SEARCH__URL)" 80)" ;;
+esac
 
-helm upgrade --install matoo deploy/helm/matoo -n "$ns" \
-  --set image.registry="$registry" --set-string image.tag="$tag" \
-  --set "networkPolicy.externalEgressPorts={$egress_ports}" \
-  --wait --timeout 5m
+# The edge secret goes in on stdin, so it stays out of the process list.
+printf 'gateway: { trustedClient: { secret: "%s" } }\n' "$(val EDGE_CLIENT_SECRET)" |
+  helm upgrade --install matoo deploy/helm/matoo -n "$ns" \
+    --set image.registry="$registry" --set-string image.tag="$tag" \
+    --set "networkPolicy.externalEgressPorts={$egress_ports}" \
+    -f - \
+    --wait --timeout 5m
 
 echo "Run 'minikube tunnel', map 127.0.0.1 to matoo.local in /etc/hosts, then: EDGE=http://matoo.local scripts/e2e/smoke.sh"

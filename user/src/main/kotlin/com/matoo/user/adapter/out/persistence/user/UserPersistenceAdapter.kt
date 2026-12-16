@@ -3,22 +3,38 @@ package com.matoo.user.adapter.out.persistence.user
 import com.matoo.core.constant.IdType
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
+import com.matoo.user.domain.model.provider.ProviderKey
+import com.matoo.user.domain.model.user.AdminAccount
 import com.matoo.user.domain.model.user.User
 import org.springframework.stereotype.Repository
+import java.time.Instant
 
 @Repository
 class UserPersistenceAdapter(
     private val userJpaRepository: UserJpaRepository,
     private val userMapper: UserMapper,
+    private val memberEvents: MemberEventRecorder,
+    private val memberEventJpaRepository: MemberEventJpaRepository,
+    private val identities: UserIdentityJpaRepository,
+    private val recoveryCodes: MfaRecoveryCodeJpaRepository,
 ) : UserCommandPort,
     UserQueryPort {
     override fun save(data: User): User {
         val entity = userMapper.toEntity(user = data)
+        val before = memberEventJpaRepository.findProfile(data.userId)
         val saved = userJpaRepository.save(entity)
+        userJpaRepository.flush()
+        // A sign-up, or an OAuth sign-in that set the name; other provider details are not part of the snapshot.
+        if (before == null || before.getNickname() != saved.name) memberEvents.recordChange(saved.userId)
         return userMapper.toDomain(saved)
     }
 
     override fun findByEmail(email: String): User? = userJpaRepository.findByEmail(email)?.let { userMapper.toDomain(it) }
+
+    override fun findByIdentity(
+        provider: ProviderKey,
+        providerUid: String,
+    ): User? = userJpaRepository.findByIdentity(provider, providerUid)?.let { userMapper.toDomain(it) }
 
     override fun findById(id: String): User? {
         val user = userJpaRepository.findByUserId(id)
@@ -27,11 +43,73 @@ class UserPersistenceAdapter(
 
     override fun existsByEmail(email: String): Boolean = userJpaRepository.existsByEmail(email)
 
-    override fun restoreByUserId(userId: IdType): Int = userJpaRepository.restoreByUserId(userId)
+    override fun findDeletedUserIdByEmail(
+        email: String,
+        since: Instant,
+    ): IdType? = userJpaRepository.findDeletedUserIdByEmail(email, since)
 
-    override fun findDeletedUserIdByEmail(email: String): IdType? = userJpaRepository.findDeletedUserIdByEmail(email)
+    override fun lockActive(userId: IdType): Boolean = identities.lockActive(userId) != null
 
-    override fun deleteById(id: IdType) {
-        userJpaRepository.softDeleteById(id)
+    // The converter's column form: the lowercase name.
+    override fun unlinkIdentity(
+        userId: IdType,
+        provider: ProviderKey,
+    ): Boolean = identities.deleteIdentity(userId, provider.name.lowercase()) == 1
+
+    override fun grantAdmin(userId: IdType): Int = userJpaRepository.grantAdmin(userId)
+
+    override fun updatePassword(
+        userId: IdType,
+        oldHash: String,
+        newHash: String,
+        changedAt: Instant?,
+    ): Boolean =
+        if (changedAt == null) {
+            userJpaRepository.rehashPassword(userId, oldHash, newHash) == 1
+        } else {
+            userJpaRepository.updatePassword(userId, oldHash, newHash, changedAt) == 1
+        }
+
+    override fun existsActiveAdmin(): Boolean = userJpaRepository.existsByRole(AdminAccount.ROLE)
+
+    override fun hasAnyUser(): Boolean = userJpaRepository.countIncludingDeleted() > 0
+
+    override fun deleteById(id: IdType): Boolean = userJpaRepository.softDeleteById(id) == 1 && memberEvents.recordChange(id)
+
+    override fun restoreWithdrawn(
+        userId: IdType,
+        since: Instant,
+    ): Boolean = userJpaRepository.restoreWithdrawn(userId, since) == 1 && memberEvents.recordChange(userId)
+
+    override fun updateNickname(
+        userId: IdType,
+        nickname: String,
+    ): Boolean = userJpaRepository.updateNickname(userId, nickname, Instant.now()) == 1 && memberEvents.recordChange(userId)
+
+    override fun republishAfter(
+        after: IdType?,
+        limit: Int,
+    ): IdType? {
+        val ids = memberEventJpaRepository.idsAfter(after.orEmpty(), limit)
+        // A member purged since the ids were read is skipped: its purge recorded its last snapshot.
+        ids.forEach { memberEvents.recordChange(it) }
+        return ids.lastOrNull()
+    }
+
+    override fun purgeWithdrawnBefore(
+        cutoff: Instant,
+        limit: Int,
+    ): Int {
+        val candidates = userJpaRepository.findWithdrawnBefore(cutoff, limit)
+        if (candidates.isEmpty()) return 0
+        val members = userJpaRepository.lockWithdrawn(candidates, cutoff)
+        if (members.isEmpty()) return 0
+        members.forEach { memberEvents.recordPurge(it) }
+        val ids = members.map { it.getId() }
+        userJpaRepository.deleteProviders(ids)
+        userJpaRepository.deletePushSubscriptions(ids)
+        recoveryCodes.deleteByUsers(ids)
+        userJpaRepository.deleteConsents(ids)
+        return userJpaRepository.deleteWithdrawn(ids, cutoff)
     }
 }

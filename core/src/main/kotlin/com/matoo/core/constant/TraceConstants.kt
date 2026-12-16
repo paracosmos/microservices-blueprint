@@ -3,6 +3,9 @@ package com.matoo.core.constant
 object TraceConstants {
     const val HEADER_USER_ID = "X-User-Id"
 
+    /** Set by the edge from the token's `role` claim; absent for a member without a role. */
+    const val HEADER_USER_ROLE = "X-User-Role"
+
     const val HEADER_REQUEST_ID = "X-Request-Id"
     const val HEADER_ENC_ID = "X-Enc-Id"
     const val HEADER_FORWARDED_FOR = "X-Forwarded-For"

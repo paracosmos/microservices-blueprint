@@ -16,7 +16,10 @@ import java.nio.charset.StandardCharsets
  *   that forgets it fails to start instead of running as local.
  * - `APP__DATABASE__URL` (`postgres://user:password@host:port/db?query`): the datasource. A
  *   `currentSchema` query parameter also sets the Flyway and Hibernate schema.
+ * - `APP__EVENTS__AMQP__URL` (`amqp://` or `amqps://user:password@host:port/vhost`): Spring AMQP.
  * - `APP__EVENTS__REDIS__URL` (`redis://` or `rediss://`): Spring Data Redis.
+ * - `APP__TELEMETRY__OTLP__ENDPOINT` unset in the environment: trace sampling 0, as Rust exports no
+ *   traces then.
  *
  * Runs before the config files are read, so the profile picks application-<profile>.yml.
  * [ProfileRequired] stops a start without any profile.
@@ -35,7 +38,9 @@ class AppEnvironment :
             props["spring.profiles.active"] = it
         }
         environment.getProperty(DATABASE_URL)?.takeIf { it.isNotBlank() }?.let { props.putAll(datasource(it)) }
+        environment.getProperty(AMQP_URL)?.takeIf { it.isNotBlank() }?.let { props.putAll(rabbitmq(it)) }
         environment.getProperty(REDIS_URL)?.takeIf { it.isNotBlank() }?.let { props["spring.data.redis.url"] = it }
+        if (environment.getProperty(OTLP_ENDPOINT).isNullOrBlank()) props[SAMPLING] = "0.0"
         if (props.isNotEmpty()) {
             environment.propertySources.addFirst(MapPropertySource(SOURCE_NAME, props))
         }
@@ -44,10 +49,15 @@ class AppEnvironment :
     companion object {
         const val PROFILE = "APP_PROFILE"
         const val DATABASE_URL = "APP__DATABASE__URL"
+        const val AMQP_URL = "APP__EVENTS__AMQP__URL"
         const val REDIS_URL = "APP__EVENTS__REDIS__URL"
+        const val OTLP_ENDPOINT = "APP__TELEMETRY__OTLP__ENDPOINT"
+        const val SAMPLING = "management.tracing.sampling.probability"
         private const val SOURCE_NAME = "appEnvironment"
         private const val ORDER_OFFSET = 5
         private const val DEFAULT_PORT = 5432
+        private const val AMQP_PORT = 5672
+        private const val AMQPS_PORT = 5671
 
         /** Spring datasource settings for a `postgres://` URL. */
         fun datasource(url: String): Map<String, String> {
@@ -75,6 +85,46 @@ class AppEnvironment :
             return props
         }
 
+        /**
+         * Spring AMQP settings for an `amqp://` or `amqps://` URL. The path is the percent-encoded
+         * virtual host, as in the AMQP URI spec; no path means the default `/`.
+         */
+        fun rabbitmq(url: String): Map<String, String> {
+            // The parse error would carry the whole URL, password included.
+            val uri =
+                runCatching { URI(url) }.getOrElse {
+                    throw IllegalArgumentException("APP__EVENTS__AMQP__URL is not a valid URI")
+                }
+            val tls = uri.scheme == "amqps"
+            require(tls || uri.scheme == "amqp") { "APP__EVENTS__AMQP__URL must start with amqp:// or amqps://" }
+            require(uri.host != null) { "APP__EVENTS__AMQP__URL has no host" }
+            val (user, password) = (uri.rawUserInfo ?: "").split(":", limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+            val port =
+                if (uri.port > 0) {
+                    uri.port
+                } else if (tls) {
+                    AMQPS_PORT
+                } else {
+                    AMQP_PORT
+                }
+            val vhost =
+                uri.rawPath
+                    ?.removePrefix("/")
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.let(::percentDecode) ?: "/"
+            return linkedMapOf(
+                "spring.rabbitmq.host" to uri.host,
+                "spring.rabbitmq.port" to port.toString(),
+                "spring.rabbitmq.username" to percentDecode(user),
+                "spring.rabbitmq.password" to percentDecode(password),
+                "spring.rabbitmq.virtual-host" to vhost,
+                "spring.rabbitmq.ssl.enabled" to tls.toString(),
+            )
+        }
+
         private fun decode(value: String) = URLDecoder.decode(value, StandardCharsets.UTF_8)
+
+        /** Percent-decoding only: in a URI's userinfo and path `+` is itself, not a space. */
+        private fun percentDecode(value: String) = decode(value.replace("+", "%2B"))
     }
 }

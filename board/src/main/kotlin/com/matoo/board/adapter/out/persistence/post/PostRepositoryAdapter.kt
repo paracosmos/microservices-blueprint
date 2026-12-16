@@ -1,7 +1,7 @@
 package com.matoo.board.adapter.out.persistence.post
 
 import com.matoo.board.application.port.out.PostCommandPort
-import com.matoo.board.application.port.out.PostQueryPort
+import com.matoo.board.application.port.out.PostLoadPort
 import com.matoo.board.domain.model.Post
 import com.matoo.core.constant.IdType
 import org.springframework.data.repository.findByIdOrNull
@@ -12,7 +12,7 @@ class PostRepositoryAdapter(
     private val postJpaRepository: PostJpaRepository,
     private val postMapper: PostMapper,
 ) : PostCommandPort,
-    PostQueryPort {
+    PostLoadPort {
     override fun save(data: Post): Post {
         val entity = postMapper.toEntity(data)
         val saved = postJpaRepository.save(entity)
@@ -21,9 +21,6 @@ class PostRepositoryAdapter(
 
     override fun findById(id: IdType): Post? = postJpaRepository.findByIdOrNull(id)?.let { postMapper.toDomain(it) }
 
-    override fun deleteById(id: IdType) {
-        // Soft-deletes the post only. Cascading cleanup of the same postId's comments happens atomically in
-        // PostService.delete's single transaction block (CommentCommandPort.deleteByPostId).
-        postJpaRepository.softDeleteById(id)
-    }
+    // Soft-deletes the post only; the services remove its comments in the same transaction.
+    override fun deleteById(id: IdType): Boolean = postJpaRepository.softDeleteById(id) > 0
 }

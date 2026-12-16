@@ -8,7 +8,9 @@ abstract class AbstractTopicHandler<T : EventDto>(
     private val handler: EventHandler<T>,
 ) : TopicHandler {
     final override suspend fun handleJson(json: String): Boolean {
-        val env = EventSerde.deserializeEnvelope(json, dataType)
-        return handler.handle(env.data)
+        val env =
+            runCatching { EventSerde.deserializeEnvelope(json, dataType) }
+                .getOrElse { throw RejectedEventException("malformed $topic event", it) }
+        return handler.handle(env.payload)
     }
 }

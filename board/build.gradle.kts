@@ -25,6 +25,7 @@ dependencies {
     implementation(libs.bundles.springFramework)
 
     implementation("org.springframework.boot:spring-boot-starter-data-redis-reactive")
+    implementation("org.springframework.boot:spring-boot-starter-rabbitmq")
 
     // openapi / swagger (WebFlux)
     implementation("org.springdoc:springdoc-openapi-starter-webflux-ui:${property("springdoc")}")
@@ -50,7 +51,6 @@ dependencies {
     // aws
     implementation("software.amazon.awssdk:s3")
     implementation("software.amazon.awssdk:apache-client")
-    implementation("software.amazon.awssdk:netty-nio-client")
 
     // observability: Prometheus scrape endpoint (registry autoconfigured at runtime)
     runtimeOnly(libs.micrometer.registry.prometheus)
@@ -98,4 +98,12 @@ tasks.bootJar {
 // application itself still targets Java 21.
 tasks.bootBuildImage {
     environment.put("BP_JVM_VERSION", "25")
+}
+
+// COMPROMISE: relies on an experimental GraalVM option that may change between releases;
+// without it Netty on Java 25 cannot free direct buffers (Arena.ofShared) in a native image.
+graalvmNative {
+    binaries.named("main") {
+        buildArgs.addAll("-H:+UnlockExperimentalVMOptions", "-H:+SharedArenaSupport")
+    }
 }

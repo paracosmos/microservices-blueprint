@@ -10,19 +10,13 @@ import java.time.Instant
 
 @Entity
 @Table(
-    name = "push_subscription",
-//    indexes = [
-//        Index(name = "idx_push_sub_user_active", columnList = "user_id, active")
-//    ],
-//    uniqueConstraints = [
-//        UniqueConstraint(name = "uk_push_sub_endpoint", columnNames = ["endpoint"])
-//    ]
+    name = "push_subscriptions",
 )
 class PushSubscriptionEntity(
     @Id
-    @Column(name = "push_subscription_id", length = 26)
+    @Column(name = "id", length = 36)
     var pushSubscriptionId: String,
-    @Column(name = "user_id", nullable = false, length = 26)
+    @Column(name = "user_id", nullable = false, length = 36)
     var userId: String,
     @Column(name = "endpoint", nullable = false, length = 500)
     var endpoint: String,
@@ -34,16 +28,23 @@ class PushSubscriptionEntity(
     var active: Boolean = true,
     @Column(name = "created_at", nullable = false, updatable = false)
     var createdAt: Instant? = null,
-    @Column(name = "updated_at")
+    @Column(name = "updated_at", nullable = false)
     var updatedAt: Instant? = null,
 ) {
     @PrePersist
     fun onCreate() {
-        createdAt = Instant.now()
+        val now = Instant.now()
+        createdAt = now
+        updatedAt = now
     }
 
     @PreUpdate
     fun onUpdate() {
+        updatedAt = Instant.now()
+    }
+
+    /** Marks a resubscribe as the latest even when no column changes. */
+    fun touched() {
         updatedAt = Instant.now()
     }
 

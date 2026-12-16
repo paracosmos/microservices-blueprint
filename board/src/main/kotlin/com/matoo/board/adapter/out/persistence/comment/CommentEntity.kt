@@ -11,17 +11,17 @@ import org.hibernate.annotations.SQLRestriction
 import java.time.Instant
 
 @Entity
-@Table(name = "comment")
+@Table(name = "comments")
 @SQLRestriction("deleted_at IS NULL")
 class CommentEntity(
     @Id
-    @Column(name = "comment_id", nullable = false)
+    @Column(name = "id", nullable = false)
     val commentId: IdType,
     @Column(name = "post_id", nullable = false)
     var postId: IdType,
-    @Column(name = "user_id", nullable = false)
+    @Column(name = "author_id", nullable = false)
     var userId: IdType,
-    @Column(name = "content", columnDefinition = "TEXT", nullable = false)
+    @Column(name = "body", columnDefinition = "TEXT", nullable = false)
     var content: String,
     @Column(name = "created_at", nullable = false, updatable = false)
     var createdAt: Instant?,

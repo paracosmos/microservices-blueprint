@@ -3,20 +3,25 @@ com.matoo.board
 │
 ├─ adapter
 │   ├─ in
+│   │   ├─ cli
+│   │   │   └─ Command.kt
+│   │   ├─ event
+│   │   │   ├─ BoardRedisEventListener.kt
+│   │   │   ├─ BoardSearchRedisListener.kt
+│   │   │   ├─ MemberChangedHandler.kt
+│   │   │   └─ PostChangedHandler.kt
+│   │   ├─ ops
+│   │   │   └─ OpsController.kt
 │   │   ├─ scheduler
-│   │   │   └─ OutboxRelayRunner.kt
-│   │   ├─ stream
+│   │   │   └─ PendingFileSweepRunner.kt
 │   │   └─ web
-│   │       ├─ BoardController.kt
+│   │       ├─ AdminPostController.kt
 │   │       ├─ BoardFileController.kt
-│   │       ├─ BoardLocalFileController.kt
-│   │       ├─ BoardPublicController.kt
+│   │       ├─ PostController.kt
 │   │       └─ dto
+│   │           ├─ BoardResponses.kt
 │   │           ├─ CommentCreateRequest.kt
-│   │           ├─ PostCommentResponse.kt
-│   │           ├─ PostCreateRequest.kt
-│   │           └─ PostSummaryResponse.kt
-│   │
+│   │           └─ PostCreateRequest.kt
 │   └─ out
 │       ├─ client
 │       │   ├─ S3StorageClient.kt
@@ -24,94 +29,107 @@ com.matoo.board
 │       │   └─ dto
 │       │       └─ SignedUploadResponse.kt
 │       ├─ event
-│       │   ├─ kafka
-│       │   └─ redis
-│       │       └─ RedisEventPublisher.kt
+│       │   └─ amqp
 │       ├─ persistence
+│       │   ├─ author
+│       │   │   ├─ AuthorProfilePersistenceAdapter.kt
+│       │   │   ├─ MemberProfileEntity.kt
+│       │   │   └─ MemberProfileJpaRepository.kt
 │       │   ├─ comment
 │       │   │   ├─ CommentEntity.kt
 │       │   │   ├─ CommentJpaRepository.kt
 │       │   │   ├─ CommentMapper.kt
 │       │   │   └─ CommentPersistenceAdapter.kt
-│       │   ├─ event
 │       │   ├─ file
 │       │   │   ├─ FileEntity.kt
 │       │   │   ├─ FileJpaRepository.kt
 │       │   │   ├─ FileMapper.kt
 │       │   │   └─ FilePersistenceAdapter.kt
 │       │   ├─ outbox
-│       │   │   ├─ OutboxEventEntity.kt
-│       │   │   ├─ OutboxJpaRepository.kt
-│       │   │   └─ OutboxPersistenceAdapter.kt
 │       │   └─ post
 │       │       ├─ PostEntity.kt
 │       │       ├─ PostJpaRepository.kt
 │       │       ├─ PostMapper.kt
 │       │       ├─ PostQueryDslAdapter.kt
 │       │       └─ PostRepositoryAdapter.kt
+│       ├─ redis
+│       │   └─ MemberRevocationRedisAdapter.kt
+│       ├─ search
+│       │   ├─ DisabledPostSearch.kt
+│       │   └─ OpenSearchAdapter.kt
 │       └─ storage
 │           ├─ S3StorageAdapter.kt
 │           └─ SupabaseStorageAdapter.kt
 │
 ├─ application
 │   ├─ model
+│   │   ├─ AuthorSnapshot.kt
 │   │   ├─ FileInfo.kt
-│   │   ├─ OutboxEvent.kt
-│   │   ├─ PostSummary.kt
-│   │   ├─ PostWithComments.kt
+│   │   ├─ InvalidSnapshotException.kt
+│   │   ├─ Page.kt
+│   │   ├─ PostView.kt
 │   │   ├─ PresignCommand.kt
 │   │   ├─ PresignResult.kt
-│   │   ├─ StoredFile.kt
 │   │   ├─ StoredObjectHead.kt
 │   │   └─ UploadInstructions.kt
 │   ├─ port
 │   │   ├─ in
+│   │   │   ├─ AdminPostUseCase.kt
+│   │   │   ├─ AuthorUseCase.kt
 │   │   │   ├─ BoardQueryUseCase.kt
 │   │   │   ├─ CommentUseCase.kt
 │   │   │   ├─ FileUseCase.kt
+│   │   │   ├─ PostIndexUseCase.kt
+│   │   │   ├─ PostSearchUseCase.kt
 │   │   │   └─ PostUseCase.kt
 │   │   └─ out
+│   │       ├─ AuthorProfilePort.kt
 │   │       ├─ CommentCommandPort.kt
-│   │       ├─ CommentQueryPort.kt
-│   │       ├─ EventStreamPort.kt
-│   │       ├─ OutboxPort.kt
+│   │       ├─ MemberPort.kt
 │   │       ├─ PostCommandPort.kt
-│   │       ├─ PostQueryPort.kt
+│   │       ├─ PostLoadPort.kt
 │   │       ├─ PostReadPort.kt
+│   │       ├─ PostSearchPort.kt
 │   │       └─ file
 │   │           ├─ FileCommandPort.kt
 │   │           ├─ FileQueryPort.kt
 │   │           └─ FileStoragePort.kt
 │   └─ service
+│       ├─ AuthorService.kt
 │       ├─ BoardQueryService.kt
 │       ├─ comment
 │       │   └─ CommentService.kt
 │       ├─ file
 │       │   └─ FileService.kt
 │       ├─ outbox
-│       │   └─ OutboxRelayService.kt
-│       └─ post
-│           └─ PostService.kt
+│       ├─ post
+│       │   ├─ AdminPostService.kt
+│       │   ├─ PostEvents.kt
+│       │   └─ PostService.kt
+│       └─ search
+│           └─ PostSearchService.kt
 │
 ├─ domain
-│   ├─ model
-│   │   ├─ Comment.kt
-│   │   ├─ File.kt
-│   │   ├─ FileStatus.kt
-│   │   ├─ FileType.kt
-│   │   ├─ Post.kt
-│   │   ├─ RelatedType.kt
-│   │   └─ StorageProvider.kt
-│   └─ service
+│   └─ model
+│       ├─ BoardText.kt
+│       ├─ Comment.kt
+│       ├─ File.kt
+│       ├─ FileStatus.kt
+│       ├─ FileType.kt
+│       ├─ Post.kt
+│       ├─ RelatedType.kt
+│       └─ StorageProvider.kt
 │
 └─ infrastructure
-├─ config
-│   ├─ BoardModuleConfig.kt
-│   ├─ OpenApiConfig.kt
-│   ├─ OutboxProperties.kt
-│   └─ QueryDslConfig.kt
-└─ storage
-    ├─ S3ClientConfig.kt
-    ├─ StorageConfig.kt
-    ├─ StorageProperties.kt
-    └─ SupabaseClientConfig.kt
+    ├─ config
+    │   ├─ BoardModuleConfig.kt
+    │   ├─ BrokerConfig.kt
+    │   ├─ OpenApiConfig.kt
+    │   └─ QueryDslConfig.kt
+    ├─ search
+    │   ├─ SearchConfig.kt
+    │   └─ SearchProperties.kt
+    └─ storage
+        ├─ StorageConfig.kt
+        ├─ StorageOffFilter.kt
+        └─ StorageProperties.kt

@@ -29,7 +29,7 @@ class TraceWebClientFilter(
 
             val contextUserId = contextView.getOrDefault<String>(TraceConstants.CTX_USER_ID, null)
             val userId = contextUserId ?: MDC.get(TraceConstants.CTX_USER_ID)
-            userId?.let { builder.header(TraceConstants.HEADER_USER_ID, it) }
+            userId?.takeIf { it != TraceConstants.HEADER_UNKNOWN }?.let { builder.header(TraceConstants.HEADER_USER_ID, it) }
 
             next.exchange(builder.build())
         }

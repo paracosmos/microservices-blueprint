@@ -2,8 +2,62 @@ package com.matoo.user.application.port.out
 
 import com.matoo.core.constant.IdType
 import com.matoo.core.port.CommandPort
+import com.matoo.user.domain.model.provider.ProviderKey
 import com.matoo.user.domain.model.user.User
+import java.time.Instant
 
+/** Every change of a member's public profile also records a member snapshot for other services, in the same transaction. */
 interface UserCommandPort : CommandPort<User> {
-    fun deleteById(id: IdType)
+    /** Withdraws an active member; false when there is none (unknown or already withdrawn). */
+    fun deleteById(id: IdType): Boolean
+
+    /** Gives an active member the admin role; returns the rows updated. */
+    fun grantAdmin(userId: IdType): Int
+
+    /**
+     * Replaces [oldHash] with [newHash]; false if the member or hash changed meanwhile.
+     * [changedAt] stamps password_changed_at; null keeps it, for a rehash of the same password.
+     */
+    fun updatePassword(
+        userId: IdType,
+        oldHash: String,
+        newHash: String,
+        changedAt: Instant?,
+    ): Boolean
+
+    /** Locks the active member's row until the transaction ends; false when there is none. Needs a transaction. */
+    fun lockActive(userId: IdType): Boolean
+
+    /** Deletes the member's identity of [provider]; false when there was none. Needs a transaction. */
+    fun unlinkIdentity(
+        userId: IdType,
+        provider: ProviderKey,
+    ): Boolean
+
+    /** Clears the withdrawal of a member withdrawn at or after [since]; false otherwise. */
+    fun restoreWithdrawn(
+        userId: IdType,
+        since: Instant,
+    ): Boolean
+
+    /** Sets the nickname of an active member and records the change; false when there is none. Needs a transaction. */
+    fun updateNickname(
+        userId: IdType,
+        nickname: String,
+    ): Boolean
+
+    /**
+     * Records the current snapshot of up to [limit] members after [after] (null: from the first), in id
+     * order and withdrawn ones too; returns the last id, or null when none is left. Needs a transaction.
+     */
+    fun republishAfter(
+        after: IdType?,
+        limit: Int,
+    ): IdType?
+
+    /** Deletes up to [limit] members withdrawn before [cutoff] with their rows; returns how many. Needs a transaction. */
+    fun purgeWithdrawnBefore(
+        cutoff: Instant,
+        limit: Int,
+    ): Int
 }

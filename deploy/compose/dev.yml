@@ -1,5 +1,6 @@
-# Local development stack: PostgreSQL (one database per service), Redis and
-# the edge proxy (Envoy on :8080, same config as fly.io).
+# Local development stack: PostgreSQL (one database per service), RabbitMQ
+# (events; management UI on :15672), Redis and the edge proxy (Envoy on :8080,
+# same config as fly.io).
 #
 # Services on the host (bootRun, profile local); Envoy reaches them through
 # host.docker.internal:
@@ -12,12 +13,14 @@
 # (docs/runbook.md, "Images"), and point Envoy at the containers:
 #   ENVOY_USER_HOST=user ENVOY_BOARD_HOST=board \
 #     docker compose -f deploy/compose/dev.yml --profile app up -d --wait
+# Switching an existing stack between host and container services: add
+# --force-recreate envoy (or run down first), since envoy keeps its old config.
 # USER_IMAGE, BOARD_IMAGE, APP_MEMORY and APP_ENV_FILE pick other images, a
 # memory limit and another env file
 # (scripts/e2e/images.sh tests fly's native images at 256m this way).
 #
 # Secrets (the JWT key, OAuth, AWS, SMTP, VAPID) come from the repo-root .env
-# (see .env.sample). The database and Redis values below are throwaway local
+# (see .env.sample). The database, RabbitMQ and Redis values below are throwaway local
 # values, not secrets.
 name: matoo-dev
 
@@ -29,6 +32,7 @@ x-app: &app
   depends_on:
     postgres: { condition: service_healthy }
     redis: { condition: service_healthy }
+    rabbitmq: { condition: service_healthy }
 
 services:
   postgres:
@@ -52,6 +56,17 @@ services:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       retries: 10
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: blueprint
+      RABBITMQ_DEFAULT_PASS: blueprint
+    ports: ["5672:5672", "15672:15672"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      retries: 20
 
   # Renders deploy/envoy/envoy.yaml.tmpl with the local values, once.
   envoy-config:
@@ -86,7 +101,9 @@ services:
       APP_PROFILE: local
       APP__DATABASE__URL: postgres://user:user@postgres:5432/user
       APP__EVENTS__REDIS__URL: redis://redis:6379
-    ports: ["8082:8082"]
+      APP__EVENTS__AMQP__URL: amqp://blueprint:blueprint@rabbitmq:5672/%2f
+    # Loopback only: the services trust x-user-id and x-user-role, which only the edge may set.
+    ports: ["127.0.0.1:8082:8082"]
 
   board:
     <<: *app
@@ -96,8 +113,31 @@ services:
       APP_PROFILE: local
       APP__DATABASE__URL: postgres://board:board@postgres:5432/board
       APP__EVENTS__REDIS__URL: redis://redis:6379
-    ports: ["8083:8083"]
+      APP__EVENTS__AMQP__URL: amqp://blueprint:blueprint@rabbitmq:5672/%2f
+    ports: ["127.0.0.1:8083:8083"]
+
+  # Post search (profile search): `--profile search up -d --wait opensearch`,
+  # then run board with APP__SEARCH__ENABLED=true (docs/runbook.md 3-5h).
+  # Security is off: a local, throwaway engine on 127.0.0.1 only.
+  opensearch:
+    profiles: [search]
+    build: ./opensearch
+    image: matoo-opensearch:local
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+    mem_limit: 1g
+    ports: ["127.0.0.1:9200:9200"]
+    volumes:
+      - osdata:/usr/share/opensearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs localhost:9200/_cluster/health?wait_for_status=yellow"]
+      interval: 5s
+      retries: 30
 
 volumes:
   pgdata:
   envoy-config:
+  osdata:

@@ -1,10 +1,15 @@
 package com.matoo.user.adapter.`in`.web
 
 import com.matoo.core.constant.TraceConstants
+import com.matoo.core.support.exception.DomainException
+import com.matoo.core.support.exception.ErrorCode
 import com.matoo.user.adapter.`in`.web.dto.LocalSignupRequest
+import com.matoo.user.adapter.`in`.web.dto.UpdateMeRequest
 import com.matoo.user.application.model.LocalSignupCommand
 import com.matoo.user.application.model.MemberView
+import com.matoo.user.application.port.`in`.TermsUseCase
 import com.matoo.user.application.port.`in`.UserUseCase
+import com.matoo.user.application.port.`in`.WithdrawalUseCase
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import io.swagger.v3.oas.annotations.tags.Tag
@@ -21,12 +26,14 @@ import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 
-@Tag(name = "User", description = "Members: sign-up, own profile, withdrawal, restore")
+@Tag(name = "User", description = "Members: sign-up, own profile, nickname, withdrawal, restore")
 @Validated
 @RestController
 @RequestMapping("/api/v1/users")
 class UserController(
     private val userUseCase: UserUseCase,
+    private val termsUseCase: TermsUseCase,
+    private val withdrawalUseCase: WithdrawalUseCase,
 ) {
     @Operation(
         summary = "Sign up",
@@ -38,9 +45,15 @@ class UserController(
     suspend fun signUp(
         @Valid @RequestBody req: LocalSignupRequest,
     ): ResponseEntity<MemberView> {
+        val consents = termsUseCase.signUpConsents(req.agreedTermsIds)
         val member =
             userUseCase.signupLocal(
-                LocalSignupCommand(email = req.email.value, password = req.password.value, name = req.nickname),
+                LocalSignupCommand(
+                    email = req.email.value,
+                    password = req.password.value,
+                    name = req.nickname,
+                    consents = consents,
+                ),
             )
         return ResponseEntity.status(HttpStatus.CREATED).body(member)
     }
@@ -52,26 +65,49 @@ class UserController(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
     ): MemberView = userUseCase.me(userId)
 
-    @Operation(summary = "Withdraw", description = "Soft-deletes the caller's (X-User-Id) account.")
+    @Operation(
+        summary = "Change the nickname",
+        description =
+            "Changes the caller's (X-User-Id) nickname. Posts and comments show the new one once board has " +
+                "received the change (eventual consistency, usually within seconds). 400 for an invalid nickname.",
+    )
+    @SecurityRequirement(name = "bearerAuth")
+    @PatchMapping("/me")
+    suspend fun updateMe(
+        @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
+        @Valid @RequestBody req: UpdateMeRequest,
+    ): MemberView = userUseCase.changeNickname(userId, req.nickname)
+
+    @Operation(
+        summary = "Withdraw",
+        description =
+            "Withdraws the caller's (X-User-Id) account and ends its sessions. The account can be restored " +
+                "for the retention (30 days), then it is purged. 404 when already withdrawn; 409 while another " +
+                "withdrawal, restore or recovery of the same account runs, 503 when the session store does not answer (retry).",
+    )
     @SecurityRequirement(name = "bearerAuth")
     @DeleteMapping("/me")
     suspend fun withdraw(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
     ): ResponseEntity<Void> {
-        userUseCase.signoff(userId)
+        withdrawalUseCase.withdraw(userId)
         return ResponseEntity.noContent().build()
     }
 
     @Operation(
         summary = "Restore the account",
-        description = "Restores the caller's own (X-User-Id) withdrawn account. Another member's account cannot be restored.",
+        description =
+            "Restores the caller's own (X-User-Id) account withdrawn within the retention and ends its sessions. " +
+                "Needs an access token from before the withdrawal; afterwards use mail recovery. 404 when not restorable; " +
+                "409 while another withdrawal, restore or recovery of the same account runs, " +
+                "503 when the session store does not answer (retry).",
     )
     @SecurityRequirement(name = "bearerAuth")
-    @PatchMapping("/me/restore")
+    @PostMapping("/me/restore")
     suspend fun restore(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
     ): ResponseEntity<Void> {
-        userUseCase.restore(userId)
-        return ResponseEntity.ok().build()
+        if (!withdrawalUseCase.restore(userId)) throw DomainException(ErrorCode.NOT_FOUND)
+        return ResponseEntity.noContent().build()
     }
 }

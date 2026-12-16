@@ -11,13 +11,13 @@ import org.hibernate.annotations.SQLRestriction
 import java.time.Instant
 
 @Entity
-@Table(name = "post")
+@Table(name = "posts")
 @SQLRestriction("deleted_at IS NULL")
 open class PostEntity(
     @Id
-    @Column(name = "post_id", nullable = false)
+    @Column(name = "id", nullable = false)
     val postId: IdType,
-    @Column(name = "user_id", nullable = false)
+    @Column(name = "author_id", nullable = false)
     var userId: IdType,
     @Column(name = "title", length = 200, nullable = false)
     var title: String,

@@ -22,7 +22,7 @@ class CommentCreatedHandler(
             CommentNotificationCommand(
                 commentId = event.commentId,
                 postId = event.postId,
-                commenterId = event.userId,
+                commenterId = event.commenterId,
                 postAuthorId = event.postAuthorId,
             ),
         )

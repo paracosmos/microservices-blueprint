@@ -21,8 +21,8 @@ import kotlin.test.assertTrue
 /**
  * CommentNotificationApplicationService unit test (no infrastructure, fake ports).
  *
- * The ack policy is the core: the listener has no reclaim, so false leaks the PEL. Unprocessable cases (old events,
- * missing receiver) and send failures must all ack (true). An own comment is a normal no-op without sending (ack true).
+ * The ack policy is the core: unprocessable cases (old events, missing receiver) and send failures must all ack (true),
+ * because a claimed comment would not be sent again on a redelivery. An own comment is a normal no-op without sending (ack true).
  */
 class CommentNotificationApplicationServiceTest {
     private class FakeUserQueryPort(
@@ -30,13 +30,23 @@ class CommentNotificationApplicationServiceTest {
     ) : UserQueryPort {
         override fun findById(id: IdType): User? = users[id]
 
+        override fun findByIdentity(
+            provider: com.matoo.user.domain.model.provider.ProviderKey,
+            providerUid: String,
+        ): User? = null
+
         override fun findByEmail(email: String): User? = users.values.firstOrNull { it.email == email }
+
+        override fun existsActiveAdmin(): Boolean = false
+
+        override fun hasAnyUser(): Boolean = false
 
         override fun existsByEmail(email: String): Boolean = users.values.any { it.email == email }
 
-        override fun restoreByUserId(userId: IdType): Int = 0
-
-        override fun findDeletedUserIdByEmail(email: String): String? = null
+        override fun findDeletedUserIdByEmail(
+            email: String,
+            since: java.time.Instant,
+        ): IdType? = null
     }
 
     private class RecordingEmailUseCase(
@@ -87,6 +97,7 @@ class CommentNotificationApplicationServiceTest {
             userId: String,
             title: String,
             body: String,
+            url: String?,
         ) {
             if (throwOnSend) error("push down")
             sentUserIds.add(userId)
@@ -120,7 +131,7 @@ class CommentNotificationApplicationServiceTest {
     )
 
     private fun command(
-        postAuthorId: String?,
+        postAuthorId: String,
         commenterId: String = "commenter-1",
     ) = CommentNotificationCommand(
         commentId = "c-1",
@@ -184,20 +195,6 @@ class CommentNotificationApplicationServiceTest {
             val ack =
                 service(query, email, push)
                     .notify(command(postAuthorId = "author-1", commenterId = "author-1"))
-
-            assertTrue(ack)
-            assertTrue(email.sentTo.isEmpty())
-            assertTrue(push.sentUserIds.isEmpty())
-        }
-
-    @Test
-    fun `legacy event without postAuthorId is skipped and acked`() =
-        runBlocking {
-            val email = RecordingEmailUseCase()
-            val push = RecordingPushUseCase()
-            val query = FakeUserQueryPort()
-
-            val ack = service(query, email, push).notify(command(postAuthorId = null))
 
             assertTrue(ack)
             assertTrue(email.sentTo.isEmpty())

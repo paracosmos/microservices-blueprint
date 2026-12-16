@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController
 @Tag(name = "Account Recovery", description = "Withdrawn account recovery API (email verification, anonymous)")
 @Validated
 @RestController
-@RequestMapping("/api/v1/user/recovery")
+@RequestMapping("/api/v1/users/recovery")
 class AccountRecoveryController(
     private val accountRecoveryUseCase: AccountRecoveryUseCase,
 ) {
@@ -39,7 +39,9 @@ class AccountRecoveryController(
         summary = "Submit a recovery code",
         description =
             "Submits the recovery code received by email to restore a withdrawn account. Callable without authentication. " +
-                "Every failure, such as a wrong, expired or over-attempted code, answers the same 400 (prevents account enumeration).",
+                "Every failure, such as a wrong, expired or over-attempted code, answers the same 400 (prevents account enumeration); " +
+                "409 while another withdrawal, restore or recovery of the same account runs, " +
+                "503 when the session store does not answer (retry).",
     )
     @PostMapping("/confirm")
     suspend fun confirm(
@@ -47,6 +49,6 @@ class AccountRecoveryController(
         @RequestBody req: RecoveryConfirmRequest,
     ): ResponseEntity<Void> {
         accountRecoveryUseCase.confirmRecovery(req.email.value, req.code)
-        return ResponseEntity.ok().build()
+        return ResponseEntity.noContent().build()
     }
 }

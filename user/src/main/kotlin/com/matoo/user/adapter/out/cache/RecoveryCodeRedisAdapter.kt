@@ -6,13 +6,16 @@ import kotlinx.coroutines.reactor.awaitSingleOrNull
 import org.springframework.data.redis.core.ReactiveRedisTemplate
 import org.springframework.data.redis.core.script.RedisScript
 import org.springframework.stereotype.Repository
+import java.security.MessageDigest
 import java.time.Duration
+import java.util.Base64
 
 /**
- * Redis implementation of [RecoveryCodeStorePort]. Reuses the ReactiveRedisTemplate<String, String>
- * (ReactiveStringRedisTemplate) bean the user module already injects.
+ * Redis implementation of [RecoveryCodeStorePort], with the same keys as the Rust services.
  *
- * Keys: recovery:code:{email} = SHA-256 hash of the code (TTL), recovery:attempts:{email} = attempt counter (same TTL).
+ * Keys hold the base64url SHA-256 of the email, never the address; the `{...}` hash tag keeps one email's keys in one
+ * cluster slot: `recovery:{h}:code` (code hash, TTL), `recovery:{h}:attempts` (counter, at least as long as the code),
+ * `recovery:{h}:sent` (cooldown marker).
  */
 @Repository
 class RecoveryCodeRedisAdapter(
@@ -24,9 +27,21 @@ class RecoveryCodeRedisAdapter(
     override suspend fun issue(
         email: String,
         codeHash: String,
-    ) {
-        // A new request overwrites the single active code; the attempt counter is left alone.
-        redisTemplate.opsForValue().set(codeKey(email), codeHash, ttl).awaitSingleOrNull()
+    ): Boolean {
+        val issued =
+            redisTemplate
+                .execute(
+                    ISSUE,
+                    listOf(codeKey(email), attemptsKey(email), sentKey(email)),
+                    listOf(
+                        codeHash,
+                        ttl.seconds.toString(),
+                        recoveryProperties.cooldownSeconds.toString(),
+                        recoveryProperties.maxAttempts.toString(),
+                    ),
+                ).next()
+                .awaitSingleOrNull() ?: 0L
+        return issued == 1L
     }
 
     override suspend fun find(email: String): String? = redisTemplate.opsForValue().get(codeKey(email)).awaitSingleOrNull()
@@ -47,18 +62,40 @@ class RecoveryCodeRedisAdapter(
         redisTemplate.delete(codeKey(email), attemptsKey(email)).awaitSingleOrNull()
     }
 
-    private fun codeKey(email: String) = "$CODE_KEY_PREFIX$email"
-
-    private fun attemptsKey(email: String) = "$ATTEMPTS_KEY_PREFIX$email"
-
     companion object {
-        private const val CODE_KEY_PREFIX = "recovery:code:"
-        private const val ATTEMPTS_KEY_PREFIX = "recovery:attempts:"
+        private val ISSUE =
+            RedisScript.of(
+                """
+                if tonumber(redis.call('GET', KEYS[2]) or '0') >= tonumber(ARGV[4]) then
+                  return 0
+                end
+                if not redis.call('SET', KEYS[3], '1', 'NX', 'EX', ARGV[3]) then
+                  return 0
+                end
+                redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
+                if redis.call('TTL', KEYS[2]) < tonumber(ARGV[2]) then
+                  redis.call('EXPIRE', KEYS[2], ARGV[2])
+                end
+                return 1
+                """.trimIndent(),
+                Long::class.java,
+            )
         private val INCREMENT_WITH_TTL =
             RedisScript.of(
                 "local c = redis.call('INCR', KEYS[1]) " +
                     "if redis.call('TTL', KEYS[1]) < 0 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end return c",
                 Long::class.java,
             )
+
+        private fun slot(email: String): String {
+            val digest = MessageDigest.getInstance("SHA-256").digest(email.trim().lowercase().toByteArray(Charsets.UTF_8))
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(digest)
+        }
+
+        fun codeKey(email: String) = "recovery:{${slot(email)}}:code"
+
+        fun attemptsKey(email: String) = "recovery:{${slot(email)}}:attempts"
+
+        fun sentKey(email: String) = "recovery:{${slot(email)}}:sent"
     }
 }

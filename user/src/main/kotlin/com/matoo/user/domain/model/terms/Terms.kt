@@ -2,12 +2,43 @@ package com.matoo.user.domain.model.terms
 
 import java.time.Instant
 
+/** Kind of a terms document. Each kind has its own version line. */
+enum class TermsKind {
+    TOS,
+    PRIVACY,
+    MARKETING,
+}
+
+/** One published version of a terms document. */
 data class Terms(
-    val termsId: String,
-    val type: TermType,
+    val id: String,
+    val kind: TermsKind,
+    val version: String,
     val title: String,
     val content: String,
     val contentUrl: String?,
+    /** Sign-up needs consent to every required version in effect. */
     val required: Boolean,
-    val createdAt: Instant?,
+    /** In effect from this time until a newer version of the kind is. */
+    val effectiveAt: Instant,
+)
+
+/** What a member did with a terms version; stored lowercase. */
+enum class ConsentAction(
+    val value: String,
+) {
+    AGREED("agreed"),
+    WITHDRAWN("withdrawn"),
+    ;
+
+    companion object {
+        fun parse(value: String): ConsentAction = entries.firstOrNull { it.value == value } ?: error("unknown consent action $value")
+    }
+}
+
+/** One entry of a member's consent history. Entries are never changed. */
+data class ConsentRecord(
+    val termsId: String,
+    val action: ConsentAction,
+    val occurredAt: Instant,
 )

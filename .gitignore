@@ -60,3 +60,6 @@ parsers.conf
 *.pem
 
 .local/
+
+# Redis snapshot written by a local redis-server
+dump.rdb

@@ -10,6 +10,7 @@ import com.matoo.user.domain.model.provider.Provider
 import com.matoo.user.domain.model.provider.ProviderKey
 import com.matoo.user.domain.model.user.User
 import com.matoo.user.support.NoopTxExecutor
+import com.matoo.user.support.RecordingTermsPort
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import org.springframework.security.crypto.password.PasswordEncoder
@@ -42,24 +43,71 @@ class UserApplicationServiceSignupLocalTest {
         private val existing: User?,
     ) : UserQueryPort,
         UserCommandPort {
+        override fun lockActive(userId: IdType): Boolean = true
+
+        override fun unlinkIdentity(
+            userId: IdType,
+            provider: com.matoo.user.domain.model.provider.ProviderKey,
+        ): Boolean = false
+
         val saved = mutableListOf<User>()
+
+        override fun findByIdentity(
+            provider: com.matoo.user.domain.model.provider.ProviderKey,
+            providerUid: String,
+        ): User? = null
 
         override fun findByEmail(email: String): User? = existing?.takeIf { it.email == email }
 
         override fun findById(id: IdType): User? = existing?.takeIf { it.userId == id }
 
+        override fun existsActiveAdmin(): Boolean = false
+
+        override fun hasAnyUser(): Boolean = false
+
         override fun existsByEmail(email: String): Boolean = existing?.email == email
 
-        override fun restoreByUserId(userId: IdType): Int = 0
-
-        override fun findDeletedUserIdByEmail(email: String): IdType? = null
+        override fun findDeletedUserIdByEmail(
+            email: String,
+            since: java.time.Instant,
+        ): IdType? = null
 
         override fun save(data: User): User = data.also { saved.add(it) }
 
-        override fun deleteById(id: IdType) {}
+        override fun deleteById(id: IdType): Boolean = false
+
+        override fun updateNickname(
+            userId: IdType,
+            nickname: String,
+        ): Boolean = false
+
+        override fun republishAfter(
+            after: IdType?,
+            limit: Int,
+        ): IdType? = null
+
+        override fun restoreWithdrawn(
+            userId: IdType,
+            since: java.time.Instant,
+        ): Boolean = false
+
+        override fun purgeWithdrawnBefore(
+            cutoff: java.time.Instant,
+            limit: Int,
+        ): Int = 0
+
+        override fun grantAdmin(userId: IdType): Int = 1
+
+        override fun updatePassword(
+            userId: IdType,
+            oldHash: String,
+            newHash: String,
+            changedAt: Instant?,
+        ) = false
     }
 
-    private fun service(ports: FakePorts) = UserApplicationService(ports, ports, FakePasswordEncoder(), NoopTxExecutor())
+    private fun service(ports: FakePorts) =
+        UserApplicationService(ports, ports, FakePasswordEncoder(), NoopTxExecutor(), RecordingTermsPort())
 
     @Test
     fun `signupLocal rejects an already-registered active email with 409 CONFLICT`() {

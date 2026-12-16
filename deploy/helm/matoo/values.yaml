@@ -30,9 +30,27 @@ containerSecurityContext:
 # stops sending traffic before the service drains (preStop sleep).
 preStopSleepSeconds: 5
 
+# Probe limits of every service. A start may take startupFailureThreshold x 2 s.
+probes:
+  timeoutSeconds: 1
+  startupFailureThreshold: 30
+
+# Deployment strategy; empty means the Kubernetes default (RollingUpdate).
+strategy: {}
+
 # Schema migrations run inside each service at startup (Spring Boot's Flyway
 # integration). Flyway takes a database lock, so replicas starting together
 # apply each migration once.
+
+# Scheduled runs of a service's one-shot commands (CronJobs). purgeWithdrawn
+# deletes members withdrawn longer than retention.withdrawn-member-days; it
+# is idempotent, so a missed or repeated run is harmless.
+jobs:
+  purgeWithdrawn:
+    enabled: true
+    service: user
+    schedule: "30 3 * * *"
+    timeZone: Etc/UTC
 
 # Applies to every service unless the service sets its own `autoscaling`.
 # Needs metrics-server: `minikube addons enable metrics-server`.
@@ -66,10 +84,10 @@ networkPolicy:
   # Namespace of the Envoy proxies that reach `public` services
   # (Envoy Gateway's default).
   gatewayNamespace: envoy-gateway-system
-  # Egress outside the cluster (DB, Redis, SMTP, AWS, OTLP) is allowed on
-  # these TCP ports only. scripts/k8s/deploy.sh adds the ports of the
-  # database and Redis URLs (Redis Cloud uses a per-database port).
-  externalEgressPorts: [443, 587, 5432, 6379]
+  # Egress outside the cluster (DB, AMQP, Redis, SMTP, AWS, OTLP, web push
+  # services) is allowed on these TCP ports only. scripts/k8s/deploy.sh adds the ports of the
+  # database, AMQP and Redis URLs (Redis Cloud uses a per-database port; amqps is 5671).
+  externalEgressPorts: [443, 587, 5432, 5672, 6379]
 
 # One entry per service. The key is the Kubernetes Service name.
 services:
@@ -101,6 +119,10 @@ services:
 gateway:
   enabled: true
   className: eg
+  # Spec of an EnvoyProxy for this Gateway only (resources, probes, ports).
+  # Empty: the GatewayClass decides. It replaces the GatewayClass's settings,
+  # so give the whole spec.
+  envoyProxy: {}
   host: matoo.local
   jwt:
     # Same values as jwt.issuer and jwt.audience in user's application.yml.
@@ -109,19 +131,30 @@ gateway:
   # Browser origins allowed by CORS, e.g. the Next.js front end.
   corsAllowedOrigins:
     - http://localhost:3000
-  # Paths that work without a token (the former gateway whitelist). A
-  # missing token passes; an invalid one gets 401. Every other API path
-  # needs a valid token.
-  # Sign-in (/api/v1/auth), sign-up (POST /api/v1/users) and recovery are
-  # public too, on their own rate-limited routes (templates/gateway.yaml).
+  # Paths that work without a token: a missing token passes, an invalid one
+  # gets 401, and every other API path needs a valid token. Sign-in, sign-up
+  # and recovery are public on their own rate-limited routes. /api/v1/posts
+  # must stay listed: it is the only route to the board posts API.
   publicPaths:
     prefix:
-      - /api/v1/board/public
+      - /api/v1/posts
+      - /api/v1/terms
     exact: []
   # Proxies in front of Envoy that append X-Forwarded-For (0: use the
   # connection's address). Rate limits count per detected client address.
   xffNumTrustedHops: 0
+  # Instead of a hop count: trust X-Forwarded-For only from these networks,
+  # e.g. the load balancer's subnet.
+  xffTrustedCIDRs: []
+  # A front end that calls for its users (a BFF) sends this secret in
+  # x-edge-client-secret and the user's address in x-edge-client-ip; the rate
+  # limits then count per user. 43 or more base64url characters, from a values
+  # file outside Git (docs/deploy-k8s.md). Empty: the headers are ignored.
+  trustedClient:
+    secret: ""
   # Requests per minute per client address, on each Envoy replica.
   rateLimit:
     authPerMinute: 20
     signUpPerMinute: 5
+    # Each search costs the search engine.
+    searchPerMinute: 60

@@ -10,6 +10,7 @@ import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.domain.model.provider.Provider
 import com.matoo.user.domain.model.provider.ProviderKey
 import com.matoo.user.domain.model.user.User
+import com.matoo.user.support.RecordingTermsPort
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import org.springframework.dao.DataIntegrityViolationException
@@ -75,7 +76,19 @@ class UserSignupLocalAtomicityTest {
         private val onSave: (() -> Unit)? = null,
     ) : UserQueryPort,
         UserCommandPort {
+        override fun lockActive(userId: IdType): Boolean = true
+
+        override fun unlinkIdentity(
+            userId: IdType,
+            provider: com.matoo.user.domain.model.provider.ProviderKey,
+        ): Boolean = false
+
         val saved = mutableListOf<User>()
+
+        override fun findByIdentity(
+            provider: com.matoo.user.domain.model.provider.ProviderKey,
+            providerUid: String,
+        ): User? = null
 
         override fun findByEmail(email: String): User? {
             events.add("findByEmail")
@@ -84,14 +97,19 @@ class UserSignupLocalAtomicityTest {
 
         override fun findById(id: IdType): User? = null
 
+        override fun existsActiveAdmin(): Boolean = false
+
+        override fun hasAnyUser(): Boolean = false
+
         override fun existsByEmail(email: String): Boolean {
             events.add("existsByEmail")
             return existsByEmailResult
         }
 
-        override fun restoreByUserId(userId: IdType): Int = 0
-
-        override fun findDeletedUserIdByEmail(email: String): IdType? = null
+        override fun findDeletedUserIdByEmail(
+            email: String,
+            since: java.time.Instant,
+        ): IdType? = null
 
         override fun save(data: User): User {
             events.add("save")
@@ -99,7 +117,36 @@ class UserSignupLocalAtomicityTest {
             return data.also { saved.add(it) }
         }
 
-        override fun deleteById(id: IdType) {}
+        override fun deleteById(id: IdType): Boolean = false
+
+        override fun updateNickname(
+            userId: IdType,
+            nickname: String,
+        ): Boolean = false
+
+        override fun republishAfter(
+            after: IdType?,
+            limit: Int,
+        ): IdType? = null
+
+        override fun restoreWithdrawn(
+            userId: IdType,
+            since: java.time.Instant,
+        ): Boolean = false
+
+        override fun purgeWithdrawnBefore(
+            cutoff: java.time.Instant,
+            limit: Int,
+        ): Int = 0
+
+        override fun grantAdmin(userId: IdType): Int = 1
+
+        override fun updatePassword(
+            userId: IdType,
+            oldHash: String,
+            newHash: String,
+            changedAt: Instant?,
+        ) = false
     }
 
     private fun command(email: String = "fresh@example.com") = LocalSignupCommand(email = email, password = "secret12!", name = "kim")
@@ -119,7 +166,7 @@ class UserSignupLocalAtomicityTest {
         val events = mutableListOf<String>()
         val tx = RecordingTxExecutor(events)
         val ports = FakePorts(events)
-        val service = UserApplicationService(ports, ports, FakePasswordEncoder(), tx)
+        val service = UserApplicationService(ports, ports, FakePasswordEncoder(), tx, RecordingTermsPort())
 
         val member = runBlocking { service.signupLocal(command()) }
 
@@ -136,7 +183,7 @@ class UserSignupLocalAtomicityTest {
         val events = mutableListOf<String>()
         val tx = RecordingTxExecutor(events)
         val ports = FakePorts(events, existing = existingLocalUser("taken@example.com"))
-        val service = UserApplicationService(ports, ports, FakePasswordEncoder(), tx)
+        val service = UserApplicationService(ports, ports, FakePasswordEncoder(), tx, RecordingTermsPort())
 
         val ex =
             assertFailsWith<DomainException> {
@@ -155,7 +202,7 @@ class UserSignupLocalAtomicityTest {
         val events = mutableListOf<String>()
         val tx = RecordingTxExecutor(events)
         val ports = FakePorts(events, onSave = { throw IllegalStateException("db down") })
-        val service = UserApplicationService(ports, ports, FakePasswordEncoder(), tx)
+        val service = UserApplicationService(ports, ports, FakePasswordEncoder(), tx, RecordingTermsPort())
 
         val thrown =
             assertFailsWith<IllegalStateException> {
@@ -180,7 +227,7 @@ class UserSignupLocalAtomicityTest {
                 existsByEmailResult = true,
                 onSave = { throw DataIntegrityViolationException("unique violation") },
             )
-        val service = UserApplicationService(ports, ports, FakePasswordEncoder(), tx)
+        val service = UserApplicationService(ports, ports, FakePasswordEncoder(), tx, RecordingTermsPort())
 
         val ex =
             assertFailsWith<DomainException> {
@@ -210,7 +257,7 @@ class UserSignupLocalAtomicityTest {
                 existsByEmailResult = false,
                 onSave = { throw DataIntegrityViolationException("some other violation") },
             )
-        val service = UserApplicationService(ports, ports, FakePasswordEncoder(), tx)
+        val service = UserApplicationService(ports, ports, FakePasswordEncoder(), tx, RecordingTermsPort())
 
         assertFailsWith<DataIntegrityViolationException> {
             runBlocking { service.signupLocal(command()) }

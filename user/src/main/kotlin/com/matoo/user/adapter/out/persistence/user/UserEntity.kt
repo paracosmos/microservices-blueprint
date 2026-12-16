@@ -10,6 +10,7 @@ import jakarta.persistence.OneToMany
 import jakarta.persistence.PrePersist
 import jakarta.persistence.PreUpdate
 import jakarta.persistence.Table
+import org.hibernate.annotations.ColumnDefault
 import org.hibernate.annotations.SQLRestriction
 import java.time.Instant
 
@@ -18,13 +19,14 @@ import java.time.Instant
 @SQLRestriction("deleted_at IS NULL")
 open class UserEntity(
     @Id
-    @Column(name = "user_id", nullable = false, length = 26)
+    @Column(name = "id", nullable = false, length = 36)
     var userId: String,
     @Column(name = "email", nullable = false, length = 512)
     var email: String,
-    @Column(name = "name", length = 512)
+    @Column(name = "nickname", length = 50, nullable = false)
     var name: String? = null,
-    @Column(name = "password", length = 512)
+    // Written on insert only; later changes go through UserJpaRepository.updatePassword, so a stale save cannot undo one.
+    @Column(name = "password_hash", length = 512, updatable = false)
     var password: String? = null,
     @Column(name = "created_at", nullable = false, updatable = false)
     var createdAt: Instant,
@@ -32,10 +34,31 @@ open class UserEntity(
     var updatedAt: Instant? = null,
     @Column(name = "deleted_at")
     var deletedAt: Instant? = null,
-    // Read only: granted with SQL (V4__role.sql), never written by the service. The entity
+    // Read only here: written by UserJpaRepository.grantAdmin and operator SQL. The entity
     // returned by save() does not carry it, so read the role before saving.
     @Column(name = "role", length = 20, insertable = false, updatable = false)
     val role: String? = null,
+    // Read only here: written by UserJpaRepository.updatePassword.
+    @Column(name = "password_changed_at", insertable = false, updatable = false)
+    val passwordChangedAt: Instant? = null,
+    @Column(name = "email_verified_at")
+    var emailVerifiedAt: Instant? = null,
+    // The second factor is read only here: written by UserTotpJpaRepository; the auth module seals the secret.
+    @Column(name = "totp_secret_enc", length = 128, insertable = false, updatable = false)
+    val totpSecretEnc: String? = null,
+    // Version of the key that sealed totp_secret_enc.
+    @Column(name = "totp_key_version", insertable = false, updatable = false)
+    val totpKeyVersion: Short? = null,
+    // When TOTP was turned on; null means off.
+    @Column(name = "totp_enabled_at", insertable = false, updatable = false)
+    val totpEnabledAt: Instant? = null,
+    // The last accepted TOTP step; that step and earlier ones are refused.
+    @Column(name = "totp_last_used_step", insertable = false, updatable = false)
+    val totpLastUsedStep: Long? = null,
+    // Read only here: raised by UserJpaRepository.bumpProfileVersion with every recorded member event.
+    @ColumnDefault("0")
+    @Column(name = "profile_version", nullable = false, insertable = false, updatable = false)
+    val profileVersion: Long = 0,
     @OneToMany(
         mappedBy = "user",
         cascade = [CascadeType.ALL],

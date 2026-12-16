@@ -26,12 +26,8 @@ data class File(
         }
     }
 
-    /** Only the owner deletes; a file without an owner is refused to everyone (deny by default). */
-    fun assertDeletableBy(userId: String) {
-        if (!isReadableBy(userId)) throw DomainException(ErrorCode.FORBIDDEN, "Forbidden")
-    }
-
-    fun isReadableBy(userId: String): Boolean = this.userId != null && this.userId == userId
+    /** A file without an owner belongs to no one (deny by default). */
+    fun isOwnedBy(userId: String): Boolean = this.userId != null && this.userId == userId
 
     fun activate(): File = copy(status = FileStatus.ACTIVE)
 }

@@ -59,7 +59,7 @@ aws:
     secret-key: test
 
 # Keep the aggregate /actuator/health UP while offline: the redis/mail health indicators
-# would otherwise report DOWN (503). Sampling stays at the default 0.0, so no OTLP export.
+# would otherwise report DOWN (503). No OTLP endpoint is set, so sampling is 0.0 (AppEnvironment).
 # test-profile only; production health remains fully evaluated.
 management:
   health:

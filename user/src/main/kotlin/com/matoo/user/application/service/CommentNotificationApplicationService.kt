@@ -11,6 +11,7 @@ import com.matoo.user.infrastructure.config.notification.NotificationProperties
 import kotlinx.coroutines.CancellationException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import java.net.URLEncoder
 
 /**
  * Comment-created event consumer orchestration.
@@ -18,9 +19,8 @@ import org.springframework.stereotype.Service
  * The application service owns the transaction boundary (AGENTS.md). Receiver and author resolution happen in readTx,
  * and external I/O such as email and web push happens outside the tx.
  *
- * Ack policy: the listener has no reclaim, so false leaks the PEL. Unprocessable events and send failures
- * are logged and acked (true) as well (no unbounded retention). The board outbox delivers at least once,
- * so each comment is notified once through [NotificationDedupPort].
+ * Ack policy: unprocessable events and send failures are logged and acked (true) as well. The board outbox delivers
+ * at least once, so each comment is claimed through [NotificationDedupPort] before sending, and a redelivery would not send again.
  */
 @Service
 class CommentNotificationApplicationService(
@@ -49,22 +49,11 @@ class CommentNotificationApplicationService(
             true
         }
 
-    // The guard early returns (schema / own comment / missing receiver) and the broad catch that isolates send failures
+    // The guard early returns (own comment / missing receiver) and the broad catch that isolates send failures
     // are this use case's ack policy itself (true on every path), so the style is intended.
     @Suppress("TooGenericExceptionCaught", "ReturnCount", "LongMethod")
     override suspend fun notify(command: CommentNotificationCommand): Boolean {
         val postAuthorId = command.postAuthorId
-        // Old-schema event (missing fields): the receiver can never be determined (no way to query board again).
-        // No retry can process it -> WARN, then ack.
-        if (postAuthorId == null) {
-            logger.warn(
-                "Skipping comment notification: legacy event without postAuthorId. commentId={}, postId={}",
-                command.commentId,
-                command.postId,
-            )
-            return true
-        }
-
         // A comment on your own post is not a notification target (normal no-op).
         if (postAuthorId == command.commenterId) {
             return true
@@ -90,9 +79,10 @@ class CommentNotificationApplicationService(
         if (!claimOnce(command.commentId)) {
             return true
         }
-        val postUrl = "${notificationProperties.postUrlBase}/posts/${command.postId}"
+        val postId = URLEncoder.encode(command.postId, Charsets.UTF_8).replace("+", "%20")
+        val postUrl = "${notificationProperties.postUrlBase.trimEnd('/')}/posts/$postId"
 
-        // External I/O is outside the tx. An email failure is logged at error and acked (no reclaim, so false leaks the PEL).
+        // External I/O is outside the tx. An email failure is logged at error and acked.
         try {
             emailUseCase.sendCommentNotificationMail(
                 to = recipient.email,
@@ -107,7 +97,7 @@ class CommentNotificationApplicationService(
                 command.commentId,
                 e,
             )
-            // No reclaim -> ack to avoid unbounded retention.
+            // Already claimed, so a redelivery would not send again.
             return true
         }
 
@@ -117,6 +107,7 @@ class CommentNotificationApplicationService(
                 userId = postAuthorId,
                 title = "댓글이 달렸어요",
                 body = "$commenterName 님이 댓글을 남겼습니다.",
+                url = "/posts/$postId",
             )
         } catch (e: Exception) {
             logger.warn(

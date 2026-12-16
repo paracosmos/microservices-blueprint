@@ -4,6 +4,23 @@
 {{- $ns := .Release.Namespace }}
 {{- $user := .Values.services.user.port }}
 {{- $board := .Values.services.board.port }}
+{{- $isPosts := dict }}
+{{- range $kind := list "prefix" "exact" }}
+{{- range (index (default dict $gw.publicPaths) $kind) }}
+{{- if or (eq . "/api/v1/posts") (hasPrefix "/api/v1/posts/" .) }}
+{{- $_ := set $isPosts . true }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- if not (has "/api/v1/posts" (default list (default dict $gw.publicPaths).prefix)) }}
+{{- fail "gateway.publicPaths.prefix must list /api/v1/posts: it is the only route to the board posts API" }}
+{{- end }}
+{{- $secret := (default dict $gw.trustedClient).secret }}
+{{- if and $secret (not (regexMatch "^[A-Za-z0-9_-]{43,}$" $secret)) }}
+{{- fail "gateway.trustedClient.secret must be 43 or more base64url characters" }}
+{{- end }}
+{{- /* Applied by the router, after the rate limits have read the headers. */}}
+{{- $stripEdge := toJson (list (dict "type" "RequestHeaderModifier" "requestHeaderModifier" (dict "remove" (list "x-edge-client-secret" "x-edge-client-ip")))) }}
 # Edge: Gateway API resources, implemented by Envoy Gateway. Same behaviour
 # as deploy/envoy/envoy.yaml.tmpl on fly.io: public paths take an optional
 # token, every other API path needs a valid one.
@@ -17,6 +34,13 @@ metadata:
 spec:
   # Cluster-wide, created by the platform team: deploy/k8s/gatewayclass.yaml.
   gatewayClassName: {{ $gw.className }}
+  {{- if $gw.envoyProxy }}
+  infrastructure:
+    parametersRef:
+      group: gateway.envoyproxy.io
+      kind: EnvoyProxy
+      name: {{ .Release.Name }}
+  {{- end }}
   listeners:
     - name: http
       protocol: HTTP
@@ -27,9 +51,21 @@ spec:
       allowedRoutes:
         namespaces:
           from: Same
+{{- with $gw.envoyProxy }}
 ---
-# Runs before every filter: a client-sent x-user-id is gone before the JWT
-# filter adds the verified one. A RequestHeaderModifier on the route would
+# Replaces the GatewayClass's EnvoyProxy for this Gateway; the two are not merged.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: {{ $.Release.Name }}
+  labels:
+    {{- include "matoo.labels" $ctx | nindent 4 }}
+spec:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+---
+# Runs before every filter: a client-sent x-user-id or x-user-role is gone
+# before the JWT filter adds the verified one. A RequestHeaderModifier on the route would
 # run after it and remove the verified value as well.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: ClientTrafficPolicy
@@ -44,13 +80,22 @@ spec:
       name: {{ .Release.Name }}
   headers:
     earlyRequestHeaders:
-      remove: [x-user-id]
+      remove: [x-user-id, x-user-role]
+  {{- if and $gw.xffTrustedCIDRs (gt (int $gw.xffNumTrustedHops) 0) }}
+  {{- fail "set gateway.xffTrustedCIDRs or gateway.xffNumTrustedHops, not both" }}
+  {{- end }}
+  {{- with $gw.xffTrustedCIDRs }}
+  clientIPDetection:
+    xForwardedFor:
+      trustedCIDRs:
+        {{- toYaml . | nindent 8 }}
+  {{- end }}
   {{- if gt (int $gw.xffNumTrustedHops) 0 }}
   clientIPDetection:
     xForwardedFor:
       numTrustedHops: {{ $gw.xffNumTrustedHops }}
   {{- end }}
-{{- $limited := list (dict "name" "auth" "path" (dict "type" "PathPrefix" "value" "/api/v1/auth") "perMinute" $gw.rateLimit.authPerMinute) (dict "name" "sign-up" "path" (dict "type" "Exact" "value" "/api/v1/users") "method" "POST" "perMinute" $gw.rateLimit.signUpPerMinute) (dict "name" "recovery-request" "path" (dict "type" "Exact" "value" "/api/v1/user/recovery/request") "perMinute" $gw.rateLimit.authPerMinute) (dict "name" "recovery-confirm" "path" (dict "type" "Exact" "value" "/api/v1/user/recovery/confirm") "perMinute" $gw.rateLimit.authPerMinute) }}
+{{- $limited := list (dict "name" "auth" "path" (dict "type" "PathPrefix" "value" "/api/v1/auth") "perMinute" $gw.rateLimit.authPerMinute) (dict "name" "sign-up" "path" (dict "type" "Exact" "value" "/api/v1/users") "method" "POST" "perMinute" $gw.rateLimit.signUpPerMinute) (dict "name" "recovery-request" "path" (dict "type" "Exact" "value" "/api/v1/users/recovery/request") "perMinute" $gw.rateLimit.authPerMinute) (dict "name" "recovery-confirm" "path" (dict "type" "Exact" "value" "/api/v1/users/recovery/confirm") "perMinute" $gw.rateLimit.authPerMinute) (dict "name" "search" "path" (dict "type" "Exact" "value" "/api/v1/posts/search") "perMinute" $gw.rateLimit.searchPerMinute "backend" "board") }}
 {{- range $route := list "public" "members" }}
 ---
 # JWT check and CORS for the {{ $route }} route.
@@ -91,12 +136,14 @@ spec:
         claimToHeaders:
           - header: x-user-id
             claim: sub
+          - header: x-user-role
+            claim: role
   {{- with $gw.corsAllowedOrigins }}
   cors:
     allowOrigins:
       {{- toYaml . | nindent 6 }}
     allowMethods: [GET, POST, PUT, PATCH, DELETE]
-    allowHeaders: [authorization, content-type]
+    allowHeaders: [authorization, content-type, x-mfa-code]
     maxAge: 600s
   {{- end }}
 {{- end }}
@@ -138,15 +185,16 @@ spec:
     - matches:
         - path: { type: Exact, value: /.well-known/jwks.json }
         {{- range $gw.publicPaths.prefix }}
-        {{- if not (hasPrefix "/api/v1/board" .) }}
+        {{- if not (hasKey $isPosts .) }}
         - path: { type: PathPrefix, value: {{ . }} }
         {{- end }}
         {{- end }}
         {{- range $gw.publicPaths.exact }}
-        {{- if not (hasPrefix "/api/v1/board" .) }}
+        {{- if not (hasKey $isPosts .) }}
         - path: { type: Exact, value: {{ . }} }
         {{- end }}
         {{- end }}
+      filters: {{ $stripEdge }}
       backendRefs:
         - name: user
           port: {{ $user }}
@@ -154,15 +202,16 @@ spec:
         request: 30s
     - matches:
         {{- range $gw.publicPaths.prefix }}
-        {{- if hasPrefix "/api/v1/board" . }}
+        {{- if hasKey $isPosts . }}
         - path: { type: PathPrefix, value: {{ . }} }
         {{- end }}
         {{- end }}
         {{- range $gw.publicPaths.exact }}
-        {{- if hasPrefix "/api/v1/board" . }}
+        {{- if hasKey $isPosts . }}
         - path: { type: Exact, value: {{ . }} }
         {{- end }}
         {{- end }}
+      filters: {{ $stripEdge }}
       backendRefs:
         - name: board
           port: {{ $board }}
@@ -183,14 +232,16 @@ spec:
   rules:
     - matches:
         - path: { type: PathPrefix, value: /api/v1/users }
-        - path: { type: PathPrefix, value: /api/v1/user }
+      filters: {{ $stripEdge }}
       backendRefs:
         - name: user
           port: {{ $user }}
       timeouts:
         request: 30s
     - matches:
-        - path: { type: PathPrefix, value: /api/v1/board }
+        - path: { type: PathPrefix, value: /api/v1/files }
+        - path: { type: PathPrefix, value: /api/v1/admin/posts }
+      filters: {{ $stripEdge }}
       backendRefs:
         - name: board
           port: {{ $board }}
@@ -198,9 +249,11 @@ spec:
         request: 30s
 {{- range $l := $limited }}
 ---
-# Brute force and sign-up abuse: a bucket per client address on each Envoy
-# replica (local, not shared). user also locks an email after repeated
-# failures, whatever the address.
+# Brute force, sign-up abuse and search cost: a bucket per client address on
+# each Envoy replica (local, not shared). user also locks an email after
+# repeated failures, whatever the address. With gateway.trustedClient.secret, a
+# front end that sends it names the client in x-edge-client-ip; every other
+# request counts by the detected client address.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -216,9 +269,15 @@ spec:
           {{- with $l.method }}
           method: {{ . }}
           {{- end }}
+      filters: {{ $stripEdge }}
       backendRefs:
+        {{- if eq (default "user" $l.backend) "board" }}
+        - name: board
+          port: {{ $board }}
+        {{- else }}
         - name: user
           port: {{ $user }}
+        {{- end }}
       timeouts:
         request: 30s
 ---
@@ -238,11 +297,34 @@ spec:
     local:
       # COMPROMISE: Distinct counts each address, so an IPv6 client can spread
       # over its /64; the fly Envoy config groups IPv6 by /64 instead.
+      # COMPROMISE: a header match cannot read a Secret, so the secret is plain
+      # text in this resource and in the Helm release; RBAC guards both.
       rules:
+        {{- if $secret }}
+        - clientSelectors:
+            - headers:
+                - { name: x-edge-client-secret, type: Exact, value: {{ $secret | quote }} }
+                - { name: x-edge-client-ip, type: Distinct }
+          limit: { requests: {{ $l.perMinute }}, unit: Minute }
+        {{- end }}
         {{- range $cidr := list "0.0.0.0/0" "::/0" }}
+        {{- if $secret }}
+        - clientSelectors:
+            - headers:
+                - { name: x-edge-client-secret, type: Exact, value: {{ $secret | quote }} }
+                - { name: x-edge-client-ip, type: RegularExpression, value: ".*", invert: true }
+              sourceCIDR: { type: Distinct, value: {{ $cidr | quote }} }
+          limit: { requests: {{ $l.perMinute }}, unit: Minute }
+        - clientSelectors:
+            - headers:
+                - { name: x-edge-client-secret, type: Exact, value: {{ $secret | quote }}, invert: true }
+              sourceCIDR: { type: Distinct, value: {{ $cidr | quote }} }
+          limit: { requests: {{ $l.perMinute }}, unit: Minute }
+        {{- else }}
         - clientSelectors:
             - sourceCIDR: { type: Distinct, value: {{ $cidr | quote }} }
           limit: { requests: {{ $l.perMinute }}, unit: Minute }
+        {{- end }}
         {{- end }}
 {{- end }}
 {{- end }}

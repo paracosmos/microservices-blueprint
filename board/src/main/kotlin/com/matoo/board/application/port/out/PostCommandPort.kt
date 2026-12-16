@@ -5,5 +5,6 @@ import com.matoo.core.constant.IdType
 import com.matoo.core.port.CommandPort
 
 interface PostCommandPort : CommandPort<Post> {
-    fun deleteById(id: IdType)
+    /** Soft-deletes a live post; false when there was none. */
+    fun deleteById(id: IdType): Boolean
 }

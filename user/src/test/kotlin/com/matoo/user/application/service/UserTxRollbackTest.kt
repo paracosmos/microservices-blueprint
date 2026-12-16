@@ -43,7 +43,7 @@ class UserTxRollbackTest {
     ) = UserEntity(
         userId = userId,
         email = email,
-        name = null,
+        name = "member",
         password = "enc:pw",
         createdAt = Instant.now(),
     )

@@ -25,6 +25,7 @@ dependencies {
     implementation(libs.bundles.springFramework)
 
     implementation("org.springframework.boot:spring-boot-starter-data-redis-reactive")
+    implementation("org.springframework.boot:spring-boot-starter-rabbitmq")
 
     // openapi (swagger)
     implementation("org.springdoc:springdoc-openapi-starter-webflux-ui:${property("springdoc")}")
@@ -47,6 +48,9 @@ dependencies {
     // WebPushClientAdapter reads web-push's Apache HttpResponse; web-push puts
     // httpcore only on the runtime classpath (Eureka's client used to bring it in).
     implementation("org.apache.httpcomponents:httpcore:${property("httpcore")}")
+    // WebPushClientAdapter sends web-push's prepared request through its own client without redirects;
+    // web-push puts httpasyncclient only on the runtime classpath.
+    implementation("org.apache.httpcomponents:httpasyncclient:${property("httpasyncclient")}")
 
     // BCryptPasswordEncoder (Spring Cloud Commons used to bring it in).
     implementation("org.springframework.security:spring-security-crypto")
@@ -108,4 +112,18 @@ tasks.bootJar {
 // application itself still targets Java 21.
 tasks.bootBuildImage {
     environment.put("BP_JVM_VERSION", "25")
+}
+
+// COMPROMISE: relies on an experimental GraalVM option that may change between releases;
+// without it Netty on Java 25 cannot free direct buffers (Arena.ofShared) in a native image.
+graalvmNative {
+    binaries.named("main") {
+        buildArgs.addAll("-H:+UnlockExperimentalVMOptions", "-H:+SharedArenaSupport")
+    }
+}
+
+// user and board unpack the same GraalVM reachability metadata repository into
+// the Gradle home; in a parallel build one would read it half unpacked.
+tasks.named("collectReachabilityMetadata") {
+    mustRunAfter(":board:collectReachabilityMetadata")
 }

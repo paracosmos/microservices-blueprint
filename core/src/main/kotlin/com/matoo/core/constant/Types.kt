@@ -6,8 +6,8 @@ import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
 
-typealias ULID = String
-typealias IdType = ULID
+/** Entity ids: UUIDv7 strings (36 characters), as in the Rust services; rows from before keep their ULIDs. */
+typealias IdType = String
 
 data class EmailType
     @JsonCreator(mode = JsonCreator.Mode.DELEGATING)

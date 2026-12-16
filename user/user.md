@@ -5,36 +5,43 @@ com.matoo.user
 │   ├─ in
 │   │   ├─ auth
 │   │   │   └─ AuthMemberAdapter.kt
+│   │   ├─ cli
+│   │   │   └─ Command.kt  (purge-withdrawn command)
 │   │   ├─ event
 │   │   │   ├─ UserEventDispatcher.kt
-│   │   │   ├─ UserEventListener.iml
-│   │   │   ├─ kafka
+│   │   │   ├─ amqp
+│   │   │   │   └─ UserAmqpEventListener.kt
 │   │   │   └─ redis
 │   │   │       ├─ UserRedisRedisEventListener.kt
 │   │   │       └─ handler
 │   │   │           └─ CommentCreatedHandler.kt
-│   │   ├─ scheduler
+│   │   ├─ ops
+│   │   │   └─ OpsController.kt  (internal API, job token)
+│   │   ├─ startup
+│   │   │   ├─ AdminBootstrapRunner.kt
+│   │   │   └─ AdminPlan.kt
 │   │   └─ web
+│   │       ├─ AccountRecoveryController.kt
 │   │       ├─ PushController.kt
 │   │       ├─ TermsController.kt
 │   │       ├─ UserController.kt
 │   │       └─ dto
-│   │           ├─ AgreeTermsRequest.kt
-│   │           ├─ AgreeTermsResponse.kt
 │   │           ├─ EmailRequest.kt
 │   │           ├─ GoogleSignupRequest.kt
 │   │           ├─ LocalSignupRequest.kt
 │   │           ├─ PushSubscribeRequest.kt
-│   │           └─ TermsResponse.kt
-│   │
+│   │           ├─ RecoveryConfirmRequest.kt
+│   │           ├─ RecoveryRequestRequest.kt
+│   │           └─ TermsDtos.kt
 │   └─ out
 │       ├─ cache
-│       │   └─ Key.kt
+│       │   ├─ Key.kt
+│       │   ├─ NotificationDedupRedisAdapter.kt
+│       │   └─ RecoveryCodeRedisAdapter.kt
 │       ├─ client
 │       │   ├─ GmailSmtpEmailClientAdapter.kt
 │       │   ├─ SesEmailClientAdapter.kt
 │       │   └─ WebPushClientAdapter.kt
-│       ├─ event
 │       ├─ persistence
 │       │   ├─ KeyRepositoryRedis.kt
 │       │   ├─ provider
@@ -47,91 +54,109 @@ com.matoo.user
 │       │   │   ├─ PushSubscriptionMapper.kt
 │       │   │   └─ PushSubscriptionPersistenceAdapter.kt
 │       │   ├─ terms
+│       │   │   ├─ TermsConsentEntity.kt
 │       │   │   ├─ TermsEntity.kt
 │       │   │   ├─ TermsJpaRepository.kt
-│       │   │   ├─ TermsMapper.kt
-│       │   │   ├─ TermsPersistenceAdapter.kt
-│       │   │   └─ agreement
-│       │   │       ├─ UserTermsAgreementEntity.kt
-│       │   │       ├─ UserTermsAgreementId.kt
-│       │   │       ├─ UserTermsAgreementJpaRepository.kt
-│       │   │       ├─ UserTermsAgreementMapper.kt
-│       │   │       └─ UserTermsAgreementPersistenceAdapter.kt
+│       │   │   └─ TermsPersistenceAdapter.kt
 │       │   └─ user
 │       │       ├─ UserEntity.kt
 │       │       ├─ UserJpaRepository.kt
 │       │       ├─ UserMapper.kt
 │       │       └─ UserPersistenceAdapter.kt
+│       ├─ session
+│       │   └─ AuthSessionAdapter.kt  (ends sessions, keeps the revocation list)
 │       └─ template
 │           └─ ThymeleafTemplateRenderer.kt
 │
 ├─ application
 │   ├─ model
-│   │   ├─ AgreeTermCommand.kt
+│   │   ├─ CommentNotificationCommand.kt
+│   │   ├─ Consents.kt
 │   │   ├─ GoogleSignupCommand.kt
 │   │   ├─ LocalSigninCommand.kt
 │   │   ├─ LocalSignupCommand.kt
+│   │   ├─ MemberView.kt
 │   │   ├─ OAuthSigninCommand.kt
+│   │   ├─ PasswordChange.kt
 │   │   ├─ PushSubscribeCommand.kt
 │   │   └─ SigninQuery.kt
 │   ├─ port
 │   │   ├─ in
+│   │   │   ├─ AccountRecoveryUseCase.kt
+│   │   │   ├─ AdminBootstrapUseCase.kt
+│   │   │   ├─ CommentNotificationUseCase.kt
 │   │   │   ├─ EmailUseCase.kt
 │   │   │   ├─ PushUseCase.kt
 │   │   │   ├─ TermsUseCase.kt
-│   │   │   ├─ UserTermsUseCase.kt
-│   │   │   └─ UserUseCase.kt
+│   │   │   ├─ UserUseCase.kt
+│   │   │   └─ WithdrawalUseCase.kt
 │   │   └─ out
 │   │       ├─ EmailSenderPort.kt
+│   │       ├─ NotificationDedupPort.kt
 │   │       ├─ PushSubscriptionCommandPort.kt
 │   │       ├─ PushSubscriptionQueryPort.kt
+│   │       ├─ RecoveryCodeStorePort.kt
+│   │       ├─ SessionPort.kt
 │   │       ├─ TemplateRendererPort.kt
-│   │       ├─ TermsQueryPort.kt
+│   │       ├─ TermsPort.kt
 │   │       ├─ UserCommandPort.kt
 │   │       ├─ UserQueryPort.kt
-│   │       ├─ UserTermsAgreementCommandPort.kt
-│   │       ├─ UserTermsAgreementQueryPort.kt
 │   │       └─ WebPushSenderPort.kt
 │   └─ service
+│       ├─ AccountRecoveryApplicationService.kt
+│       ├─ AdminBootstrapApplicationService.kt
+│       ├─ CommentNotificationApplicationService.kt
 │       ├─ EmailApplicationService.kt
 │       ├─ PushApplicationService.kt
 │       ├─ TermsApplicationService.kt
 │       ├─ UserApplicationService.kt
-│       └─ UserTermsApplicationService.kt
+│       └─ WithdrawalApplicationService.kt
 │
 ├─ domain
-│   ├─ model
-│   │   ├─ notification
-│   │   │   ├─ EmailMessage.kt
-│   │   │   └─ PushSubscription.kt
-│   │   ├─ provider
-│   │   │   ├─ Provider.kt
-│   │   │   └─ ProviderKey.kt
-│   │   ├─ terms
-│   │   │   ├─ Terms.kt
-│   │   │   ├─ TermType.kt
-│   │   │   └─ UserTermsAgreement.kt
-│   │   └─ user
-│   │       └─ User.kt
-│   └─ service
+│   └─ model
+│       ├─ notification
+│       │   ├─ EmailMessage.kt
+│       │   └─ PushSubscription.kt
+│       ├─ provider
+│       │   ├─ Provider.kt
+│       │   └─ ProviderKey.kt
+│       ├─ recovery
+│       │   └─ RecoveryCode.kt
+│       ├─ terms
+│       │   └─ Terms.kt
+│       └─ user
+│           ├─ AdminAccount.kt
+│           └─ User.kt
 │
-├─ infrastructure
-    ├─ config
-    │   ├─ OpenApiConfig.kt
-    │   ├─ UserModuleConfig.kt
-    │   ├─ email
-    │   │   ├─ AwsSesConfig.kt
-    │   │   ├─ AwsSesProperties.kt
-    │   │   ├─ EmailConfig.kt
-    │   │   └─ EmailProperties.kt
-    │   ├─ event
-    │   │   └─ UserTopicHandlersConfig.kt
-    │   ├─ jpa
-    │   │   └─ JpaAuditingConfig.kt
-    │   ├─ redis
-    │   │   ├─ AbstractRedisEventListener.kt
-    │   │   └─ RedisConfig.kt
-    │   └─ webpush
-    │       ├─ WebPushConfig.kt
-    │       └─ WebPushProperties.kt
-    └─ logging
+└─ infrastructure
+    └─ config
+        ├─ BackgroundTasks.kt
+        ├─ OpenApiConfig.kt
+        ├─ PasswordHashing.kt
+        ├─ UserModuleConfig.kt
+        ├─ admin
+        │   └─ AdminConfig.kt
+        ├─ amqp
+        │   └─ UserAmqpConfig.kt
+        ├─ email
+        │   ├─ AwsSesConfig.kt
+        │   ├─ EmailConfig.kt
+        │   ├─ EmailProperties.kt
+        │   └─ SesProperties.kt
+        ├─ event
+        │   ├─ UserEventsProperties.kt
+        │   └─ UserTopicHandlersConfig.kt
+        ├─ jpa
+        │   └─ JpaAuditingConfig.kt
+        ├─ notification
+        │   ├─ NotificationConfig.kt
+        │   └─ NotificationProperties.kt
+        ├─ recovery
+        │   ├─ RecoveryConfig.kt
+        │   └─ RecoveryProperties.kt
+        ├─ webpush
+        │   ├─ BouncyCastleRuntimeHints.kt
+        │   ├─ WebPushConfig.kt
+        │   └─ WebPushProperties.kt
+        └─ withdrawal
+            └─ WithdrawalProperties.kt

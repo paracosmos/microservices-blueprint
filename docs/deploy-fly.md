@@ -5,7 +5,7 @@
 | App | Exposure | Contents | Machine policy |
 |---|---|---|---|
 | `matoo-edge` | Public (`https://matoo-edge.fly.dev`) | Envoy: routing, JWT verification, `x-user-id` injection, CORS (`deploy/envoy`) | Stops when idle, starts on request |
-| `matoo-user` | Private (Flycast `matoo-user.flycast`) | REST :80 (members, sign-in, tokens, JWKS), Redis Streams consumer | One always on (keeps the consumer running) |
+| `matoo-user` | Private (Flycast `matoo-user.flycast`) | REST :80 (members, sign-in, tokens, JWKS), event consumer (RabbitMQ) | One always on (keeps the consumer running) |
 | `matoo-board` | Private (Flycast `matoo-board.flycast`) | REST :80 | Stops when idle |
 
 - Region: `nrt` (Tokyo). fly has no Seoul region.
@@ -43,7 +43,7 @@ In a local Docker 256MB limit the native images start in under a second. On a fl
 | 512MB (reference) | 8 s | |
 
 - Decision: 256MB native, startup time accepted. The services only need to serve once started. The health checks wait 180 s (`grace_period`), and `fly deploy` waits up to 10 minutes.
-- board stops when idle. The request that wakes it waits: the edge retries board for up to 150 s (`ENVOY_BOARD_TIMEOUT`, retry on 502/503 and refused connections).
+- board stops when idle. The request that wakes it waits: the edge retries board for up to 150 s (`ENVOY_BOARD_TIMEOUT`). Reads retry on 502/503 and refused connections; writes retry only when board never got them, so a write that wakes board can get Fly Proxy's 502/503 and the client retries it.
 - Limit (trial account): fly stops every machine after 5 minutes on a trial account. user then serves for about 80 s per 5 minutes before it is stopped and starts again. Add a payment method to lift the limit; then user stays up.
 - With the Alloy sidecar in the same 256MB machine, board had not started after 5 minutes. Native mode therefore sends telemetry directly (`FLY_TELEMETRY` is overridden), and a machine left from sidecar mode is replaced on the next deploy.
 
@@ -67,8 +67,9 @@ The images are kept as run artifacts for 7 days. To deploy them from your own ma
 
 1. `brew install flyctl`, then `fly auth login`. To deploy to a fly account other than the Rust services' account, put that account's `fly tokens create org` value in `FLY_API_TOKEN` in `.env.fly`, quoted. The script uses that token instead of the signed-in account (since 2026-12-10 the Rust and Kotlin repositories use separate fly accounts, because of the trial's three-machine limit)
 2. Two Supabase projects (user, board) in the Tokyo region. Session pooler (5432) connection details.
-3. A free Redis Cloud database (Tokyo recommended).
-4. Copy `.env.fly.sample` to `.env.fly` and fill it in. `.env.fly` and `.keys/` are not committed.
+3. A free Redis Cloud database (Tokyo recommended). It holds sessions, sign-in counts and recovery codes.
+4. A free CloudAMQP instance (Seoul or Tokyo). Its AMQP URL (`AMQP_URL`) is the event broker.
+5. Copy `.env.fly.sample` to `.env.fly` and fill it in. `.env.fly` and `.keys/` are not committed.
 
 `.env.fly` has the same keys, in the same order, as the Rust repository's; only `FLY_APP_PREFIX` differs. `scripts/fly/deploy.sh` turns them into each service's environment, with the Rust services' names (`scripts/lib/spring-env.sh`), and puts them in fly secrets.
 
@@ -76,21 +77,24 @@ The images are kept as run artifacts for 7 days. To deploy them from your own ma
 |---|---|
 | `USER_DATABASE_URL`, `BOARD_DATABASE_URL` (`postgres://`) | `APP__DATABASE__URL`, with `currentSchema=<prefix>_user` or `<prefix>_board` added |
 | `REDIS_URL` | `APP__EVENTS__REDIS__URL` |
+| `EVENTS_PROVIDER` (`rabbitmq` by default, or `redis`) | `APP__EVENTS__PROVIDER` |
+| `AMQP_URL` (`amqps://`) | `APP__EVENTS__AMQP__URL`, split into `spring.rabbitmq.*` by `AppEnvironment`; required with `rabbitmq` |
 | `APP__AUTH__JWT__PRIVATE_KEY_PEM` (optional, one line with `\n`) | As it is. Empty: generated once in `.keys/` (`scripts/gen-jwt-keys.sh`, the same script as Rust). Set it for the workflow, where `.keys/` does not persist, or every deploy signs everyone out |
-| `APP__AUTH__OAUTH__GOOGLE__*`, `APP__AUTH__OAUTH__APPLE__*` | As they are (user) |
+| `APP__AUTH__OAUTH__GOOGLE__*`, `APP__AUTH__OAUTH__GITHUB__*` | As they are (user) |
 | `OTLP_ENDPOINT`, `OTLP_AUTHORIZATION` | Sidecar: `GRAFANA_OTLP_*` for Alloy only. Direct: `APP__TELEMETRY__OTLP__*`. Sampling 1.0 |
 | `OPENSEARCH_URL` | `APP__TELEMETRY__LOG__OPENSEARCH__URL`, retention 3 days |
 | (from the keys above) | `APP__TELEMETRY__LOG__SINK`: stdout, plus otlp and opensearch when set |
 | `SENTRY_DSN` | `APP__TELEMETRY__SENTRY__DSN` |
-| `APP__MAIL__ENABLED`, `GMAIL_*`, `SES_FROM`, `AWS_SES_*` | As they are (user) |
-| `APP__PUSH__ENABLED`, `VAPID_*` | As they are (user) |
-| `APP__STORAGE__ENABLED`, `SUPABASE_SERVICE_ROLE`, `AWS_S3_*` | As they are (board) |
+| `APP__MAIL__ENABLED`, `GMAIL_*`, `SES_FROM`, `AWS_SES_*`, `APP__NOTIFICATION__POST_URL_BASE` | As they are (user) |
+| `APP__PUSH__ENABLED`, `APP__PUSH__SUBJECT`, `VAPID_*` | As they are (user) |
+| `APP__STORAGE__*`, `APP__SEARCH__*` | As they are (board) |
+| `APP__ADMIN__JOB_TOKEN` | As it is (user and board: the internal operations API) |
 
 - The services read `APP_PROFILE`, `APP__DATABASE__URL` and `APP__EVENTS__REDIS__URL` themselves (`core/.../support/env/AppEnvironment.kt`), as the Rust services do. Without `APP_PROFILE` a service does not start.
-- A feature only one runtime has keeps its keys in both files, behind a flag that is off by default. Mail, web push and file storage are implemented here only; the Rust services ignore those keys.
-- Sign-in with Google and Apple is off unless `APP__AUTH__OAUTH__<PROVIDER>__ENABLED=true`; a disabled provider answers 404. An enabled provider with a missing key stops user at startup.
-- The flags are read at runtime, not as bean conditions: a native image fixes bean conditions at build time.
-- With separate schemas, this repository can share the Rust services' databases. The Redis stream names differ too (Rust `board.events`, this repository `comment.created`).
+- A feature only one runtime has keeps its keys in both files, behind a flag that is off by default. Mail and web push go to user in both; the SES keys are not used to send by either yet.
+- Sign-in with Google and GitHub is off unless `APP__AUTH__OAUTH__<PROVIDER>__ENABLED=true`; a disabled provider answers 404. An enabled provider with a missing key stops user at startup.
+- The flags, and the storage provider, are read at runtime, not as bean conditions: a native image fixes bean conditions at build time.
+- With separate schemas, this repository can share the Rust services' databases.
 
 ## Deploy
 
@@ -108,7 +112,17 @@ What the script does:
 2. Converts the `.env.fly` keys as in the table above and runs `fly secrets import --stage` per service (applied on the next deploy). Empty values are skipped
 3. user and board get private addresses only, with `--no-public-ips --flycast`, and the machine memory of the image mode (`--vm-memory`). Flyway runs the database migrations when each service starts
 4. With `FLY_TELEMETRY=sidecar` (the default when `OTLP_ENDPOINT` is set), user and board run as multi-container Machines with Grafana Alloy (`deploy/fly/alloy/config.alloy`); see Observability
-5. The edge renders its Envoy config with `scripts/envoy/render.sh`. The upstreams are `<prefix>-user.flycast` and `<prefix>-board.flycast`, CORS comes from `CORS_ALLOWED_ORIGINS`. The config is baked into the image and deployed. user publishes the public key as JWKS, so the edge holds no secret
+5. The edge renders its Envoy config with `scripts/envoy/render.sh`. The upstreams are `<prefix>-user.flycast` and `<prefix>-board.flycast`, CORS comes from `CORS_ALLOWED_ORIGINS`. The config is baked into the image and deployed. COMPROMISE: with `EDGE_CLIENT_SECRET` set (per-user rate limits behind a front end, [runbook](runbook.md)), that secret is plain text in the edge image, since a static Envoy config cannot read the environment; only the fly organization can pull the image. user publishes the public key as JWKS, so the edge holds no signing key
+
+## Scheduled purge
+
+fly.io has no CronJob, so `.github/workflows/purge-withdrawn.yml` deletes members past the withdrawal retention every day (runbook 3-5). It uses the same `ENV_FLY` secret as the image workflow, with `FLY_API_TOKEN` and `APP__ADMIN__JOB_TOKEN` set:
+
+```sh
+gh secret set ENV_FLY < .env.fly
+```
+
+COMPROMISE: one secret carries every fly setting, so the repository's settings stay one file. A tighter setup keeps only an app-scoped token (`fly tokens create deploy -a <prefix>-user`) and the job token as separate secrets.
 
 ## Check
 
@@ -140,6 +154,8 @@ The same telemetry modes as the Rust repository (`FLY_TELEMETRY` in `.env.fly`):
 
 ## Known limits
 
+- CloudAMQP's free plan (Loyal Lemming) runs LavinMQ, not RabbitMQ: AMQP 0-9-1 with TLS, but no quorum queues, so the fly profile sets `events.amqp.queue-type: classic`. Limits: 40 connections, 200 queues, 20,000 queued messages and 2 million messages a month ([pricing](https://www.cloudamqp.com/pricing)). Each user and board machine holds one connection (Spring AMQP's cached connection), and the topology uses two queues per consumer group plus a dead-letter queue per stream, eight in all (`board.events` for user and for board's search indexer, `user.events` for board). A RabbitMQ plan only changes the URL and the queue type.
+- Each consumer declares its queues: user's for `board.events`, board's for `user.events`, and with search on, board's indexer's for `board.events`. Until a consumer has run once, the broker returns the other service's events as unroutable and they wait in that service's outbox (no loss; a warning each second). board stops when idle; member events then wait in its queue and apply when it starts. Switching a running system from Redis Streams does not move entries still pending in the old stream: let user drain them first, or keep `EVENTS_PROVIDER=redis`.
 - The free Redis Cloud plan has no TLS (a trade-off). Turn TLS on after moving to a paid plan or ElastiCache.
 - The Supabase connection uses `sslmode=require` (encrypted, certificate not verified).
 - board has a cold-start delay on the first request (about 50 s in 256MB); the edge waits for it.

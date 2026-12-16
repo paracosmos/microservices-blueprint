@@ -1,28 +1,83 @@
 package com.matoo.user.adapter.out.persistence.terms
 
-import com.matoo.user.application.port.out.TermsQueryPort
-import com.matoo.user.domain.model.terms.TermType
+import com.matoo.core.util.CoreUtil
+import com.matoo.user.application.port.out.TermsPort
+import com.matoo.user.domain.model.terms.ConsentAction
+import com.matoo.user.domain.model.terms.ConsentRecord
 import com.matoo.user.domain.model.terms.Terms
+import com.matoo.user.domain.model.terms.TermsKind
+import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Component
+import java.time.Instant
 
 @Component
 class TermsPersistenceAdapter(
-    private val termsJpaRepository: TermsJpaRepository,
-) : TermsQueryPort {
-    override fun findLatestByType(type: TermType): Terms? =
-        termsJpaRepository.findFirstByTypeOrderByCreatedAtDesc(type)?.let(TermsMapper::toDomain)
+    private val terms: TermsJpaRepository,
+    private val consents: TermsConsentJpaRepository,
+) : TermsPort {
+    override fun inEffect(now: Instant): List<Terms> =
+        terms
+            .findAllByEffectiveAtLessThanEqualOrderByEffectiveAtDesc(now)
+            .distinctBy { it.kind }
+            .map(::toDomain)
 
-    override fun findAllByType(type: TermType): List<Terms> =
-        termsJpaRepository.findAllByTypeOrderByCreatedAtDesc(type).map(TermsMapper::toDomain)
+    override fun versions(kind: TermsKind): List<Terms> = terms.findAllByKindOrderByEffectiveAtDesc(kind.name).map(::toDomain)
 
-    override fun findLatestByTypes(types: List<TermType>): Map<TermType, Terms> =
-        // TermType is a small enum, so reading only the latest row per type is the most efficient.
-        // (Loading the whole history with an IN query and discarding it gets slower as versions pile up.)
-        types
-            .distinct()
-            .mapNotNull { type ->
-                termsJpaRepository
-                    .findFirstByTypeOrderByCreatedAtDesc(type)
-                    ?.let { type to TermsMapper.toDomain(it) }
-            }.toMap()
+    override fun latestConsents(
+        userId: String,
+        termsIds: Collection<String>,
+    ): List<ConsentRecord> =
+        if (termsIds.isEmpty()) {
+            emptyList()
+        } else {
+            consents
+                .findAllByUserIdAndTermsIdInOrderBySeqDesc(userId, termsIds)
+                .distinctBy { it.termsId }
+                .map(::toDomain)
+        }
+
+    override fun history(
+        userId: String,
+        page: Int,
+        size: Int,
+    ): Pair<List<ConsentRecord>, Long> =
+        consents.findAllByUserIdOrderBySeqDesc(userId, PageRequest.of(page, size)).map(::toDomain) to
+            consents.countByUserId(userId)
+
+    override fun lastSeq(userId: String): Long = consents.lastSeq(userId)
+
+    override fun append(
+        userId: String,
+        lastSeq: Long,
+        entries: List<Pair<String, ConsentAction>>,
+        at: Instant,
+    ) {
+        consents.saveAllAndFlush(
+            entries.mapIndexed { i, (termsId, action) ->
+                TermsConsentEntity(
+                    id = CoreUtil.generateId(),
+                    userId = userId,
+                    seq = lastSeq + i + 1,
+                    termsId = termsId,
+                    action = action.value,
+                    occurredAt = at,
+                )
+            },
+        )
+    }
+
+    private fun toDomain(e: TermsEntity) =
+        Terms(
+            id = e.id,
+            kind = TermsKind.valueOf(e.kind),
+            version = e.version,
+            title = e.title,
+            content = e.content,
+            contentUrl = e.contentUrl,
+            required = e.required,
+            effectiveAt = e.effectiveAt,
+        )
+
+    private fun toDomain(e: TermsConsentEntity) =
+        ConsentRecord(termsId = e.termsId, action = ConsentAction.parse(e.action), occurredAt = e.occurredAt)
 }

@@ -1,34 +1,38 @@
 package com.matoo.user.adapter.out.persistence.terms
 
-import com.matoo.user.domain.model.terms.TermType
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
-import jakarta.persistence.EnumType
-import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
-import jakarta.persistence.Lob
 import jakarta.persistence.Table
-import org.springframework.data.annotation.CreatedDate
+import jakarta.persistence.UniqueConstraint
+import org.hibernate.annotations.Immutable
 import java.time.Instant
 
+/** A published terms version; operators insert rows with SQL and never update them. */
 @Entity
-@Table(name = "terms")
+@Immutable
+@Table(
+    name = "terms",
+    uniqueConstraints = [UniqueConstraint(columnNames = ["kind", "version"]), UniqueConstraint(columnNames = ["kind", "effective_at"])],
+)
 class TermsEntity(
     @Id
-    @Column(name = "terms_id", length = 26, nullable = false)
-    var termsId: String,
-    @Enumerated(EnumType.STRING)
-    @Column(name = "type", length = 50, nullable = false)
-    var type: TermType,
+    @Column(name = "id", length = 36, nullable = false)
+    val id: String,
+    @Column(name = "kind", length = 20, nullable = false)
+    val kind: String,
+    @Column(name = "version", length = 20, nullable = false)
+    val version: String,
     @Column(name = "title", length = 200, nullable = false)
-    var title: String,
-    //    @Lob
+    val title: String,
     @Column(name = "content", nullable = false, columnDefinition = "TEXT")
-    var content: String,
+    val content: String,
     @Column(name = "content_url", length = 500)
-    var contentUrl: String? = null,
+    val contentUrl: String?,
     @Column(name = "required", nullable = false)
-    var required: Boolean = false,
-    @Column(name = "created_at", nullable = false, updatable = false)
-    var createdAt: Instant? = null,
+    val required: Boolean,
+    @Column(name = "effective_at", nullable = false)
+    val effectiveAt: Instant,
+    @Column(name = "created_at", nullable = false)
+    val createdAt: Instant,
 )

@@ -2,13 +2,15 @@ package com.matoo.board.application.service.post
 
 import com.matoo.board.application.port.out.CommentCommandPort
 import com.matoo.board.application.port.out.PostCommandPort
-import com.matoo.board.application.port.out.PostQueryPort
+import com.matoo.board.application.port.out.PostLoadPort
 import com.matoo.board.domain.model.Comment
 import com.matoo.board.domain.model.Post
-import com.matoo.board.testsupport.NoopTxExecutor
+import com.matoo.board.testsupport.FakeMemberPort
 import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
+import com.matoo.core.testsupport.FakeOutboxPort
+import com.matoo.core.testsupport.NoopTxExecutor
 import kotlinx.coroutines.runBlocking
 import java.time.Instant
 import kotlin.test.Test
@@ -25,7 +27,7 @@ import kotlin.test.assertNull
 class PostServiceCascadeDeleteTest {
     private class FakePostPorts(
         private val stored: Post?,
-    ) : PostQueryPort,
+    ) : PostLoadPort,
         PostCommandPort {
         var deletedId: IdType? = null
 
@@ -33,8 +35,9 @@ class PostServiceCascadeDeleteTest {
 
         override fun save(data: Post): Post = data
 
-        override fun deleteById(id: IdType) {
+        override fun deleteById(id: IdType): Boolean {
             deletedId = id
+            return true
         }
     }
 
@@ -64,7 +67,7 @@ class PostServiceCascadeDeleteTest {
     private fun service(
         post: FakePostPorts,
         comment: FakeCommentCommandPort,
-    ) = PostService(post, post, comment, NoopTxExecutor())
+    ) = PostService(post, post, comment, FakeMemberPort(), FakeOutboxPort(), NoopTxExecutor())
 
     @Test
     fun `delete by the owner soft-deletes the post and cascades to its comments`() {

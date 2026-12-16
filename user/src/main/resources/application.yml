@@ -5,6 +5,19 @@ spring:
   lifecycle:
     timeout-per-shutdown-phase: 30s
 
+  rabbitmq:
+    # APP__EVENTS__AMQP__URL sets host, port, credentials, virtual host and TLS (AppEnvironment),
+    # which win over these throwaway local values (deploy/compose/dev.yml).
+    host: localhost
+    port: 5672
+    username: blueprint
+    password: blueprint
+    # Publisher confirms and returns: a publish counts only once the broker stored and routed it.
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+
   data:
     redis:
       # APP__EVENTS__REDIS__URL sets spring.data.redis.url (AppEnvironment), which wins over these.
@@ -16,7 +29,9 @@ spring:
     # url, username and password come from APP__DATABASE__URL (AppEnvironment).
     driver-class-name: org.postgresql.Driver
     hikari:
-      maximum-pool-size: 2
+      maximum-pool-size: ${APP__DATABASE__MAX_CONNECTIONS:5}
+      # Opens connections on demand, like the Rust pool, instead of holding all of them.
+      minimum-idle: 1
 
   flyway:
     default-schema: public
@@ -52,20 +67,32 @@ spring:
           timeout: 5000
           writetimeout: 5000
 
-# API docs are hidden by default (including prod) and enabled only in the local profile.
+# API docs are off by default and on only in the local profile (the local section at the end of this file).
 springdoc:
   api-docs:
     enabled: false
   swagger-ui:
     enabled: false
 
-# Web push. Off by default (APP__PUSH__ENABLED): sends are skipped.
+# No default admin (runbook: Admin accounts). The bootstrap pair is read from the environment as written.
+admin:
+  # On for the local profile (document below); any other profile refuses to start with it on.
+  local-seed: ${APP__ADMIN__LOCAL_SEED:false}
+  # Bearer token of the internal operations API (/internal/v1/users/purge-withdrawn); empty turns it off.
+  job-token: ${APP__ADMIN__JOB_TOKEN:}
+
+# Withdrawn members can restore their account for this many days; then the purge deletes them.
+retention:
+  withdrawn-member-days: ${APP__RETENTION__WITHDRAWN_MEMBER_DAYS:30}
+
+# Web push. Off by default (APP__PUSH__ENABLED): the service only logs that it would send.
 webpush:
   enabled: ${APP__PUSH__ENABLED:false}
   vapid:
     public-key: ${VAPID_PUBLIC_KEY:}
     private-key: ${VAPID_PRIVATE_KEY:}
-    subject: "mailto:admin@matoo.com"
+    # Contact the push services may use (RFC 8292): a mailto: or https:// URI.
+    subject: ${APP__PUSH__SUBJECT:mailto:admin@example.com}
 
 # Sign-in and token issuance (auth module, runs in this service).
 # The edge proxy verifies access tokens with /.well-known/jwks.json and checks
@@ -89,8 +116,21 @@ auth:
   sign-in:
     max-failures: ${APP__AUTH__SIGN_IN__MAX_FAILURES:5}
     window-secs: ${APP__AUTH__SIGN_IN__WINDOW_SECS:900}
+  # Two-step sign-in with TOTP (RFC 6238, authenticator apps). Off unless enabled; enabled
+  # without a 32-byte key (openssl rand -base64 32) stops the service at startup.
+  mfa:
+    enabled: ${APP__AUTH__MFA__ENABLED:false}
+    encryption-key: ${APP__AUTH__MFA__ENCRYPTION_KEY:}
+    # Version of encryption-key, stored with every secret it seals (1 to 32767).
+    key-version: ${APP__AUTH__MFA__KEY_VERSION:1}
+    # Retired keys that still open older secrets until reencrypt-totp has run: "<version>:<key>,...".
+    previous-keys: ${APP__AUTH__MFA__PREVIOUS_KEYS:}
+    # The name authenticator apps show next to the account.
+    issuer: ${APP__AUTH__MFA__ISSUER:Blueprint}
+    challenge-secs: ${APP__AUTH__MFA__CHALLENGE_SECS:300}
+    enroll-secs: ${APP__AUTH__MFA__ENROLL_SECS:600}
 
-# Sign-in with Google and Apple: the Rust services' names (APP__AUTH__OAUTH__*).
+# Sign-in with Google and GitHub: the Rust services' names (APP__AUTH__OAUTH__*).
 # Off unless enabled; a disabled provider answers 404.
 google:
   oauth:
@@ -100,15 +140,12 @@ google:
     client-secret: ${APP__AUTH__OAUTH__GOOGLE__CLIENT_SECRET:}
     redirect: ${APP__AUTH__OAUTH__GOOGLE__REDIRECT_URI:}
 
-apple:
+github:
   oauth:
-    enabled: ${APP__AUTH__OAUTH__APPLE__ENABLED:false}
-    team-id: ${APP__AUTH__OAUTH__APPLE__TEAM_ID:}
-    key-id: ${APP__AUTH__OAUTH__APPLE__KEY_ID:}
-    client-id: ${APP__AUTH__OAUTH__APPLE__CLIENT_ID:}
-    # The .p8 key (PKCS#8 EC PEM), one line with literal \n.
-    private-key: ${APP__AUTH__OAUTH__APPLE__PRIVATE_KEY_PEM:}
-    redirect: ${APP__AUTH__OAUTH__APPLE__REDIRECT_URI:}
+    enabled: ${APP__AUTH__OAUTH__GITHUB__ENABLED:false}
+    client-id: ${APP__AUTH__OAUTH__GITHUB__CLIENT_ID:}
+    client-secret: ${APP__AUTH__OAUTH__GITHUB__CLIENT_SECRET:}
+    redirect: ${APP__AUTH__OAUTH__GITHUB__REDIRECT_URI:}
 
 server:
   port: 8082
@@ -132,16 +169,37 @@ aws:
     region: ap-northeast-2
 
 # Withdrawn account recovery code policy. Codes live in Redis with a TTL (no schema or Flyway).
+# Same keys and defaults as the Rust services (APP__RECOVERY__*).
 recovery:
-  code-length: ${RECOVERY_CODE_LENGTH:8}
-  ttl-seconds: ${RECOVERY_CODE_TTL_SECONDS:600}
-  max-attempts: ${RECOVERY_MAX_ATTEMPTS:5}
+  code-length: ${APP__RECOVERY__CODE_LENGTH:8}
+  ttl-seconds: ${APP__RECOVERY__TTL_SECS:600}
+  max-attempts: ${APP__RECOVERY__MAX_ATTEMPTS:5}
+  # A new code for the same email waits this long (one mail a minute).
+  cooldown-seconds: ${APP__RECOVERY__COOLDOWN_SECS:60}
 
 # Base URL for post links in comment notification emails.
 notification:
-  post-url-base: ${NOTIFICATION_POST_URL_BASE:https://matoo.app}
+  post-url-base: ${APP__NOTIFICATION__POST_URL_BASE:http://localhost:3000}
+
+# Broker (the same keys as the Rust user service). Redis keeps sessions, sign-in counts and
+# recovery codes with either provider.
+events:
+  # Broker: rabbitmq (AMQP: RabbitMQ, or LavinMQ on CloudAMQP) or redis (Redis Streams).
+  provider: ${APP__EVENTS__PROVIDER:rabbitmq}
+  amqp:
+    # quorum on RabbitMQ; classic on brokers without quorum queues (LavinMQ).
+    queue-type: ${APP__EVENTS__AMQP__QUEUE_TYPE:quorum}
+    prefetch: ${APP__EVENTS__AMQP__PREFETCH:16}
+  redis:
+    stream-max-len: ${APP__EVENTS__REDIS__STREAM_MAX_LEN:10000}
+  relay-interval-ms: ${APP__EVENTS__RELAY_INTERVAL_MS:1000}
+  outbox-retention-days: ${APP__EVENTS__OUTBOX_RETENTION_DAYS:7}
 
 management:
+  # Readiness follows the Rust services (database only): the broker clients reconnect on their own.
+  health:
+    rabbit:
+      enabled: false
   endpoints:
     web:
       exposure:
@@ -160,15 +218,14 @@ management:
           include: livenessState
         readiness:
           include: readinessState
-  # Tracer/Propagator beans stay present; sampling 0.0 means no spans are exported,
-  # so no collector is required. The deploy scripts set the rate to 1.0 when
-  # APP__TELEMETRY__OTLP__ENDPOINT is set (the same names as the Rust services).
+  # Tracer/Propagator beans stay present. Without APP__TELEMETRY__OTLP__ENDPOINT the
+  # rate is 0.0 (AppEnvironment), so no spans are exported and no collector is needed.
   tracing:
     sampling:
-      probability: ${TRACING_SAMPLE_RATE:0.0}
+      probability: ${APP__TELEMETRY__OTLP__SAMPLE_RATIO:1.0}
   # The endpoint keys must exist at build time: a native image fixes the
   # auto-configuration conditions then. Log records go out only when the
-  # endpoint is set (TelemetryAppenders).
+  # endpoint is set and APP__TELEMETRY__LOG__SINK includes otlp (TelemetryAppenders).
   # Metrics stay on /actuator/prometheus, like the Rust services: no OTLP metrics.
   otlp:
     metrics:
@@ -187,3 +244,19 @@ management:
           endpoint: ${APP__TELEMETRY__OTLP__ENDPOINT:http://localhost:4318}/v1/logs
           headers:
             Authorization: ${APP__TELEMETRY__OTLP__HEADERS__AUTHORIZATION:}
+
+---
+# Local profile.
+spring:
+  config:
+    activate:
+      on-profile: local
+# Local-only compromise: seed admin@example.com into an empty database, password printed once to stderr.
+admin:
+  local-seed: ${APP__ADMIN__LOCAL_SEED:true}
+# API docs (/v3/api-docs, /swagger-ui.html) on the service port; the edge does not route them.
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true

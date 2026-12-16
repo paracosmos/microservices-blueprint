@@ -1,0 +1,329 @@
+package com.matoo.board.adapter.`in`.web
+
+import com.matoo.board.application.model.CommentView
+import com.matoo.board.application.model.Page
+import com.matoo.board.application.model.PostView
+import com.matoo.board.application.port.`in`.BoardQueryUseCase
+import com.matoo.board.application.port.`in`.CommentUseCase
+import com.matoo.board.application.port.`in`.PostSearchUseCase
+import com.matoo.board.application.port.`in`.PostUseCase
+import com.matoo.core.constant.TraceConstants
+import com.matoo.core.support.exception.DomainException
+import com.matoo.core.support.exception.ErrorCode
+import com.matoo.core.support.exception.GlobalExceptionHandler
+import com.matoo.core.support.query.DateRange
+import org.springframework.http.MediaType
+import org.springframework.test.web.reactive.server.WebTestClient
+import java.time.Instant
+import java.time.LocalDate
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+/** HTTP shape of the posts API: status codes, JSON field names and epoch-ms times. */
+class PostControllerTest {
+    private val at = Instant.ofEpochMilli(1_700_000_000_000)
+    private val post = PostView(id = "p-1", authorId = "u-1", authorNickname = "kim", title = "t", content = "c", createdAt = at)
+
+    // What the query side returns; the fake commands write here, as the shared database would.
+    private val views = mutableMapOf(post.id to post)
+    private val commentViews = mutableMapOf("c-1" to CommentView("c-1", "p-1", "u-2", null, "nice", at))
+    private var lastRange: DateRange? = null
+    private var deleted: Pair<String, String>? = null
+
+    private val queries =
+        object : BoardQueryUseCase {
+            override suspend fun listPosts(
+                page: Int,
+                size: Int,
+                createdAt: DateRange?,
+            ): Page<PostView> = Page(listOf(post), page, Page.sizeFor(page, size), 1).also { lastRange = createdAt }
+
+            override suspend fun getPost(postId: String): PostView = views.getValue(postId)
+
+            override suspend fun getComment(commentId: String): CommentView = commentViews.getValue(commentId)
+
+            override suspend fun listComments(
+                postId: String,
+                page: Int,
+                size: Int,
+            ): Page<CommentView> = Page(commentViews.values.filter { it.postId == postId }, page, 20, 1)
+        }
+
+    private val posts =
+        object : PostUseCase {
+            override suspend fun create(
+                userId: String,
+                title: String,
+                content: String,
+            ): String {
+                views["p-2"] = post.copy(id = "p-2", authorId = userId, authorNickname = null, title = title)
+                return "p-2"
+            }
+
+            override suspend fun update(
+                postId: String,
+                userId: String,
+                title: String,
+                content: String,
+            ) {
+                views[postId] = views.getValue(postId).copy(title = title)
+            }
+
+            override suspend fun delete(
+                postId: String,
+                userId: String,
+            ) {
+                deleted = postId to userId
+            }
+        }
+
+    private val comments =
+        CommentUseCase { postId, userId, content ->
+            commentViews["c-9"] = CommentView("c-9", postId, userId, null, content, at)
+            "c-9"
+        }
+
+    private var searchDown = false
+
+    private val search =
+        object : PostSearchUseCase {
+            override suspend fun search(
+                text: String,
+                page: Int,
+                size: Int,
+            ): Page<PostView> {
+                if (searchDown) throw DomainException(ErrorCode.SERVICE_UNAVAILABLE, "search is unavailable")
+                return Page(listOf(post.copy(title = text)), page, Page.sizeFor(0, size), 1)
+            }
+        }
+
+    private val client =
+        WebTestClient
+            .bindToController(PostController(queries, posts, comments, search))
+            .controllerAdvice(GlobalExceptionHandler())
+            .build()
+
+    @Test
+    fun `list is a page of posts with author and epoch-ms time`() {
+        client
+            .get()
+            .uri("/api/v1/posts")
+            .exchange()
+            .expectStatus()
+            .isOk
+            .expectBody()
+            .jsonPath("$.items[0].id")
+            .isEqualTo("p-1")
+            .jsonPath("$.items[0].authorId")
+            .isEqualTo("u-1")
+            .jsonPath("$.items[0].authorNickname")
+            .isEqualTo("kim")
+            .jsonPath("$.items[0].createdAt")
+            .isEqualTo(1_700_000_000_000)
+            .jsonPath("$.page")
+            .isEqualTo(0)
+            .jsonPath("$.size")
+            .isEqualTo(20)
+            .jsonPath("$.totalElements")
+            .isEqualTo(1)
+        assertNull(lastRange)
+    }
+
+    @Test
+    fun `dates become a range and bad paging is 400`() {
+        client
+            .get()
+            .uri("/api/v1/posts?from=2026-01-01")
+            .exchange()
+            .expectStatus()
+            .isOk
+        assertEquals(LocalDate.of(2026, 1, 1), lastRange?.from)
+
+        client
+            .get()
+            .uri("/api/v1/posts?size=101")
+            .exchange()
+            .expectStatus()
+            .isBadRequest
+        client
+            .get()
+            .uri("/api/v1/posts?size=abc")
+            .exchange()
+            .expectStatus()
+            .isBadRequest
+        client
+            .get()
+            .uri("/api/v1/posts?from=2026-02-01&to=2026-01-01")
+            .exchange()
+            .expectStatus()
+            .isBadRequest
+    }
+
+    @Test
+    fun `a post and its comments are public`() {
+        client
+            .get()
+            .uri("/api/v1/posts/p-1")
+            .exchange()
+            .expectStatus()
+            .isOk
+            .expectBody()
+            .jsonPath("$.title")
+            .isEqualTo("t")
+        client
+            .get()
+            .uri("/api/v1/posts/p-1/comments")
+            .exchange()
+            .expectStatus()
+            .isOk
+            .expectBody()
+            .jsonPath("$.items[0].body")
+            .isEqualTo("nice")
+            .jsonPath("$.items[0].authorId")
+            .isEqualTo("u-2")
+    }
+
+    @Test
+    fun `a member creates a post with 201`() {
+        client
+            .post()
+            .uri("/api/v1/posts")
+            .header(TraceConstants.HEADER_USER_ID, "u-2")
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue("""{"title":"hello","content":"c"}""")
+            .exchange()
+            .expectStatus()
+            .isCreated
+            .expectBody()
+            .jsonPath("$.id")
+            .isEqualTo("p-2")
+            .jsonPath("$.authorId")
+            .isEqualTo("u-2")
+            .jsonPath("$.title")
+            .isEqualTo("hello")
+    }
+
+    @Test
+    fun `an edit answers with the post as now stored`() {
+        client
+            .put()
+            .uri("/api/v1/posts/p-1")
+            .header(TraceConstants.HEADER_USER_ID, "u-1")
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue("""{"title":"edited","content":"c"}""")
+            .exchange()
+            .expectStatus()
+            .isOk
+            .expectBody()
+            .jsonPath("$.title")
+            .isEqualTo("edited")
+            .jsonPath("$.authorNickname")
+            .isEqualTo("kim")
+    }
+
+    @Test
+    fun `a member comments with 201 and deletes with 204`() {
+        client
+            .post()
+            .uri("/api/v1/posts/p-1/comments")
+            .header(TraceConstants.HEADER_USER_ID, "u-2")
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue("""{"body":"nice"}""")
+            .exchange()
+            .expectStatus()
+            .isCreated
+            .expectBody()
+            .jsonPath("$.id")
+            .isEqualTo("c-9")
+            .jsonPath("$.body")
+            .isEqualTo("nice")
+            .jsonPath("$.authorNickname")
+            .doesNotExist()
+
+        client
+            .delete()
+            .uri("/api/v1/posts/p-1")
+            .header(TraceConstants.HEADER_USER_ID, "u-1")
+            .exchange()
+            .expectStatus()
+            .isNoContent
+            .expectBody()
+            .isEmpty
+        assertEquals("p-1" to "u-1", deleted)
+    }
+
+    @Test
+    fun `writes without a member are 401`() {
+        client
+            .post()
+            .uri("/api/v1/posts")
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue("""{"title":"t","content":"c"}""")
+            .exchange()
+            .expectStatus()
+            .isUnauthorized
+        client
+            .delete()
+            .uri("/api/v1/posts/p-1")
+            .exchange()
+            .expectStatus()
+            .isUnauthorized
+        client
+            .put()
+            .uri("/api/v1/posts/p-1")
+            .header(TraceConstants.HEADER_USER_ID, " ")
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue("""{"title":"t","content":"c"}""")
+            .exchange()
+            .expectStatus()
+            .isUnauthorized
+        assertNull(deleted)
+    }
+
+    @Test
+    fun `search is a page of posts with author nicknames, not taken for a post id`() {
+        client
+            .get()
+            .uri("/api/v1/posts/search?q=hello&size=5")
+            .exchange()
+            .expectStatus()
+            .isOk
+            .expectBody()
+            .jsonPath("$.items[0].id")
+            .isEqualTo("p-1")
+            .jsonPath("$.items[0].title")
+            .isEqualTo("hello")
+            .jsonPath("$.items[0].authorNickname")
+            .isEqualTo("kim")
+            .jsonPath("$.size")
+            .isEqualTo(5)
+    }
+
+    @Test
+    fun `an encoded spelling of the search path is not served`() {
+        client
+            .get()
+            .uri(java.net.URI.create("/api/v1/posts/%73earch?q=x"))
+            .exchange()
+            .expectStatus()
+            .isNotFound
+    }
+
+    @Test
+    fun `search without q is 400 and with the engine down is 503`() {
+        client
+            .get()
+            .uri("/api/v1/posts/search")
+            .exchange()
+            .expectStatus()
+            .isBadRequest
+        searchDown = true
+        client
+            .get()
+            .uri("/api/v1/posts/search?q=x")
+            .exchange()
+            .expectStatus()
+            .isEqualTo(503)
+    }
+}

@@ -1,9 +1,8 @@
 package com.matoo.auth.adapter.`in`.web.dto
 
 import io.swagger.v3.oas.annotations.media.Schema
-import jakarta.validation.constraints.Size
 
-/** Body of POST /api/v1/auth/oauth/{google,apple}. */
+/** Body of POST /api/v1/auth/oauth/{google,github}. */
 data class OAuthRequest(
     @field:Schema(description = "Authorization code issued by the provider", requiredMode = Schema.RequiredMode.REQUIRED)
     val code: String,
@@ -14,9 +13,8 @@ data class OAuthRequest(
     )
     val codeVerifier: String,
     @field:Schema(
-        description = "Apple sends the name only on the first sign-in, to the front end, which passes it on",
+        description = "Redirect URI that started the flow; must be one of the configured ones (exact match). Absent means the first one.",
         requiredMode = Schema.RequiredMode.NOT_REQUIRED,
     )
-    @field:Size(max = 50)
-    val name: String? = null,
+    val redirectUri: String? = null,
 )

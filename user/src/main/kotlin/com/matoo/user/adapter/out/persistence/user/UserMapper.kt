@@ -15,6 +15,7 @@ class UserMapper {
                 password = user.encodedPassword(),
                 name = user.name(),
                 createdAt = user.createdAt,
+                emailVerifiedAt = user.emailVerifiedAt(),
             )
         val providerEntities =
             user.providers().map {
@@ -39,6 +40,7 @@ class UserMapper {
             name = entity.name,
             createdAt = entity.createdAt,
             role = entity.role,
+            emailVerifiedAt = entity.emailVerifiedAt,
             providers =
                 entity.providers
                     .map { ProviderMapper.toDomain(it) }

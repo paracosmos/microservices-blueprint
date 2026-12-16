@@ -1,5 +1,6 @@
 package com.matoo.auth.adapter.out.oauth.google
 
+import com.matoo.auth.adapter.out.oauth.RedirectUris
 import com.matoo.auth.adapter.out.oauth.dto.GoogleIdTokenPayload
 import com.matoo.auth.adapter.out.oauth.dto.GoogleOAuthParams
 import com.matoo.auth.adapter.out.oauth.dto.GoogleTokenResponse
@@ -32,19 +33,23 @@ class GoogleOAuthStrategyAdapter(
     private val clientId: String,
     @param:Value("\${google.oauth.client-secret}")
     private val clientSecret: String,
-    @param:Value("\${google.oauth.redirect}")
-    private val redirect: String,
+    @Value("\${google.oauth.redirect}")
+    redirect: String,
 ) : OAuthStrategyPort {
     private val logger = LoggerFactory.getLogger(this::class.java)
 
     override val provider: OAuthProvider = OAuthProvider.GOOGLE
 
+    private val redirects = RedirectUris(redirect)
+
     override suspend fun fetchUserInfo(
         code: String,
         codeVerifier: String,
+        redirectUri: String?,
     ): OAuthUserInfo {
         // Off (APP__AUTH__OAUTH__GOOGLE__ENABLED=false): 404, as in the Rust services.
         if (!enabled) throw ResponseStatusException(HttpStatus.NOT_FOUND)
+        val redirect = redirects.resolve(redirectUri)
         // Token request to Google (code + verifier + secret)
         // A rejected code (expired, reused, wrong verifier) is the caller's problem: 401, as in Rust.
         val responseBody =
@@ -65,7 +70,16 @@ class GoogleOAuthStrategyAdapter(
                     .awaitBody<GoogleTokenResponse>()
             } catch (e: WebClientResponseException) {
                 if (!e.statusCode.is4xxClientError) throw e
-                logger.info("Google rejected the authorization code: {}", e.statusCode)
+                // The RFC 6749 section 5.2 error code tells why (invalid_grant: expired or reused code,
+                // or a redirect_uri or verifier unlike the authorization request's); error_description is
+                // free text and stays out of the log.
+                val error = runCatching { e.getResponseBodyAs(OAuthErrorBody::class.java)?.error }.getOrNull()
+                logger.info(
+                    "Google rejected the authorization code: {} {} (redirect_uri {})",
+                    e.statusCode,
+                    error,
+                    redirect,
+                )
                 throw ResponseStatusException(HttpStatus.UNAUTHORIZED)
             }
         return decodeIdToken(responseBody.idToken)
@@ -94,3 +108,8 @@ class GoogleOAuthStrategyAdapter(
         )
     }
 }
+
+/** The error answer of a token endpoint (RFC 6749 section 5.2), its code only. */
+private data class OAuthErrorBody(
+    val error: String? = null,
+)
