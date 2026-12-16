@@ -2,8 +2,8 @@ package com.matoo.auth.adapter.out.oauth
 
 import com.matoo.auth.application.port.out.OAuthClientPort
 import com.matoo.auth.application.port.out.OAuthStrategyPort
+import com.matoo.auth.domain.model.OAuthProvider
 import com.matoo.auth.domain.model.OAuthUserInfo
-import com.matoo.core.dto.OAuthProvider
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import org.springframework.stereotype.Component

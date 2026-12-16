@@ -8,9 +8,9 @@ import com.matoo.auth.application.port.out.SignInMethods
 import com.matoo.auth.domain.model.IssuedToken
 import com.matoo.auth.domain.model.MfaPending
 import com.matoo.auth.domain.model.OAuthOutcome
+import com.matoo.auth.domain.model.OAuthProvider
 import com.matoo.auth.domain.model.SessionTokens
 import com.matoo.auth.domain.model.SignInOutcome
-import com.matoo.core.dto.OAuthProvider
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.exception.GlobalExceptionHandler

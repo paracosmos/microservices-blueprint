@@ -1,6 +1,6 @@
 package com.matoo.auth.application.model
 
-import com.matoo.core.dto.OAuthProvider
+import com.matoo.auth.domain.model.OAuthProvider
 
 data class OAuthRequestModel(
     val code: String,

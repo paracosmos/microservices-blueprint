@@ -1,6 +1,7 @@
 package com.matoo.auth.application.service
 
 import com.matoo.auth.application.model.OAuthRequestModel
+import com.matoo.auth.application.model.OAuthSigninRequest
 import com.matoo.auth.application.port.`in`.AuthUseCase
 import com.matoo.auth.application.port.out.ExternalSignIn
 import com.matoo.auth.application.port.out.LinkResult
@@ -17,14 +18,13 @@ import com.matoo.auth.application.port.out.ThrottleKey
 import com.matoo.auth.application.port.out.TokenProviderPort
 import com.matoo.auth.domain.model.Member
 import com.matoo.auth.domain.model.OAuthOutcome
+import com.matoo.auth.domain.model.OAuthProvider
 import com.matoo.auth.domain.model.RotateResult
 import com.matoo.auth.domain.model.SessionTokens
 import com.matoo.auth.domain.model.SignInOutcome
 import com.matoo.auth.domain.service.AuthDomainService
 import com.matoo.auth.domain.service.PkceVerifier
 import com.matoo.core.constant.EmailType
-import com.matoo.core.dto.OAuthProvider
-import com.matoo.core.dto.user.OAuthSigninRequest
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.exception.TooManyRequestsException

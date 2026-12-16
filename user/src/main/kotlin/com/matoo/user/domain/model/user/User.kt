@@ -1,7 +1,6 @@
 package com.matoo.user.domain.model.user
 
 import com.matoo.core.constant.IdType
-import com.matoo.core.dto.OAuthProvider
 import com.matoo.user.domain.model.provider.Provider
 import com.matoo.user.domain.model.provider.ProviderKey
 import java.time.Instant
@@ -39,15 +38,15 @@ class User private constructor(
     }
 
     fun registerOAuth(
-        oauthProvider: OAuthProvider,
+        oauthProvider: ProviderKey,
         providerUid: String,
         providerName: String? = null,
         providerPicture: String? = null,
     ): Boolean {
+        require(oauthProvider != ProviderKey.LOCAL) { "local is not an OAuth provider" }
         var touched = false
 
-        val providerKey = ProviderKey.fromOAuthProvider(oauthProvider)
-        val provider = providers.firstOrNull { it.providerKey == providerKey }
+        val provider = providers.firstOrNull { it.providerKey == oauthProvider }
 
         if (provider == null) {
             providers.add(
@@ -72,14 +71,13 @@ class User private constructor(
      * member's own email, so the email is marked verified too.
      */
     fun linkOAuth(
-        oauthProvider: OAuthProvider,
+        oauthProvider: ProviderKey,
         providerUid: String,
         verifiesEmail: Boolean,
         providerName: String? = null,
         providerPicture: String? = null,
     ): LinkOutcome {
-        val key = ProviderKey.fromOAuthProvider(oauthProvider)
-        val existing = providers.firstOrNull { it.providerKey == key }
+        val existing = providers.firstOrNull { it.providerKey == oauthProvider }
         if (existing != null && existing.providerUid != providerUid) return LinkOutcome.PROVIDER_IN_USE
         registerOAuth(oauthProvider, providerUid, providerName, providerPicture)
         if (verifiesEmail) verifyEmail()

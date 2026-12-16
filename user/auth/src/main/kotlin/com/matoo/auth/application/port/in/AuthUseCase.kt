@@ -3,9 +3,9 @@ package com.matoo.auth.application.port.`in`
 import com.matoo.auth.application.model.OAuthRequestModel
 import com.matoo.auth.application.port.out.SignInMethods
 import com.matoo.auth.domain.model.OAuthOutcome
+import com.matoo.auth.domain.model.OAuthProvider
 import com.matoo.auth.domain.model.SessionTokens
 import com.matoo.auth.domain.model.SignInOutcome
-import com.matoo.core.dto.OAuthProvider
 
 interface AuthUseCase {
     /**

@@ -1,7 +1,7 @@
-package com.matoo.core.dto.user
+package com.matoo.auth.application.model
 
+import com.matoo.auth.domain.model.OAuthProvider
 import com.matoo.core.constant.EmailType
-import com.matoo.core.dto.OAuthProvider
 import jakarta.validation.Valid
 
 data class OAuthSigninRequest(

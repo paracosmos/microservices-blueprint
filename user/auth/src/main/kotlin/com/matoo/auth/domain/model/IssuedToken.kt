@@ -1,7 +1,5 @@
 package com.matoo.auth.domain.model
 
-import com.matoo.core.dto.OAuthProvider
-
 /** A token and its lifetime in seconds. */
 data class IssuedToken(
     val token: String,

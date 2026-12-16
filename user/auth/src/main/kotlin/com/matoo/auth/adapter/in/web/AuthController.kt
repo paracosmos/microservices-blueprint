@@ -10,10 +10,10 @@ import com.matoo.auth.application.model.OAuthRequestModel
 import com.matoo.auth.application.port.`in`.AuthUseCase
 import com.matoo.auth.domain.model.MfaPending
 import com.matoo.auth.domain.model.OAuthOutcome
+import com.matoo.auth.domain.model.OAuthProvider
 import com.matoo.auth.domain.model.SessionTokens
 import com.matoo.auth.domain.model.SignInOutcome
 import com.matoo.core.constant.TraceConstants
-import com.matoo.core.dto.OAuthProvider
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid

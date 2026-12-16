@@ -1,7 +1,6 @@
 package com.matoo.user.application.service
 
 import com.matoo.core.constant.IdType
-import com.matoo.core.dto.OAuthProvider
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.exception.requireStatus
@@ -108,7 +107,7 @@ class UserApplicationService(
     }
 
     override suspend fun signinOAuth(command: OAuthSigninCommand): OAuthSignin {
-        val key = ProviderKey.fromOAuthProvider(command.oauthProvider)
+        val key = command.oauthProvider
         val email = normalize(command.email)
         return try {
             signinOAuthTx(command, key, email)
@@ -180,7 +179,7 @@ class UserApplicationService(
         userId: IdType,
         command: OAuthSigninCommand,
     ): LinkOutcome {
-        val key = ProviderKey.fromOAuthProvider(command.oauthProvider)
+        val key = command.oauthProvider
         return try {
             txExecutor.tx {
                 val owner = userQueryPort.findByIdentity(key, command.providerUid)
@@ -229,21 +228,19 @@ class UserApplicationService(
 
     override suspend fun unlinkOAuth(
         userId: IdType,
-        provider: OAuthProvider,
-    ): UnlinkOutcome {
-        val key = ProviderKey.fromOAuthProvider(provider)
-        return txExecutor.tx {
+        provider: ProviderKey,
+    ): UnlinkOutcome =
+        txExecutor.tx {
             // The row lock makes check-then-delete atomic against another unlink of the same member.
             val user = if (userCommandPort.lockActive(userId)) userQueryPort.findById(userId) else null
             when {
                 user == null -> UnlinkOutcome.NOT_FOUND
-                key !in user.oauthProviders() -> UnlinkOutcome.NOT_LINKED
-                !user.canUnlink(key) -> UnlinkOutcome.LAST_METHOD
-                userCommandPort.unlinkIdentity(userId, key) -> UnlinkOutcome.REMOVED
+                provider !in user.oauthProviders() -> UnlinkOutcome.NOT_LINKED
+                !user.canUnlink(provider) -> UnlinkOutcome.LAST_METHOD
+                userCommandPort.unlinkIdentity(userId, provider) -> UnlinkOutcome.REMOVED
                 else -> UnlinkOutcome.NOT_LINKED
             }
         }
-    }
 
     override suspend fun findActive(userId: IdType): SigninQuery? = txExecutor.readTx { userQueryPort.findById(userId) }?.toQuery()
 
