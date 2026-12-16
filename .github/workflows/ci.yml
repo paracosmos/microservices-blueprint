@@ -58,3 +58,27 @@ jobs:
 
       - name: Build
         run: ./gradlew build
+
+  # The Helm chart lints and renders, with its defaults and with the values
+  # for small nodes (docs/deploy-k8s.md).
+  deploy-config:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Lint the chart
+        run: helm lint --strict deploy/helm/matoo
+
+      - name: Render the values for small nodes
+        run: |
+          render() {
+            helm template matoo deploy/helm/matoo --set 'gateway.xffTrustedCIDRs={10.0.0.0/24}' \
+              --set probes.timeoutSeconds=5 --set probes.startupFailureThreshold=300 \
+              --set strategy.type=Recreate --set gateway.envoyProxy.concurrency=1 "$@"
+          }
+          render > chart.yaml
+          for text in 'kind: EnvoyProxy' 'trustedCIDRs:' 'type: Recreate' 'timeoutSeconds: 5' 'failureThreshold: 300'; do
+            grep -q "$text" chart.yaml
+          done
+          ! render --set gateway.xffNumTrustedHops=1 2> /dev/null
