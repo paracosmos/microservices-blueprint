@@ -8,20 +8,17 @@ import com.matoo.core.event.EventsProperties
 import com.matoo.core.event.dto.EventDto
 import com.matoo.core.event.dto.EventStreams
 import com.matoo.core.event.redis.AbstractRedisEventListener
-import org.springframework.data.redis.connection.stream.MapRecord
 import org.springframework.data.redis.core.ReactiveRedisTemplate
-import org.springframework.data.redis.stream.StreamReceiver
 import org.springframework.stereotype.Component
 
 /** The search indexer on board.events with `events.provider: redis` and search on; idle otherwise. */
 @Component
 class BoardSearchRedisListener(
-    streamReceiver: StreamReceiver<String, MapRecord<String, String, String>>,
     redisTemplate: ReactiveRedisTemplate<String, String>,
     indexUseCase: PostIndexUseCase,
     events: EventsProperties,
     search: SearchProperties,
-) : AbstractRedisEventListener<EventDto>(streamReceiver, redisTemplate) {
+) : AbstractRedisEventListener<EventDto>(redisTemplate) {
     companion object {
         /** The indexer's consumer group, shared by every board instance. */
         const val GROUP = "board-search"

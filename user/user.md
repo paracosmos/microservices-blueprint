@@ -154,9 +154,6 @@ com.matoo.user
         ├─ recovery
         │   ├─ RecoveryConfig.kt
         │   └─ RecoveryProperties.kt
-        ├─ redis
-        │   ├─ AbstractRedisEventListener.kt
-        │   └─ RedisConfig.kt
         ├─ webpush
         │   ├─ BouncyCastleRuntimeHints.kt
         │   ├─ WebPushConfig.kt
