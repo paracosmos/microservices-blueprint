@@ -558,6 +558,7 @@ Outside the chart, `scripts/ci/check-services.sh` names what is missing:
 |---|---|
 | `<name>/`, `settings.gradle.kts` | The Gradle module ([AGENTS.md](../AGENTS.md)) |
 | `<name>/src/main/resources/db/migration/<name>/postgres/` | The Flyway SQL |
+| `<name>/contracts/`, `settings.gradle.kts` | Only when the service publishes events: the module `:<name>-contracts` with their names, payloads and sample JSON, like `board/contracts`. Other services depend on this module alone (`scripts/ci/check-core.sh`) |
 | `deploy/compose/dev.yml` | The service `<name>` |
 | `deploy/compose/initdb/01-init-databases.sql` | The role and the database |
 | `deploy/envoy/envoy.yaml.tmpl`, `scripts/envoy/render.sh` | The cluster `<name>` with `@<NAME>_HOST@` and `@<NAME>_PORT@`, and their defaults |

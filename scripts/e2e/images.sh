@@ -57,3 +57,28 @@ docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' matoo-e2e-user-1 mat
 # On a failure, the service logs show why (CI keeps nothing else).
 # shellcheck disable=SC2046 # one argument a service
 "$root/scripts/e2e/smoke.sh" || { compose logs --tail 80 $(scripts/services.sh); exit 1; }
+
+# Every event was published and consumed: no outbox row left, and the queues
+# (the retry and dead-letter ones too) stay empty. Queue counts lag by seconds,
+# so they must be empty several times in a row.
+sql() { compose exec -T postgres psql -U postgres -d "$1" -Atc "$2"; }
+left() {
+  for name in $(scripts/services.sh); do
+    [ -n "$(sql "$name" "select to_regclass('outbox_events')")" ] || continue
+    rows=$(sql "$name" 'select count(*) from outbox_events where published_at is null')
+    [ "$rows" = 0 ] || echo "unpublished by $name: ${rows:-unknown}"
+  done
+  compose exec -T rabbitmq rabbitmqctl -q list_queues name messages --no-table-headers |
+    awk '/\.events\./ { n++; if ($2 != 0) print "queue", $1, $2 } END { if (!n) print "no event queues" }'
+}
+quiet=0 start=$(date +%s)
+until [ "$quiet" -ge 5 ]; do
+  sleep 2
+  found=$(left)
+  if [ -z "$found" ]; then quiet=$((quiet + 1)); continue; fi
+  quiet=0
+  # Long enough for one retry, which waits 60 s.
+  # shellcheck disable=SC2046 # one argument a service
+  [ $(($(date +%s) - start)) -lt 120 ] || { printf 'FAIL events left\n%s\n' "$found"; compose logs --tail 80 $(scripts/services.sh); exit 1; }
+done
+echo "ok   every event published and consumed"

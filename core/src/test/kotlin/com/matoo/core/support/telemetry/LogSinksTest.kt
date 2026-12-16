@@ -19,14 +19,14 @@ class LogSinksTest {
 
     @Test
     fun `daily indices older than the retention are expired`() {
-        val appender = OpenSearchAppender("https://u:p%40ss@search.example.com", "user", 3)
+        val appender = OpenSearchAppender("https://u:p%40ss@search.example.com", "sample", 3)
         val today = LocalDate.of(2026, 12, 10)
 
-        assertEquals("logs-user-2026.12.10", appender.indexFor(today))
+        assertEquals("logs-sample-2026.12.10", appender.indexFor(today))
         assertEquals(
-            listOf("logs-user-2026.12.07"),
+            listOf("logs-sample-2026.12.07"),
             appender.expired(
-                listOf("logs-user-2026.12.07", "logs-user-2026.12.08", "logs-user-2026.12.10", "logs-board-2026.01.01"),
+                listOf("logs-sample-2026.12.07", "logs-sample-2026.12.08", "logs-sample-2026.12.10", "logs-other-2026.01.01"),
                 today,
             ),
         )
@@ -34,10 +34,10 @@ class LogSinksTest {
 
     @Test
     fun `bulk body puts an index action before each line`() {
-        val appender = OpenSearchAppender("http://localhost:9200", "board", 3)
+        val appender = OpenSearchAppender("http://localhost:9200", "sample", 3)
         val body = appender.bulkBody(listOf("""{"message":"a"}"""), LocalDate.of(2026, 1, 2))
 
-        assertEquals("{\"index\":{\"_index\":\"logs-board-2026.01.02\"}}\n{\"message\":\"a\"}\n", body)
+        assertEquals("{\"index\":{\"_index\":\"logs-sample-2026.01.02\"}}\n{\"message\":\"a\"}\n", body)
         assertEquals("\"a\\\"b\\nc\"", OpenSearchAppender.quote("a\"b\nc"))
     }
 
@@ -49,7 +49,7 @@ class LogSinksTest {
                 .LoggingEvent()
         event.loggerName = "io.opentelemetry.exporter.internal.http.HttpExporter"
         assertEquals(ch.qos.logback.core.spi.FilterReply.DENY, filter.decide(event))
-        event.loggerName = "com.matoo.user.Service"
+        event.loggerName = "com.matoo.sample.Service"
         assertEquals(ch.qos.logback.core.spi.FilterReply.NEUTRAL, filter.decide(event))
     }
 }

@@ -49,6 +49,9 @@ jobs:
       - name: Check the declared services
         run: scripts/ci/check-services.sh
 
+      - name: Keep service names out of core
+        run: scripts/ci/check-core.sh
+
       - name: Check the edge config
         run: scripts/ci/check-edge.sh
 

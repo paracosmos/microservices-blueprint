@@ -84,6 +84,17 @@ check "comment on the post" 201 \
 check "public comment list shows the comment" 1 \
   "$(curl -s "$edge/api/v1/posts/$post_id/comments" | jq '.totalElements' 2>/dev/null)"
 
+# board fills the author's name from user's member event, so it arrives a little later
+# (over 60 s after a failed delivery).
+tries=0 nickname=
+while [ "$tries" -lt 45 ]; do
+  nickname=$(curl -s "$edge/api/v1/posts/$post_id" | jq -r '.authorNickname' 2>/dev/null) || true
+  [ "$nickname" != smoke ] || break
+  tries=$((tries + 1))
+  sleep 2
+done
+check "author name from user's event" smoke "$nickname"
+
 check "delete own post" 204 "$(status -X DELETE "$edge/api/v1/posts/$post_id" -H "authorization: Bearer $access")"
 check "deleted post is gone" 404 "$(status "$edge/api/v1/posts/$post_id")"
 

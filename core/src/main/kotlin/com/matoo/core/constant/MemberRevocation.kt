@@ -1,9 +1,6 @@
 package com.matoo.core.constant
 
-/**
- * Redis keys one module writes and another reads: the revocation list between user and board (a member is revoked while
- * [key] exists), and the hold between user and auth ([resetHoldKey]).
- */
+/** Redis keys one module writes and another reads: a member is revoked while [key] exists, and held while [resetHoldKey] does. */
 object MemberRevocation {
     /** Prefix of a revoked member's key; the member id follows. */
     const val KEY_PREFIX = "auth:deny:"
