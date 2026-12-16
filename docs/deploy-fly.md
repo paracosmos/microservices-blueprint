@@ -67,7 +67,7 @@ The images are kept as run artifacts for 7 days. To deploy them from your own ma
 
 1. `brew install flyctl`, then `fly auth login`. To deploy to a fly account other than the Rust services' account, put that account's `fly tokens create org` value in `FLY_API_TOKEN` in `.env.fly`, quoted. The script uses that token instead of the signed-in account (since 2026-12-10 the Rust and Kotlin repositories use separate fly accounts, because of the trial's three-machine limit)
 2. Two Supabase projects (user, board) in the Tokyo region. Session pooler (5432) connection details.
-3. A free Redis Cloud database (Tokyo recommended). It holds sessions, sign-in counts and recovery codes.
+3. A free Redis Cloud database (Tokyo recommended). It holds sessions, sign-in counts, and recovery and password reset codes.
 4. A free CloudAMQP instance (Seoul or Tokyo). Its AMQP URL (`AMQP_URL`) is the event broker.
 5. Copy `.env.fly.sample` to `.env.fly` and fill it in. `.env.fly` and `.keys/` are not committed.
 
@@ -85,7 +85,7 @@ The images are kept as run artifacts for 7 days. To deploy them from your own ma
 | `OPENSEARCH_URL` | `APP__TELEMETRY__LOG__OPENSEARCH__URL`, retention 3 days |
 | (from the keys above) | `APP__TELEMETRY__LOG__SINK`: stdout, plus otlp and opensearch when set |
 | `SENTRY_DSN` | `APP__TELEMETRY__SENTRY__DSN` |
-| `APP__MAIL__ENABLED`, `GMAIL_*`, `SES_FROM`, `AWS_SES_*`, `APP__NOTIFICATION__POST_URL_BASE` | As they are (user) |
+| `APP__MAIL__*` (runbook 3-5a), `RESEND_API_KEY`, `GMAIL_*`, `SES_FROM`, `AWS_SES_*`, `APP__NOTIFICATION__POST_URL_BASE` | As they are (user) |
 | `APP__PUSH__ENABLED`, `APP__PUSH__SUBJECT`, `VAPID_*` | As they are (user) |
 | `APP__STORAGE__*`, `APP__SEARCH__*` | As they are (board) |
 | `APP__ADMIN__JOB_TOKEN` | As it is (user and board: the internal operations API) |

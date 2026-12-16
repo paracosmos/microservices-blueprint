@@ -70,7 +70,7 @@ The auth API is the same as in the Rust repository, so one front end works with 
 
 Tokens: `{accessToken, tokenType: "Bearer", expiresIn, refreshToken, refreshExpiresIn}` with `Cache-Control: no-store`. The access token lasts 15 minutes; the refresh token is opaque, lasts 14 days and is replaced on every use. A spent refresh token used again after 10 seconds ends the whole session (RFC 9700 section 4.14.2).
 
-Limits: Envoy allows 20 calls a minute to `/api/v1/auth/*` and to recovery, and 5 sign-ups a minute, per client address (`ENVOY_AUTH_RATE_PER_MINUTE`, `ENVOY_SIGN_UP_RATE_PER_MINUTE`; Helm `gateway.rateLimit`), then answers 429. user also locks an email for the rest of a 15-minute window after more than 5 sign-in attempts without a success (`APP__AUTH__SIGN_IN__*`). Passwords need 15 to 128 characters (NIST SP 800-63B-4). COMPROMISE: anyone who knows an email can keep it locked with wrong passwords; larger systems add per-device trust or a CAPTCHA.
+Limits: Envoy allows 20 calls a minute to `/api/v1/auth/*`, as many to recovery and to password reset (3-5b), and 5 sign-ups a minute, per client address (`ENVOY_AUTH_RATE_PER_MINUTE`, `ENVOY_SIGN_UP_RATE_PER_MINUTE`; Helm `gateway.rateLimit`), then answers 429. user also locks an email for the rest of a 15-minute window after more than 5 sign-in attempts without a success (`APP__AUTH__SIGN_IN__*`). Passwords need 15 to 128 characters (NIST SP 800-63B-4). COMPROMISE: anyone who knows an email can keep it locked with wrong passwords; larger systems add per-device trust or a CAPTCHA.
 
 Behind a front end that calls for its users (the Next.js BFF), the edge sees one address for everyone, so all users would share these limits. `EDGE_CLIENT_SECRET` fixes that: the front end sends it in `x-edge-client-secret` and the user's address in `x-edge-client-ip` (an IPv6 address as its /64), and the edge then counts per user. The edge believes the address only with the right secret; without it, or with a wrong one, a request counts by its connection's address, so a forged address gains nothing. The edge removes both headers before the services. This is the shared-secret header AWS recommends between [CloudFront and a load balancer](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/restrict-access-to-load-balancer.html).
 
@@ -128,7 +128,7 @@ curl -s -X DELETE localhost:8080/api/v1/auth/identities/github -H "Authorization
 ```
 
 - Linking while signed in may use a provider account with another email; it verifies the account email only when the emails match.
-- COMPROMISE: someone who registered another person's email with a password first keeps that account, and the owner cannot link to it or take it back, since there is no password reset by email. A reset mail (or a verification mail at sign-up) is the usual fix.
+- Someone who registered another person's email with a password first loses that account once the owner resets the password by mail (3-5b): the reset unlinks every provider of an account whose email was never verified.
 - Upgrading removes Apple identities (migration V12), since Sign in with Apple is gone; those members use email and password or another provider.
 
 The keys, routes and answers are the same as in the Rust services.
@@ -197,7 +197,7 @@ How it works, and the choices behind it:
   ```
 
   `reencrypt-totp` reads members whose `totp_key_version` differs from the current one in batches of 100 and writes each new value only if the row still holds the old one. The command exits with 1, naming no secret, when a secret's version has no configured key. A key that is lost cannot be recovered: those members turn TOTP on again (see "Lost phone").
-- **Lost phone**: a recovery code signs in once, and with it the member can turn TOTP off or get new codes. Without codes, an operator turns TOTP off for the member after checking who they are: `UPDATE users SET totp_secret_enc = NULL, totp_key_version = NULL, totp_enabled_at = NULL, totp_last_used_step = NULL WHERE id = '<member id>'; DELETE FROM mfa_recovery_codes WHERE user_id = '<member id>';`. Account recovery by mail (3-5) does not turn TOTP off, so mail alone never bypasses the second factor.
+- **Lost phone**: a recovery code signs in once, and with it the member can turn TOTP off or get new codes. Without codes, an operator turns TOTP off for the member after checking who they are: `UPDATE users SET totp_secret_enc = NULL, totp_key_version = NULL, totp_enabled_at = NULL, totp_last_used_step = NULL WHERE id = '<member id>'; DELETE FROM mfa_recovery_codes WHERE user_id = '<member id>';`. Account recovery (3-5) and a password reset (3-5b) by mail do not turn TOTP off, so mail alone never bypasses the second factor.
 - Turning TOTP on or off does not end the member's other sessions. Turning the feature off (`APP__AUTH__MFA__ENABLED=false`) stops asking everyone for codes; the stored secrets stay and apply again when it is turned back on.
 
 [^totp]: RFC 6238, TOTP: Time-Based One-Time Password Algorithm. https://www.rfc-editor.org/rfc/rfc6238
@@ -308,9 +308,9 @@ A withdrawn member restores the account in one of two ways, both only within the
 | Way | Calls |
 |---|---|
 | With an access token issued before the withdrawal (15 minutes) | `POST /api/v1/users/me/restore`: 204, 404 when not withdrawn or past the retention, 409 or 503 as below |
-| By mail, without a token | `POST /api/v1/users/recovery/request {email}` (202 for any well-formed email), then `POST /api/v1/users/recovery/confirm {email, code}` (204, the same 400 for every failure of the code, 409 or 503 as below). Needs mail (`APP__MAIL__ENABLED`) |
+| By mail, without a token | `POST /api/v1/users/recovery/request {email}` (202 for any well-formed email), then `POST /api/v1/users/recovery/confirm {email, code}` (204, the same 400 for every failure of the code, 409 or 503 as below). Needs mail (3-5a) |
 
-Calling restore on an account that is not withdrawn answers 404 and still ends its sessions. Withdrawing again with a token from before answers 404. A withdrawal, restore or recovery of the same member that arrives while another is running answers 409 (a recovery confirm has used one of the code's checks by then); retry it. When Redis does not answer, these calls answer 503. Mail recovery sends a code only while the account is within the retention. The code has 8 letters, lives 10 minutes and allows 5 checks; a new code for the same email is issued at most once a minute and does not grant new checks, and once the checks are used up no code is mailed until the count expires (at most 10 minutes later) (`APP__RECOVERY__*`). COMPROMISE: someone who knows a withdrawn member's email can keep that member's recovery locked this way, as with the sign-in lock. Redis keeps only hashes of the email and the code, with the same keys as the Rust services. Write the Gmail app password without the spaces Google shows, because the deploy scripts read the env file as shell. Upgrading from a version that read `RECOVERY_*` and `NOTIFICATION_POST_URL_BASE`: rename them to `APP__RECOVERY__*` and `APP__NOTIFICATION__POST_URL_BASE`; a code issued just before the upgrade no longer matches, so the member asks for a new one.
+Calling restore on an account that is not withdrawn answers 404 and still ends its sessions. Withdrawing again with a token from before answers 404. A withdrawal, restore, recovery or password reset of the same member that arrives while another is running answers 409 (a recovery confirm has used one of the code's checks by then); retry it. When Redis does not answer, these calls answer 503. Mail recovery sends a code only while the account is within the retention. The code has 8 letters, lives 10 minutes and allows 5 checks; a new code for the same email is issued at most once a minute and does not grant new checks, and once the checks are used up no code is mailed until the count expires (at most 10 minutes later) (`APP__RECOVERY__*`). COMPROMISE: someone who knows a withdrawn member's email can keep that member's recovery locked this way, as with the sign-in lock. Redis keeps only hashes of the email and the code, with the same keys as the Rust services. Upgrading from a version that read `RECOVERY_*` and `NOTIFICATION_POST_URL_BASE`: rename them to `APP__RECOVERY__*` and `APP__NOTIFICATION__POST_URL_BASE`; a code issued just before the upgrade no longer matches, so the member asks for a new one.
 
 The purge is one use case with two entry points, both idempotent and working in batches of 500:
 
@@ -323,6 +323,39 @@ The purge is one use case with two entry points, both idempotent and working in 
 On fly.io there is no CronJob. COMPROMISE: `.github/workflows/purge-withdrawn.yml` runs daily on GitHub, opens `fly proxy` to `<prefix>-user.flycast` and calls the internal API. It reads `FLY_API_TOKEN`, `FLY_APP_PREFIX` and `APP__ADMIN__JOB_TOKEN` from the repository secret `ENV_FLY` (the whole `.env.fly`, see [deploy-fly.md](deploy-fly.md)); without that secret the run is skipped, and with it but without the tokens the run fails, so a missed purge shows as a failed workflow. GitHub may start a scheduled run late and turns schedules off in a repository with no activity for 60 days; a late run only deletes later.
 
 What the purge leaves: board posts, comments and files keep the member's id (pseudonymous, no profile behind it), and Redis keys with the member id or email expire on their own TTL (recovery codes in 10 minutes, spent refresh tokens in 14 days).
+
+### 3-5a. Mail
+
+`APP__MAIL__ENABLED=true` turns mail on and `APP__MAIL__PROVIDER` picks how it is sent. `APP__MAIL__FROM` is the sender, an address or `Name <address>`; quote the second form (`APP__MAIL__FROM='Blueprint <noreply@mail.example.com>'`), because the deploy scripts read the file as shell. Mail on with a setting of the provider missing stops user at startup.
+
+| Provider | Settings | Limits |
+|---|---|---|
+| `resend` (default), HTTPS API | `RESEND_API_KEY` (a key with sending access only) and `APP__MAIL__FROM` on a domain verified in Resend | Free plan: 100 mails a day, 3,000 a month |
+| `gmail`, SMTP on port 587 with STARTTLS | `GMAIL_SMTP_EMAIL` and `GMAIL_APP_PASSWORD` (Google Account > Security > App passwords, needs 2-Step Verification; write the 16 letters without the spaces Google shows). The sender falls back to the account | About 500 mails a day per account |
+
+- **A deployment that already sends through Gmail must set `APP__MAIL__PROVIDER=gmail`**, or user refuses to start without `RESEND_API_KEY`.
+- Resend domain: use a subdomain such as `mail.example.com`, so the reputation of this mail stays apart from the main domain's. Add the DKIM, SPF and DMARC records Resend shows on that subdomain only.
+- COMPROMISE: the Resend quota is shared by all mail. One registered email asked for a code every minute uses up a free day in about 100 minutes; until 00:00 UTC no code or notice goes out, while the API still answers 202. user logs the error `mail quota exceeded` with `quota=daily` or `quota=monthly`: alert on it. Then wait for the reset, move to a paid plan, or switch to `gmail` for the time being.
+- Off, nothing is sent, so a recovery or a password reset cannot be finished locally without a mail account.
+
+### 3-5b. Password reset by mail
+
+A member who forgot the password resets it while signed out with a code mailed to the address (mail on, see 3-5a):
+
+```sh
+curl -s -o /dev/null -w '%{http_code}\n' -X POST $GW/api/v1/users/password-reset/request \
+  -H 'content-type: application/json' -d '{"email":"kim@example.com"}'    # 202
+curl -s -o /dev/null -w '%{http_code}\n' -X POST $GW/api/v1/users/password-reset/confirm \
+  -H 'content-type: application/json' \
+  -d '{"email":"kim@example.com","code":"<code>","newPassword":"another-long-passphrase"}'    # 204
+```
+
+- **Request**: 202 for any well-formed email; only an active member with a password gets a mail. A member who signs in with a provider only has no password to reset.
+- **Code**: the same rules as the recovery code (3-5, `APP__RECOVERY__*`), under its own Redis keys (`pwreset:`), so neither code works for the other. COMPROMISE: someone who knows an email can ask for a code and spend its checks, which keeps new codes back for at most 10 minutes; signing in with the current password still works.
+- **Confirm**: 204 stores the password, ends every session, lifts the sign-in lock of the email and mails a notice. A wrong email or code always answers the same 400; a password outside the policy answers 400 without using a check. 409 means that another change to the account was running or had just finished: ask for a new code if the old one no longer works. 503 means that Redis did not answer and the password did not change.
+- **Unverified email**: the code proves that the member owns the address, so the email becomes verified. If it was not verified before, every linked provider is removed, since whoever signed up with the address first may have linked their own. The log line `password reset by mail code` has the count in `identities_removed`. The member links providers again from the profile.
+- **Hold**: an access token issued before the reset works until it expires. For that time plus 120 seconds (17 minutes by default, Redis key `auth:reset-hold:<member id>`), linking a provider and turning TOTP on answer 423 with `Retry-After`. Signing in is not affected.
+- **TOTP stays on**, so mail alone never bypasses the second factor. If someone else turned it on before the owner's reset, the owner still cannot sign in. After checking who the owner is, an operator turns TOTP off with the SQL under "Lost phone" (3-1b) and runs `DELETE FROM user_identities WHERE user_id = '<member id>' AND provider <> 'local';`. The owner then resets the password once more at once, which ends the sessions left over, and the operator checks that neither came back in between.
 
 ### 3-6. Web push
 
