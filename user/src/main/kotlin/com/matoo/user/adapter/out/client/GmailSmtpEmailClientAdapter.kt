@@ -4,6 +4,7 @@ import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.exception.requireStatus
 import com.matoo.user.application.port.out.EmailSenderPort
 import com.matoo.user.domain.model.notification.EmailMessage
+import jakarta.mail.internet.InternetAddress
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -12,7 +13,7 @@ import org.springframework.mail.javamail.MimeMessageHelper
 
 class GmailSmtpEmailClientAdapter(
     private val mailSender: JavaMailSender,
-    private val defaultFrom: String,
+    private val defaultFrom: InternetAddress,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : EmailSenderPort {
     override suspend fun send(message: EmailMessage) {
@@ -28,7 +29,7 @@ class GmailSmtpEmailClientAdapter(
             helper.setSubject(message.subject)
             helper.setText(message.body, message.isHtml)
             // from: message.from first, otherwise defaultFrom
-            helper.setFrom(message.from?.takeIf { it.isNotBlank() } ?: defaultFrom)
+            helper.setFrom(message.from?.takeIf { it.isNotBlank() }?.let(::InternetAddress) ?: defaultFrom)
             message.replyTo?.takeIf { it.isNotBlank() }?.let { helper.setReplyTo(it) }
             mailSender.send(mime)
         }

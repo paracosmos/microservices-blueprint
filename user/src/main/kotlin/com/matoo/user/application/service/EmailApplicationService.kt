@@ -9,14 +9,12 @@ import org.springframework.stereotype.Service
 
 @Service
 class EmailApplicationService(
-    @Qualifier("smtpEmailSender")
-    private val smtpEmailSender: EmailSenderPort,
-//    @Qualifier("sesEmailSender")
-//    private val sesEmailSender: EmailSenderPort,
+    @Qualifier("emailSender")
+    private val emailSender: EmailSenderPort,
     private val templateRenderer: TemplateRendererPort,
 ) : EmailUseCase {
     override suspend fun send(message: EmailMessage) {
-        smtpEmailSender.send(message)
+        emailSender.send(message)
     }
 
     override suspend fun sendCommentNotificationMail(
@@ -35,7 +33,7 @@ class EmailApplicationService(
                         "postUrl" to postUrl,
                     ),
             )
-        smtpEmailSender.send(
+        emailSender.send(
             EmailMessage(
                 to = to,
                 subject = "댓글이 달렸어요",
@@ -57,7 +55,7 @@ class EmailApplicationService(
                         "code" to code,
                     ),
             )
-        smtpEmailSender.send(
+        emailSender.send(
             EmailMessage(
                 to = to,
                 subject = "계정 복구 코드",
