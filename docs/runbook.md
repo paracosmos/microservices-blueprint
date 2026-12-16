@@ -243,7 +243,7 @@ There is no default admin account and no API that grants the role. Pick one of t
 
    This is a compromise for local development: run on your machine, since a container's stderr ends up in its logs (in compose the database host is `postgres`, so the seed is skipped with a warning). It is on for the local profile (`admin.local-seed` in `application.yml`; `APP__ADMIN__LOCAL_SEED=false` turns it off), and a start with it on and any other profile active fails. Lost the password? Promote another member with the script, or empty the local database.
 
-Admin API: `DELETE /api/v1/admin/posts/{id}` removes any post with its comments (204; 401 without a token, 403 unless the token's role is `admin`, 404 for a missing post). A client-sent `x-user-role` is dropped at the edge, so only the token's claim counts.
+Admin API: `DELETE /api/v1/admin/posts/{id}` removes any post with its comments (204; 401 without a token, 403 unless the token's role is `admin` or when the admin withdrew, 404 for a missing post, 503 when board cannot reach Redis). A client-sent `x-user-role` is dropped at the edge, so only the token's claim counts.
 
 ### 3-3. Terms and consent
 

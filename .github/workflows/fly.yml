@@ -41,7 +41,7 @@ jobs:
       matrix:
         service: [user, board]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build
         run: |
           tag=$(git rev-parse --short HEAD)-$MODE
@@ -63,7 +63,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v4
       - name: Load
         run: for f in image-*/image-*.tar.gz; do gunzip -c "$f" | docker load; done
@@ -79,7 +79,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v4
       - uses: superfly/flyctl-actions/setup-flyctl@master
       # The action installs flyctl; the scripts call it by its short name.

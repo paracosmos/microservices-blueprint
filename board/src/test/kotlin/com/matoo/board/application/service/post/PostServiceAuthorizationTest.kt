@@ -122,6 +122,21 @@ class PostServiceAuthorizationTest {
     }
 
     @Test
+    fun `a withdrawn member cannot delete, nor can one who cannot be checked`() {
+        for ((member, code) in listOf(
+            FakeMemberPort.WITHDRAWN to ErrorCode.FORBIDDEN,
+            FakeMemberPort.DOWN to ErrorCode.SERVICE_UNAVAILABLE,
+        )) {
+            val ports = FakePorts(ownedPost(ownerId = member))
+            for (id in listOf("post-1", "missing")) {
+                val ex = assertFailsWith<DomainException> { runBlocking { service(ports).delete(id, member) } }
+                assertEquals(code, ex.errorCode, "$member $id")
+            }
+            assertNull(ports.deletedId, "nothing is deleted")
+        }
+    }
+
+    @Test
     fun `delete by a non-owner throws FORBIDDEN`() {
         val ports = FakePorts(ownedPost())
 

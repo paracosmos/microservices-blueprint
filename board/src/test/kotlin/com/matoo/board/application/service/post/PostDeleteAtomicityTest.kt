@@ -3,7 +3,9 @@ package com.matoo.board.application.service.post
 import com.matoo.board.adapter.out.persistence.post.PostEntity
 import com.matoo.board.adapter.out.persistence.post.PostJpaRepository
 import com.matoo.board.application.port.out.CommentCommandPort
+import com.matoo.board.application.port.out.MemberPort
 import com.matoo.board.domain.model.Comment
+import com.matoo.board.testsupport.FakeMemberPort
 import com.matoo.core.constant.IdType
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
@@ -44,6 +46,11 @@ class PostDeleteAtomicityTest {
 
                 override fun deleteByPostId(id: IdType): Unit = throw CascadeBoomException()
             }
+
+        // The member check asks Redis, which this test does not need.
+        @Bean
+        @Primary
+        fun memberPort(): MemberPort = FakeMemberPort()
     }
 
     @Autowired

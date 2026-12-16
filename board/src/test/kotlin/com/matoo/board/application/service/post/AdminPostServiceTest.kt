@@ -5,6 +5,7 @@ import com.matoo.board.application.port.out.PostCommandPort
 import com.matoo.board.application.port.out.PostLoadPort
 import com.matoo.board.domain.model.Comment
 import com.matoo.board.domain.model.Post
+import com.matoo.board.testsupport.FakeMemberPort
 import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
@@ -47,11 +48,39 @@ class AdminPostServiceTest {
     fun `removes any post with its comments and returns its author`() =
         runBlocking {
             val store = Store(mutableMapOf(post.postId to post))
-            val authorId = AdminPostService(store, store, store.comments, FakeOutboxPort(), NoopTxExecutor()).remove("p-1")
+            val authorId =
+                AdminPostService(
+                    store,
+                    store,
+                    store.comments,
+                    FakeMemberPort(),
+                    FakeOutboxPort(),
+                    NoopTxExecutor(),
+                ).remove("p-1", "admin")
             assertEquals("author", authorId)
             assertTrue(store.posts.isEmpty())
             assertEquals(listOf("p-1"), store.removedComments)
         }
+
+    @Test
+    fun `a withdrawn admin removes nothing, nor does one who cannot be checked`() {
+        val store = Store(mutableMapOf(post.postId to post))
+        val outbox = FakeOutboxPort()
+        val service = AdminPostService(store, store, store.comments, FakeMemberPort(), outbox, NoopTxExecutor())
+
+        for ((admin, code) in listOf(
+            FakeMemberPort.WITHDRAWN to ErrorCode.FORBIDDEN,
+            FakeMemberPort.DOWN to ErrorCode.SERVICE_UNAVAILABLE,
+        )) {
+            for (id in listOf("p-1", "missing")) {
+                val e = assertFailsWith<DomainException> { runBlocking { service.remove(id, admin) } }
+                assertEquals(code, e.errorCode, "$admin $id")
+            }
+        }
+        assertEquals(setOf("p-1"), store.posts.keys)
+        assertTrue(store.removedComments.isEmpty())
+        assertTrue(outbox.events.isEmpty())
+    }
 
     @Test
     fun `a missing post is not found`() {
@@ -63,9 +92,10 @@ class AdminPostServiceTest {
                         store,
                         store,
                         store.comments,
+                        FakeMemberPort(),
                         FakeOutboxPort(),
                         NoopTxExecutor(),
-                    ).remove("p-1")
+                    ).remove("p-1", "admin")
                 }
             }
         assertEquals(ErrorCode.NOT_FOUND, e.errorCode)
@@ -79,7 +109,10 @@ class AdminPostServiceTest {
         val comments = Store(mutableMapOf())
         val e =
             assertFailsWith<DomainException> {
-                runBlocking { AdminPostService(store, store, comments.comments, FakeOutboxPort(), NoopTxExecutor()).remove("p-1") }
+                runBlocking {
+                    AdminPostService(store, store, comments.comments, FakeMemberPort(), FakeOutboxPort(), NoopTxExecutor())
+                        .remove("p-1", "admin")
+                }
             }
         assertEquals(ErrorCode.NOT_FOUND, e.errorCode)
         assertTrue(comments.removedComments.isEmpty())
