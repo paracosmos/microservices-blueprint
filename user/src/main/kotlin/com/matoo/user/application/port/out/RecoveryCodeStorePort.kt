@@ -1,7 +1,8 @@
 package com.matoo.user.application.port.out
 
 /**
- * Port for the recovery code store (short TTL, single use, attempt counter).
+ * Port for the store of mailed codes (short TTL, single use, attempt counter). Account recovery and password
+ * reset each have their own store, so a code works only for its purpose.
  *
  * Implemented by the Redis adapter. The adapter and properties own the TTL and the attempt limit;
  * the application service reaches the store only through this port.
@@ -25,6 +26,12 @@ interface RecoveryCodeStorePort {
 
     /** Deletes the code only (too many attempts); the attempt counter runs out its window. */
     suspend fun invalidate(email: String)
+
+    /** Spends the code and its counter if it is still [codeHash]; false otherwise, leaving a newer code alone. */
+    suspend fun consume(
+        email: String,
+        codeHash: String,
+    ): Boolean
 
     /** Deletes the code and the attempt counter (successful recovery). */
     suspend fun clear(email: String)

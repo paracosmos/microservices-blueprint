@@ -1,6 +1,7 @@
 package com.matoo.user.adapter.out.persistence.user
 
 import com.matoo.core.constant.IdType
+import com.matoo.user.application.model.PasswordReset
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.domain.model.provider.ProviderKey
@@ -69,6 +70,19 @@ class UserPersistenceAdapter(
         } else {
             userJpaRepository.updatePassword(userId, oldHash, newHash, changedAt) == 1
         }
+
+    override fun resetPassword(
+        userId: IdType,
+        oldHash: String,
+        newHash: String,
+        at: Instant,
+    ): PasswordReset? {
+        // The row lock makes a provider being linked finish first, so it is read below.
+        if (!lockActive(userId)) return null
+        val verified = userJpaRepository.findByUserId(userId)?.emailVerifiedAt != null
+        if (identities.resetPassword(userId, oldHash, newHash, at) != 1) return null
+        return PasswordReset(identitiesRemoved = if (verified) 0 else identities.deleteLinked(userId))
+    }
 
     override fun existsActiveAdmin(): Boolean = userJpaRepository.existsByRole(AdminAccount.ROLE)
 

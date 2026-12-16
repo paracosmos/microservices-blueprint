@@ -32,6 +32,7 @@ import com.matoo.core.dto.OAuthProvider
 import com.matoo.core.dto.user.OAuthSigninRequest
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
+import com.matoo.core.support.exception.LockedException
 import com.matoo.core.support.exception.TooManyRequestsException
 import kotlinx.coroutines.runBlocking
 import java.time.Instant
@@ -251,12 +252,14 @@ class AuthApplicationServiceTest {
             mfa = AuthProperties.Mfa(enabled = true, encryptionKey = Base64.getEncoder().encodeToString(ByteArray(32) { 7 })),
         )
     private val sealer = AesGcmSecretSealer(properties)
+    private var hold: Long? = null
+    private val methodGuard = SignInMethodGuard { hold }
     private val guard = MfaGuard(properties, members, store, sealer, store)
-    private val mfa = MfaApplicationService(properties, guard, members, store, sealer)
+    private val mfa = MfaApplicationService(properties, guard, members, store, sealer, methodGuard)
     private val service = authService(oauthClient)
 
     private fun authService(client: OAuthClientPort) =
-        AuthApplicationService(AuthDomainService(), tokens, members, client, store, store, store, guard, store)
+        AuthApplicationService(AuthDomainService(), tokens, members, client, store, store, store, guard, store, methodGuard)
 
     private suspend fun AuthApplicationService.signInTokens(
         email: String,
@@ -539,6 +542,30 @@ class AuthApplicationServiceTest {
         }
 
     @Test
+    fun `right after a password reset no sign-in method is added`() =
+        runBlocking {
+            val setup = mfa.setup("m-1")
+            val secret = checkNotNull(sealer.open("m-1", StoredTotp(store.enrollments.getValue("m-1"), 1)))
+            assertEquals(setup.secret, Totp.base32(secret))
+            val held =
+                authService { _, _, provider, _ ->
+                    hold = 61
+                    OAuthUserInfo(id = "ext-99", email = "oauth@example.com", provider = provider, name = "Kim")
+                }
+            val model = OAuthRequestModel(code = "c", codeVerifier = "a".repeat(43), provider = OAuthProvider.GOOGLE)
+
+            assertEquals(61, assertFailsWith<LockedException>("held during the call") { held.linkOAuth("m-1", model) }.retryAfterSecs)
+            assertFailsWith<LockedException> { mfa.setup("m-1") }
+            assertFailsWith<LockedException> { mfa.activate("m-1", Totp.codeAt(secret, now())) }
+            assertEquals(emptyList(), members.links)
+            assertNull(members.totp["m-1"])
+
+            hold = null
+            service.linkOAuth("m-1", model)
+            assertEquals(1, members.links.size)
+        }
+
+    @Test
     fun `activation needs a waiting setup`() {
         val e = assertFailsWith<DomainException> { runBlocking { mfa.activate("m-1", "123456") } }
         assertEquals(ErrorCode.CONFLICT, e.errorCode)
@@ -550,10 +577,11 @@ class AuthApplicationServiceTest {
             members.totp["m-1"] = StoredTotp("sealed", 1)
             val off = AuthProperties()
             val offGuard = MfaGuard(off, members, store, AesGcmSecretSealer(off), store)
-            val offService = AuthApplicationService(AuthDomainService(), tokens, members, oauthClient, store, store, store, offGuard, store)
+            val offService =
+                AuthApplicationService(AuthDomainService(), tokens, members, oauthClient, store, store, store, offGuard, store, methodGuard)
             offService.signInTokens("kim@example.com", "long-enough-passphrase")
             assertEquals(SignInMethods(true, emptyList()), offService.signInMethods("m-1"))
-            val offMfa = MfaApplicationService(off, offGuard, members, store, AesGcmSecretSealer(off))
+            val offMfa = MfaApplicationService(off, offGuard, members, store, AesGcmSecretSealer(off), methodGuard)
             assertEquals(ErrorCode.NOT_FOUND, assertFailsWith<DomainException> { offMfa.setup("m-1") }.errorCode)
             assertEquals(ErrorCode.NOT_FOUND, assertFailsWith<DomainException> { offService.verifyMfa("t", "123456") }.errorCode)
         }

@@ -4,6 +4,7 @@ import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.transaction.TxExecutor
+import com.matoo.user.application.model.PasswordReset
 import com.matoo.user.application.port.out.SessionPort
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
@@ -79,6 +80,13 @@ class WithdrawalApplicationServiceTest {
             changedAt: Instant?,
         ): Boolean = false
 
+        override fun resetPassword(
+            userId: IdType,
+            oldHash: String,
+            newHash: String,
+            at: Instant,
+        ): PasswordReset? = null
+
         override fun updateNickname(
             userId: IdType,
             nickname: String,
@@ -153,6 +161,10 @@ class WithdrawalApplicationServiceTest {
             calls += "reinstate"
             revoked -= memberId
         }
+
+        override suspend fun holdNewSignInMethods(memberId: IdType) = Unit
+
+        override suspend fun resetSignInFailures(email: String) = Unit
 
         override suspend fun lock(memberId: IdType): String? {
             if (suspending) yield()

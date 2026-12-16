@@ -8,6 +8,7 @@ import com.matoo.user.application.model.LocalSigninCommand
 import com.matoo.user.application.model.OAuthSignin
 import com.matoo.user.application.model.OAuthSigninCommand
 import com.matoo.user.application.model.PasswordChange
+import com.matoo.user.application.model.PasswordReset
 import com.matoo.user.application.model.SignInMethodsView
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
@@ -117,6 +118,13 @@ class UserApplicationServiceSigninLocalTest {
             cutoff: java.time.Instant,
             limit: Int,
         ): Int = 0
+
+        override fun resetPassword(
+            userId: IdType,
+            oldHash: String,
+            newHash: String,
+            at: Instant,
+        ): PasswordReset? = null
 
         override fun grantAdmin(userId: IdType): Int = 1
 

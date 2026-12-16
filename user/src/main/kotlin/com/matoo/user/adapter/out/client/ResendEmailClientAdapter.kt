@@ -51,7 +51,12 @@ class ResendEmailClientAdapter(
             .bodyValue(request(message))
             .awaitExchange { response ->
                 val status = response.statusCode()
-                val body = response.bodyToMono<String>().onErrorReturn("").defaultIfEmpty("").awaitSingle()
+                val body =
+                    response
+                        .bodyToMono<String>()
+                        .onErrorReturn("")
+                        .defaultIfEmpty("")
+                        .awaitSingle()
                 status to if (status.is2xxSuccessful) "" else errorName(body)
             }
 

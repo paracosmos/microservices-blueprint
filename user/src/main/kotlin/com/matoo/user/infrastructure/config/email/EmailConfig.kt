@@ -34,7 +34,11 @@ class EmailConfig(
             when (props.provider) {
                 EmailProperties.Provider.RESEND -> {
                     requireSet("RESEND_API_KEY", props.resend.apiKey)
-                    require(props.resend.apiKey.trim().all { it in ' '..'~' }) { "RESEND_API_KEY has characters a header cannot carry" }
+                    require(
+                        props.resend.apiKey
+                            .trim()
+                            .all { it in ' '..'~' },
+                    ) { "RESEND_API_KEY has characters a header cannot carry" }
                     requireSet("APP__MAIL__FROM", props.from)
                 }
 

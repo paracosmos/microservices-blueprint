@@ -16,4 +16,12 @@ interface EmailUseCase {
         to: String,
         code: String,
     )
+
+    suspend fun sendPasswordResetMail(
+        to: String,
+        code: String,
+    )
+
+    /** Tells the member that a mailed code changed the password. */
+    suspend fun sendPasswordChangedMail(to: String)
 }

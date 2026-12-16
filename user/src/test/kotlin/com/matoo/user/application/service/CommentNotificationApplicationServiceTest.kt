@@ -59,6 +59,13 @@ class CommentNotificationApplicationServiceTest {
 
         override suspend fun send(message: EmailMessage) = Unit
 
+        override suspend fun sendPasswordResetMail(
+            to: String,
+            code: String,
+        ) = Unit
+
+        override suspend fun sendPasswordChangedMail(to: String) = Unit
+
         override suspend fun sendAccountRecoveryMail(
             to: String,
             code: String,

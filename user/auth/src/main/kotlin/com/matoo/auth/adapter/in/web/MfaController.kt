@@ -55,7 +55,7 @@ class MfaController(
         summary = "Start the TOTP setup",
         description =
             "A new secret (Base32 and an otpauth:// URI for a QR code) that waits 10 minutes for its first code. " +
-                "409 when TOTP is on.",
+                "409 when TOTP is on, 423 with Retry-After right after a password reset.",
     )
     @PostMapping("/totp/setup")
     suspend fun setup(
@@ -72,7 +72,8 @@ class MfaController(
         summary = "Turn TOTP on",
         description =
             "Once the first code of the waiting secret is right, turns TOTP on and returns the recovery codes, shown " +
-                "once; 403 for a wrong code, 409 when no setup waits or TOTP is already on.",
+                "once; 403 for a wrong code, 409 when no setup waits or TOTP is already on, " +
+                "423 with Retry-After right after a password reset.",
     )
     @PostMapping("/totp/activate")
     suspend fun activate(

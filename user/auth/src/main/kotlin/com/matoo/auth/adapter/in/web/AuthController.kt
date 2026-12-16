@@ -122,7 +122,8 @@ class AuthController(
         summary = "Link a provider",
         description =
             "Links the Google or GitHub account behind the code to the signed-in member. 204, also when already linked; " +
-                "409 when it belongs to another member or another account of that provider is linked.",
+                "409 when it belongs to another member or another account of that provider is linked, " +
+                "423 with Retry-After right after a password reset.",
     )
     @PostMapping("/oauth/{provider}/link")
     suspend fun link(

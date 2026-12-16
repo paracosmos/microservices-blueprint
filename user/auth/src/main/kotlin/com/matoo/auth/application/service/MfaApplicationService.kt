@@ -23,11 +23,13 @@ class MfaApplicationService(
     private val memberPort: MemberPort,
     private val store: MfaStorePort,
     private val sealer: SecretSealerPort,
+    private val signInMethodGuard: SignInMethodGuard,
 ) : MfaUseCase {
     private val logger = LoggerFactory.getLogger(this::class.java)
 
     override suspend fun setup(memberId: String): TotpSetup {
         requireEnabled()
+        signInMethodGuard.requireNoHold(memberId)
         val account = memberPort.mfaAccount(memberId) ?: throw DomainException(ErrorCode.UNAUTHORIZED)
         if (account.totp != null) throw DomainException(ErrorCode.CONFLICT, "two-step verification is already on")
         val secret = Totp.newSecret()
@@ -55,6 +57,8 @@ class MfaApplicationService(
                 ?: throw DomainException(ErrorCode.FORBIDDEN, MfaGuard.WRONG_CODE)
         guard.resetAttempts(memberId)
         val issued = RecoveryCodes.issue()
+        // Last, so a reset since the setup is seen.
+        signInMethodGuard.requireNoHold(memberId)
         if (!memberPort.enableTotp(memberId, stored, step, issued.hashes)) {
             throw DomainException(ErrorCode.CONFLICT, "two-step verification is already on")
         }

@@ -88,6 +88,11 @@ class AccountRecoveryApplicationServiceTest {
             storedHash = null
         }
 
+        override suspend fun consume(
+            email: String,
+            codeHash: String,
+        ): Boolean = false
+
         val cleared = mutableListOf<String>()
 
         override suspend fun clear(email: String) {
@@ -110,6 +115,13 @@ class AccountRecoveryApplicationServiceTest {
             commenterName: String,
             postUrl: String,
         ) = Unit
+
+        override suspend fun sendPasswordResetMail(
+            to: String,
+            code: String,
+        ) = Unit
+
+        override suspend fun sendPasswordChangedMail(to: String) = Unit
 
         override suspend fun sendAccountRecoveryMail(
             to: String,
@@ -146,7 +158,7 @@ class AccountRecoveryApplicationServiceTest {
         recoveryProperties = properties,
         // Unconfined: lets the fire-and-forget issue/send branch finish synchronously in the test
         // (the fake ports never really suspend, so the launch block ends at once).
-        recoveryScope = CoroutineScope(Dispatchers.Unconfined),
+        codeMailTasks = CodeMailTasks(CoroutineScope(Dispatchers.Unconfined)),
     )
 
     // ---- requestRecovery ----

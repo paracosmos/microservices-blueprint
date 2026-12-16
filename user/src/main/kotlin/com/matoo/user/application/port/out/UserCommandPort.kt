@@ -2,6 +2,7 @@ package com.matoo.user.application.port.out
 
 import com.matoo.core.constant.IdType
 import com.matoo.core.port.CommandPort
+import com.matoo.user.application.model.PasswordReset
 import com.matoo.user.domain.model.provider.ProviderKey
 import com.matoo.user.domain.model.user.User
 import java.time.Instant
@@ -24,6 +25,18 @@ interface UserCommandPort : CommandPort<User> {
         newHash: String,
         changedAt: Instant?,
     ): Boolean
+
+    /**
+     * Replaces [oldHash] with [newHash] for a member who proved the email with a mailed code, which also verifies it.
+     * An email not verified before may have been registered by someone else, so its linked providers go; TOTP stays.
+     * Null when the member or hash changed meanwhile. Needs a transaction.
+     */
+    fun resetPassword(
+        userId: IdType,
+        oldHash: String,
+        newHash: String,
+        at: Instant,
+    ): PasswordReset?
 
     /** Locks the active member's row until the transaction ends; false when there is none. Needs a transaction. */
     fun lockActive(userId: IdType): Boolean
