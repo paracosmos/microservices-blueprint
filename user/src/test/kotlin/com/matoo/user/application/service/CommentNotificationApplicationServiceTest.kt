@@ -21,8 +21,8 @@ import kotlin.test.assertTrue
 /**
  * CommentNotificationApplicationService unit test (no infrastructure, fake ports).
  *
- * The ack policy is the core: the listener has no reclaim, so false leaks the PEL. Unprocessable cases (old events,
- * missing receiver) and send failures must all ack (true). An own comment is a normal no-op without sending (ack true).
+ * The ack policy is the core: unprocessable cases (old events, missing receiver) and send failures must all ack (true),
+ * because a claimed comment would not be sent again on a redelivery. An own comment is a normal no-op without sending (ack true).
  */
 class CommentNotificationApplicationServiceTest {
     private class FakeUserQueryPort(

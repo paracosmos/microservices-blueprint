@@ -14,7 +14,6 @@ import com.matoo.core.event.outbox.OutboxRelayRunner
 import com.matoo.core.event.outbox.OutboxRelayService
 import com.matoo.core.event.outbox.jpa.OutboxJpaRepository
 import com.matoo.core.event.outbox.jpa.OutboxPersistenceAdapter
-import com.matoo.core.event.redis.RedisStreams
 import com.matoo.core.support.transaction.TxExecutor
 import org.springframework.amqp.core.Declarables
 import org.springframework.amqp.core.TopicExchange
@@ -23,10 +22,7 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate
 import org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
-import org.springframework.data.redis.connection.ReactiveRedisConnectionFactory
-import org.springframework.data.redis.connection.stream.MapRecord
 import org.springframework.data.redis.core.ReactiveRedisTemplate
-import org.springframework.data.redis.stream.StreamReceiver
 
 /**
  * board's events: what it publishes from its outbox to `board.events`, and the member events of
@@ -86,8 +82,4 @@ class BrokerConfig(
             properties.amqp.prefetch,
             autoStartup = properties.provider == EventsProperties.RABBITMQ && Command.current() == null,
         )
-
-    @Bean
-    fun streamReceiver(factory: ReactiveRedisConnectionFactory): StreamReceiver<String, MapRecord<String, String, String>> =
-        RedisStreams.receiver(factory)
 }

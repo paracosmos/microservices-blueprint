@@ -8,6 +8,7 @@ import com.matoo.board.application.port.out.file.FileQueryPort
 import com.matoo.board.application.port.out.file.FileStoragePort
 import com.matoo.board.domain.model.File
 import com.matoo.board.domain.model.StorageProvider
+import com.matoo.board.testsupport.FakeMemberPort
 import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
@@ -80,13 +81,14 @@ class FileServicePresignTest {
 
     private val storage = RecordingStorage()
     private val files = Files()
-    private val service = FileService(storage, files, files, NoopTxExecutor())
+    private val service = FileService(storage, files, files, NoopTxExecutor(), FakeMemberPort())
 
     private fun presign(
         name: String = "photo.PNG",
         type: String = "image/png",
         size: Long = 100,
-    ) = runBlocking { service.presign("u-1", PresignCommand(name, type, size)) }
+        userId: String = "u-1",
+    ) = runBlocking { service.presign(userId, PresignCommand(name, type, size)) }
 
     @Test
     fun `presign answers how to upload under a server-made key, whatever the client names it`() {
@@ -144,5 +146,41 @@ class FileServicePresignTest {
 
         assertTrue(storage.deleted.isEmpty())
         assertTrue(files.deletedIds.isEmpty())
+    }
+
+    @Test
+    fun `a withdrawn member cannot presign, confirm or delete`() = assertRefused(FakeMemberPort.WITHDRAWN, ErrorCode.FORBIDDEN)
+
+    @Test
+    fun `file requests are unavailable while the member check is down`() = assertRefused(FakeMemberPort.DOWN, ErrorCode.SERVICE_UNAVAILABLE)
+
+    /** The member is checked before the type and before the file is looked up, so no request reads or changes anything. */
+    private fun assertRefused(
+        userId: String,
+        expected: ErrorCode,
+    ) {
+        val own =
+            File(
+                fileId = "own",
+                userId = userId,
+                storageKey = "files/own.png",
+                storage = StorageProvider.SUPABASE,
+                fileName = "own.png",
+                mimeType = "image/png",
+                fileSize = 100,
+            )
+        files.saved += own
+
+        assertEquals(expected, assertThrows<DomainException> { presign(userId = userId) }.errorCode)
+        assertEquals(expected, assertThrows<DomainException> { presign(type = "text/html", userId = userId) }.errorCode)
+        listOf("own", "missing").forEach { id ->
+            assertEquals(expected, assertThrows<DomainException> { runBlocking { service.presignCallback(userId, id) } }.errorCode)
+            assertEquals(expected, assertThrows<DomainException> { runBlocking { service.delete(userId, id) } }.errorCode)
+        }
+
+        assertEquals(listOf(own), files.saved)
+        assertTrue(files.deletedIds.isEmpty())
+        assertTrue(storage.signed.isEmpty())
+        assertTrue(storage.deleted.isEmpty())
     }
 }

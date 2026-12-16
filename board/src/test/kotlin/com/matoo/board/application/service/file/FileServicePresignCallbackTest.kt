@@ -8,6 +8,7 @@ import com.matoo.board.application.port.out.file.FileStoragePort
 import com.matoo.board.domain.model.File
 import com.matoo.board.domain.model.FileStatus
 import com.matoo.board.domain.model.StorageProvider
+import com.matoo.board.testsupport.FakeMemberPort
 import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
@@ -119,7 +120,7 @@ class FileServicePresignCallbackTest {
         query: FakeQueryPort,
         command: FakeCommandPort,
         storage: FakeStoragePort = FakeStoragePort(),
-    ) = FileService(storage, command, query, NoopTxExecutor())
+    ) = FileService(storage, command, query, NoopTxExecutor(), FakeMemberPort())
 
     private val pngPrefix = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0)
 
@@ -210,6 +211,15 @@ class FileServicePresignCallbackTest {
         assertEquals(listOf("files/p-9/secret.png"), storage.deleted)
         assertEquals(listOf("p-9"), command.deletedIds)
         assertEquals(listOf("p-9"), command.purgedIds)
+    }
+
+    @Test
+    fun `sweep removes a withdrawn member's stale file as well`() {
+        val storage = FakeStoragePort()
+        val svc = service(FakeQueryPort(pendingFile("p-11").copy(userId = FakeMemberPort.WITHDRAWN)), FakeCommandPort(), storage)
+
+        assertEquals(1, runBlocking { svc.sweepStalePending(Instant.now()) })
+        assertEquals(listOf("files/p-11/secret.png"), storage.deleted)
     }
 
     @Test
