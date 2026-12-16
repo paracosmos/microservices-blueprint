@@ -34,7 +34,9 @@ class BoardFileController(
 ) {
     @Operation(
         summary = "Delete a file",
-        description = "Deletes a file the caller uploaded: 204, or 404 for a missing or someone else's file.",
+        description =
+            "Deletes a file the caller uploaded: 204, or 404 for a missing or someone else's file. " +
+                MEMBER_CHECK,
     )
     @DeleteMapping("/{fileId}")
     suspend fun deleteFile(
@@ -47,7 +49,10 @@ class BoardFileController(
 
     @Operation(
         summary = "Issue an upload presign",
-        description = "Pre-registers the file and returns how to upload it: send the bytes with `method` to `uploadUrl` with `headers`.",
+        description =
+            "Pre-registers the file and returns how to upload it: " +
+                "send the bytes with `method` to `uploadUrl` with `headers`. " +
+                MEMBER_CHECK,
     )
     @PostMapping("/presign")
     suspend fun presign(
@@ -63,7 +68,8 @@ class BoardFileController(
         summary = "Presign upload callback",
         description =
             "Checks the uploaded bytes and activates the file: " +
-                "404 when the file or its object is missing, 413/415 on a mismatch.",
+                "404 when the file or its object is missing, 413/415 on a mismatch. " +
+                MEMBER_CHECK,
     )
     @PostMapping("/presign/{fileId}/callback")
     suspend fun presignCallback(
@@ -72,5 +78,9 @@ class BoardFileController(
     ): ResponseEntity<FileInfo> {
         val body = fileUseCase.presignCallback(userId, fileId).orNotFound()
         return ResponseEntity.ok(body)
+    }
+
+    private companion object {
+        const val MEMBER_CHECK = "403 for a withdrawn member, 503 when the member check does not answer."
     }
 }
