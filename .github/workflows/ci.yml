@@ -58,3 +58,14 @@ jobs:
 
       - name: Build
         run: ./gradlew build
+
+  # Deployment configs: the Envoy edge config renders and loads, the Helm
+  # chart lints, and the rate limits hold against real requests.
+  deploy-config:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: scripts/ci/check-edge.sh
+      - run: scripts/envoy/test-limits.sh

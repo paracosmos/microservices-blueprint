@@ -212,6 +212,7 @@ if [ "$only" = all ] || [ "$only" = edge ]; then
   ENVOY_BOARD_HOST="$prefix-board.flycast" ENVOY_BOARD_PORT=80 \
   ENVOY_XFF_TRUSTED_HOPS=1 ENVOY_CORS_ORIGINS="$cors" \
   ENVOY_BOARD_TIMEOUT="$board_timeout" \
+  ENVOY_EDGE_CLIENT_SECRET="$(val EDGE_CLIENT_SECRET)" \
     "$root/scripts/envoy/render.sh" > "$build/envoy.yaml"
   docker build --platform linux/amd64 -t "$registry/$app:$tag" "$build"
   rm -rf "$build"
