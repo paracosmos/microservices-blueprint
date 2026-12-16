@@ -3,11 +3,11 @@ package com.matoo.board.application.service.post
 import com.matoo.board.application.port.out.CommentCommandPort
 import com.matoo.board.application.port.out.PostCommandPort
 import com.matoo.board.application.port.out.PostLoadPort
+import com.matoo.board.contracts.BoardEventTopic
 import com.matoo.board.domain.model.Comment
 import com.matoo.board.domain.model.Post
 import com.matoo.board.testsupport.FakeMemberPort
 import com.matoo.core.constant.IdType
-import com.matoo.core.event.dto.BoardEventTopic
 import com.matoo.core.support.transaction.TxExecutor
 import com.matoo.core.testsupport.FakeOutboxPort
 import kotlinx.coroutines.runBlocking

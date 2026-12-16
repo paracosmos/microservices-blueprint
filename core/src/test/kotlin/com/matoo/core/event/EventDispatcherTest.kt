@@ -1,24 +1,24 @@
 package com.matoo.core.event
 
-import com.matoo.core.event.AbstractTopicHandler
-import com.matoo.core.event.EventHandler
-import com.matoo.core.event.RejectedEventException
-import com.matoo.core.event.dto.CommentCreatedEvent
-import com.matoo.core.event.dto.UserEventTopic
+import com.matoo.core.event.dto.EventDto
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
+data class ThingChangedEvent(
+    val thingId: String,
+) : EventDto
+
 class EventDispatcherTest {
-    private val received = mutableListOf<CommentCreatedEvent>()
+    private val received = mutableListOf<ThingChangedEvent>()
     private val dispatcher =
         EventDispatcher(
             listOf(
-                object : AbstractTopicHandler<CommentCreatedEvent>(
-                    UserEventTopic.COMMENT_CREATED.value,
-                    CommentCreatedEvent::class.java,
+                object : AbstractTopicHandler<ThingChangedEvent>(
+                    "sample.thing.changed",
+                    ThingChangedEvent::class.java,
                     EventHandler { received.add(it) },
                 ) {},
             ),
@@ -30,16 +30,16 @@ class EventDispatcherTest {
     fun `an event goes to the handler of its type`() =
         runBlocking {
             val json =
-                """{"eventId":"e","eventType":"board.comment.created","version":1,"occurredAt":"2026-12-10T00:00:00Z",""" +
-                    """"source":"board","payload":{"postId":"p","commentId":"c","postAuthorId":"a","commenterId":"u"}}"""
+                """{"eventId":"e","eventType":"sample.thing.changed","version":1,"occurredAt":"2026-12-10T00:00:00Z",""" +
+                    """"source":"sample","payload":{"thingId":"t"}}"""
             assertTrue(dispatcher.dispatch(entry(json)))
-            assertEquals(listOf(CommentCreatedEvent("p", "c", "a", "u")), received)
+            assertEquals(listOf(ThingChangedEvent("t")), received)
         }
 
     @Test
     fun `a type without a handler is acknowledged`() =
         runBlocking {
-            assertTrue(dispatcher.dispatch(entry("""{"eventType":"board.post.created","payload":{}}""")))
+            assertTrue(dispatcher.dispatch(entry("""{"eventType":"sample.thing.removed","payload":{}}""")))
             assertTrue(received.isEmpty())
         }
 
@@ -49,7 +49,7 @@ class EventDispatcherTest {
             assertFailsWith<RejectedEventException> { dispatcher.dispatch(mapOf("payload" to "{}")) }
             assertFailsWith<RejectedEventException> { dispatcher.dispatch(entry("not json")) }
             assertFailsWith<RejectedEventException> {
-                dispatcher.dispatch(entry("""{"eventType":"board.comment.created","payload":{"postId":"p"}}"""))
+                dispatcher.dispatch(entry("""{"eventType":"sample.thing.changed","payload":{}}"""))
             }
         }
     }

@@ -21,6 +21,8 @@ java {
 
 dependencies {
     implementation(project(":core"))
+    implementation(project(":user-contracts"))
+    implementation(project(":board-contracts"))
     implementation(libs.bundles.kotlinxEcosystem)
     implementation(libs.bundles.springFramework)
 

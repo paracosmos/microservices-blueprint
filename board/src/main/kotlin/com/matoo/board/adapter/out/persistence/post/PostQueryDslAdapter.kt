@@ -6,9 +6,9 @@ import com.matoo.board.application.model.CommentView
 import com.matoo.board.application.model.PostView
 import com.matoo.board.application.port.out.PostReadPort
 import com.matoo.core.constant.IdType
-import com.matoo.core.event.dto.MemberStatus
 import com.matoo.core.support.query.DateRange
 import com.matoo.core.support.query.DateRangePredicates
+import com.matoo.user.contracts.MemberStatus
 import com.querydsl.core.types.Projections
 import com.querydsl.core.types.dsl.StringPath
 import com.querydsl.jpa.impl.JPAQuery

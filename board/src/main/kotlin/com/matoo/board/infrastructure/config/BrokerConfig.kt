@@ -2,11 +2,11 @@ package com.matoo.board.infrastructure.config
 
 import com.matoo.board.adapter.`in`.cli.Command
 import com.matoo.board.adapter.`in`.event.BoardRedisEventListener
+import com.matoo.board.contracts.BoardEvents
 import com.matoo.core.event.EventDispatcher
 import com.matoo.core.event.EventsProperties
 import com.matoo.core.event.TopicHandler
 import com.matoo.core.event.amqp.AmqpConsumers
-import com.matoo.core.event.dto.EventStreams
 import com.matoo.core.event.outbox.EventPublishers
 import com.matoo.core.event.outbox.EventStreamPort
 import com.matoo.core.event.outbox.OutboxPort
@@ -15,6 +15,7 @@ import com.matoo.core.event.outbox.OutboxRelayService
 import com.matoo.core.event.outbox.jpa.OutboxJpaRepository
 import com.matoo.core.event.outbox.jpa.OutboxPersistenceAdapter
 import com.matoo.core.support.transaction.TxExecutor
+import com.matoo.user.contracts.UserEvents
 import org.springframework.amqp.core.Declarables
 import org.springframework.amqp.core.TopicExchange
 import org.springframework.amqp.rabbit.connection.ConnectionFactory
@@ -33,7 +34,7 @@ import org.springframework.data.redis.core.ReactiveRedisTemplate
 class BrokerConfig(
     private val properties: EventsProperties,
 ) {
-    private val consumed = EventStreams.USER_EVENTS
+    private val consumed = UserEvents.STREAM
     private val group = BoardRedisEventListener.GROUP
 
     @Bean
@@ -52,14 +53,14 @@ class BrokerConfig(
         txExecutor: TxExecutor,
     ): OutboxRelayRunner =
         OutboxRelayRunner(
-            OutboxRelayService(outboxPort, eventStreamPort, txExecutor, EventStreams.BOARD_EVENTS),
+            OutboxRelayService(outboxPort, eventStreamPort, txExecutor, BoardEvents.STREAM),
             properties.relayIntervalMs,
             properties.outboxRetentionDays,
         )
 
     /** The exchange board publishes to, declared by RabbitAdmin on connect; user declares the queues. */
     @Bean
-    fun boardEventsExchange(): TopicExchange = TopicExchange(EventStreams.BOARD_EVENTS, true, false)
+    fun boardEventsExchange(): TopicExchange = TopicExchange(BoardEvents.STREAM, true, false)
 
     @Bean
     fun eventDispatcher(handlers: List<TopicHandler>): EventDispatcher = EventDispatcher(handlers)

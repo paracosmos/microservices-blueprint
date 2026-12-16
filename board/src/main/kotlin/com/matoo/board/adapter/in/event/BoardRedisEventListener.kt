@@ -4,8 +4,8 @@ import com.matoo.board.adapter.`in`.cli.Command
 import com.matoo.core.event.EventDispatcher
 import com.matoo.core.event.EventsProperties
 import com.matoo.core.event.dto.EventDto
-import com.matoo.core.event.dto.EventStreams
 import com.matoo.core.event.redis.AbstractRedisEventListener
+import com.matoo.user.contracts.UserEvents
 import org.springframework.data.redis.core.ReactiveRedisTemplate
 import org.springframework.stereotype.Component
 
@@ -21,7 +21,7 @@ class BoardRedisEventListener(
         const val GROUP = "board-service"
     }
 
-    override val streamKeys: List<String> = listOf(EventStreams.USER_EVENTS)
+    override val streamKeys: List<String> = listOf(UserEvents.STREAM)
     override val group: String = GROUP
     override val enabled: Boolean = properties.provider == EventsProperties.REDIS && Command.current() == null
 

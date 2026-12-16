@@ -1,8 +1,7 @@
-package com.matoo.core.event.dto
+package com.matoo.board.contracts
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
-
-interface UserEventDto : EventDto
+import com.matoo.core.event.dto.EventDto
 
 /** Ids only (data minimization); consumers look up what they show. */
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -12,4 +11,4 @@ data class CommentCreatedEvent(
     /** The post author, who receives the notification. */
     val postAuthorId: String,
     val commenterId: String,
-) : UserEventDto
+) : EventDto

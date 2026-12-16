@@ -5,11 +5,12 @@ import com.matoo.board.application.port.out.CommentCommandPort
 import com.matoo.board.application.port.out.MemberPort
 import com.matoo.board.application.port.out.PostLoadPort
 import com.matoo.board.application.port.out.requireActive
+import com.matoo.board.contracts.BoardEventTopic
+import com.matoo.board.contracts.BoardEvents
+import com.matoo.board.contracts.CommentCreatedEvent
 import com.matoo.board.domain.model.Comment
 import com.matoo.core.event.EventSerde
-import com.matoo.core.event.dto.CommentCreatedEvent
 import com.matoo.core.event.dto.EventEnvelope
-import com.matoo.core.event.dto.UserEventTopic
 import com.matoo.core.event.outbox.OutboxEvent
 import com.matoo.core.event.outbox.OutboxPort
 import com.matoo.core.support.exception.orNotFound
@@ -53,8 +54,8 @@ class CommentService(
             val saved = commentCommandPort.save(comment)
             val envelope =
                 EventSerde.toEnvelope(
-                    UserEventTopic.COMMENT_CREATED,
-                    SOURCE,
+                    BoardEventTopic.COMMENT_CREATED,
+                    BoardEvents.SOURCE,
                     CommentCreatedEvent(
                         postId = saved.postId,
                         commentId = saved.commentId,
@@ -71,10 +72,5 @@ class CommentService(
             )
             saved.commentId
         }
-    }
-
-    private companion object {
-        /** The envelope's source: the service that publishes. */
-        const val SOURCE = "board"
     }
 }

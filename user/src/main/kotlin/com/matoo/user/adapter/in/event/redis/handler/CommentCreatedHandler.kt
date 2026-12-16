@@ -1,7 +1,7 @@
 package com.matoo.user.adapter.`in`.event.redis.handler
 
+import com.matoo.board.contracts.CommentCreatedEvent
 import com.matoo.core.event.EventHandler
-import com.matoo.core.event.dto.CommentCreatedEvent
 import com.matoo.core.event.dto.EventEnvelope
 import com.matoo.user.application.model.CommentNotificationCommand
 import com.matoo.user.application.port.`in`.CommentNotificationUseCase

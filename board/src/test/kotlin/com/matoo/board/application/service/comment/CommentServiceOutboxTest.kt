@@ -2,12 +2,12 @@ package com.matoo.board.application.service.comment
 
 import com.matoo.board.application.port.out.CommentCommandPort
 import com.matoo.board.application.port.out.PostLoadPort
+import com.matoo.board.contracts.CommentCreatedEvent
 import com.matoo.board.domain.model.Comment
 import com.matoo.board.domain.model.Post
 import com.matoo.board.testsupport.FakeMemberPort
 import com.matoo.core.constant.IdType
 import com.matoo.core.event.EventSerde
-import com.matoo.core.event.dto.CommentCreatedEvent
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.transaction.TxExecutor

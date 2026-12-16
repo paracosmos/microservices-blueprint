@@ -4,8 +4,8 @@ import com.matoo.board.application.model.AuthorSnapshot
 import com.matoo.board.application.model.InvalidSnapshotException
 import com.matoo.board.application.port.`in`.AuthorUseCase
 import com.matoo.board.application.port.out.AuthorProfilePort
-import com.matoo.core.event.dto.MemberStatus
 import com.matoo.core.support.transaction.TxExecutor
+import com.matoo.user.contracts.MemberStatus
 import org.springframework.stereotype.Service
 
 @Service

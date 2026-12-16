@@ -6,9 +6,9 @@ import com.matoo.board.application.port.out.MemberPort
 import com.matoo.board.application.port.out.PostCommandPort
 import com.matoo.board.application.port.out.PostLoadPort
 import com.matoo.board.application.port.out.requireActive
+import com.matoo.board.contracts.PostChangedEvent
 import com.matoo.board.domain.model.Post
 import com.matoo.core.event.dto.EventEnvelope
-import com.matoo.core.event.dto.PostChangedEvent
 import com.matoo.core.event.outbox.OutboxPort
 import com.matoo.core.support.exception.orNotFound
 import com.matoo.core.support.transaction.TxExecutor

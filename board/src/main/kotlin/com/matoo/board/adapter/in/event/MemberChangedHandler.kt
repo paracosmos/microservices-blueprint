@@ -7,9 +7,10 @@ import com.matoo.core.event.EventSerde
 import com.matoo.core.event.RejectedEventException
 import com.matoo.core.event.TopicHandler
 import com.matoo.core.event.dto.EventEnvelope
-import com.matoo.core.event.dto.MemberChangedEvent
-import com.matoo.core.event.dto.MemberEventTopic
-import com.matoo.core.event.dto.MemberStatus
+import com.matoo.user.contracts.MemberChangedEvent
+import com.matoo.user.contracts.MemberStatus
+import com.matoo.user.contracts.UserEventTopic
+import com.matoo.user.contracts.UserEvents
 import org.springframework.aot.hint.annotation.RegisterReflectionForBinding
 import org.springframework.stereotype.Component
 
@@ -22,16 +23,16 @@ import org.springframework.stereotype.Component
 class MemberChangedHandler(
     private val authorUseCase: AuthorUseCase,
 ) : TopicHandler {
-    override val topic: String = MemberEventTopic.MEMBER_CHANGED.value
+    override val topic: String = UserEventTopic.MEMBER_CHANGED.value
 
     override suspend fun handleJson(json: String): Boolean {
         val envelope =
             runCatching { EventSerde.deserializeEnvelope(json, MemberChangedEvent::class.java) }
                 .getOrElse { throw RejectedEventException("malformed $topic event", it) }
         if (envelope.source !=
-            MemberChangedEvent.SOURCE
+            UserEvents.SOURCE
         ) {
-            throw RejectedEventException("$topic from ${envelope.source}, not ${MemberChangedEvent.SOURCE}")
+            throw RejectedEventException("$topic from ${envelope.source}, not ${UserEvents.SOURCE}")
         }
         val event = envelope.payload
         try {

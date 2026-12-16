@@ -1,8 +1,8 @@
 package com.matoo.core.event.redis
 
 import com.matoo.core.event.RejectedEventException
+import com.matoo.core.event.dto.EventDto
 import com.matoo.core.event.dto.EventStreams
-import com.matoo.core.event.dto.UserEventDto
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -70,7 +70,7 @@ class AbstractRedisEventListenerTest {
         override val claimIdle: Duration = Duration.ofMillis(CLAIM_IDLE_MILLIS),
         override val maxDeliveries: Long = 2,
         private val handle: suspend (String?) -> Boolean,
-    ) : AbstractRedisEventListener<UserEventDto>(redis) {
+    ) : AbstractRedisEventListener<EventDto>(redis) {
         override val streamKeys = listOf(stream)
         override val group = GROUP
         val calls = CopyOnWriteArrayList<String>()

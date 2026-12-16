@@ -2,11 +2,11 @@ package com.matoo.board.adapter.`in`.event
 
 import com.matoo.board.adapter.`in`.cli.Command
 import com.matoo.board.application.port.`in`.PostIndexUseCase
+import com.matoo.board.contracts.BoardEvents
 import com.matoo.board.infrastructure.search.SearchProperties
 import com.matoo.core.event.EventDispatcher
 import com.matoo.core.event.EventsProperties
 import com.matoo.core.event.dto.EventDto
-import com.matoo.core.event.dto.EventStreams
 import com.matoo.core.event.redis.AbstractRedisEventListener
 import org.springframework.data.redis.core.ReactiveRedisTemplate
 import org.springframework.stereotype.Component
@@ -26,7 +26,7 @@ class BoardSearchRedisListener(
 
     private val dispatcher = EventDispatcher(listOf(PostChangedHandler(indexUseCase)))
 
-    override val streamKeys: List<String> = listOf(EventStreams.BOARD_EVENTS)
+    override val streamKeys: List<String> = listOf(BoardEvents.STREAM)
     override val group: String = GROUP
     override val enabled: Boolean = search.enabled && events.provider == EventsProperties.REDIS && Command.current() == null
 

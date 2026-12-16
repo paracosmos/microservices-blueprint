@@ -5,9 +5,9 @@ import com.matoo.board.application.model.InvalidSnapshotException
 import com.matoo.board.application.port.`in`.AuthorUseCase
 import com.matoo.core.event.EventSerde
 import com.matoo.core.event.RejectedEventException
-import com.matoo.core.event.dto.MemberChangedEvent
-import com.matoo.core.event.dto.MemberEventTopic
-import com.matoo.core.event.dto.MemberStatus
+import com.matoo.user.contracts.MemberChangedEvent
+import com.matoo.user.contracts.MemberStatus
+import com.matoo.user.contracts.UserEventTopic
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -31,7 +31,7 @@ class MemberChangedHandlerTest {
     private fun json(
         event: MemberChangedEvent,
         source: String = "user",
-    ) = EventSerde.serializeEnvelope(MemberEventTopic.MEMBER_CHANGED, source, event)
+    ) = EventSerde.serializeEnvelope(UserEventTopic.MEMBER_CHANGED, source, event)
 
     @Test
     fun `a snapshot from user is applied`(): Unit =

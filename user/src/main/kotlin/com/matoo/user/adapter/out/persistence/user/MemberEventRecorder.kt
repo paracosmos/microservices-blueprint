@@ -2,11 +2,12 @@ package com.matoo.user.adapter.out.persistence.user
 
 import com.matoo.core.event.EventSerde
 import com.matoo.core.event.dto.EventEnvelope
-import com.matoo.core.event.dto.MemberChangedEvent
-import com.matoo.core.event.dto.MemberEventTopic
-import com.matoo.core.event.dto.MemberStatus
 import com.matoo.core.event.outbox.OutboxEvent
 import com.matoo.core.event.outbox.OutboxPort
+import com.matoo.user.contracts.MemberChangedEvent
+import com.matoo.user.contracts.MemberStatus
+import com.matoo.user.contracts.UserEventTopic
+import com.matoo.user.contracts.UserEvents
 import org.springframework.aot.hint.annotation.RegisterReflectionForBinding
 import org.springframework.stereotype.Component
 
@@ -41,7 +42,7 @@ class MemberEventRecorder(
     }
 
     private fun append(event: MemberChangedEvent) {
-        val envelope = EventSerde.toEnvelope(MemberEventTopic.MEMBER_CHANGED, MemberChangedEvent.SOURCE, event)
+        val envelope = EventSerde.toEnvelope(UserEventTopic.MEMBER_CHANGED, UserEvents.SOURCE, event)
         outboxPort.append(OutboxEvent(id = envelope.eventId, eventType = envelope.eventType, body = EventSerde.serialize(envelope)))
     }
 }
