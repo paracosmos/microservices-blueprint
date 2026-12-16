@@ -19,9 +19,8 @@ import java.net.URLEncoder
  * The application service owns the transaction boundary (AGENTS.md). Receiver and author resolution happen in readTx,
  * and external I/O such as email and web push happens outside the tx.
  *
- * Ack policy: the listener has no reclaim, so false leaks the PEL. Unprocessable events and send failures
- * are logged and acked (true) as well (no unbounded retention). The board outbox delivers at least once,
- * so each comment is notified once through [NotificationDedupPort].
+ * Ack policy: unprocessable events and send failures are logged and acked (true) as well. The board outbox delivers
+ * at least once, so each comment is claimed through [NotificationDedupPort] before sending, and a redelivery would not send again.
  */
 @Service
 class CommentNotificationApplicationService(
@@ -83,7 +82,7 @@ class CommentNotificationApplicationService(
         val postId = URLEncoder.encode(command.postId, Charsets.UTF_8).replace("+", "%20")
         val postUrl = "${notificationProperties.postUrlBase.trimEnd('/')}/posts/$postId"
 
-        // External I/O is outside the tx. An email failure is logged at error and acked (no reclaim, so false leaks the PEL).
+        // External I/O is outside the tx. An email failure is logged at error and acked.
         try {
             emailUseCase.sendCommentNotificationMail(
                 to = recipient.email,
@@ -98,7 +97,7 @@ class CommentNotificationApplicationService(
                 command.commentId,
                 e,
             )
-            // No reclaim -> ack to avoid unbounded retention.
+            // Already claimed, so a redelivery would not send again.
             return true
         }
 

@@ -6,9 +6,8 @@ fun interface CommentNotificationUseCase {
     /**
      * Takes a comment-created event and notifies the post author (email + web push).
      *
-     * @return whether the event listener acks. The Redis Streams listener has no reclaim (XCLAIM/XAUTOCLAIM),
-     *   so false does not retry; it piles up in the PEL forever (a leak). So unprocessable events and send failures
-     *   are logged and return true to clear the PEL (no unbounded retention).
+     * @return whether the event listener acks; false asks for a redelivery. Unprocessable events and send failures
+     *   are logged and return true: the comment is already claimed as notified, so a redelivery would not send again.
      */
     suspend fun notify(command: CommentNotificationCommand): Boolean
 }
