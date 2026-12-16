@@ -70,7 +70,7 @@ The auth API is the same as in the Rust repository, so one front end works with 
 
 Tokens: `{accessToken, tokenType: "Bearer", expiresIn, refreshToken, refreshExpiresIn}` with `Cache-Control: no-store`. The access token lasts 15 minutes; the refresh token is opaque, lasts 14 days and is replaced on every use. A spent refresh token used again after 10 seconds ends the whole session (RFC 9700 section 4.14.2).
 
-Limits: Envoy allows 20 calls a minute to `/api/v1/auth/*`, as many to recovery and to password reset (3-5b), and 5 sign-ups a minute, per client address (`ENVOY_AUTH_RATE_PER_MINUTE`, `ENVOY_SIGN_UP_RATE_PER_MINUTE`; Helm `gateway.rateLimit`), then answers 429. user also locks an email for the rest of a 15-minute window after more than 5 sign-in attempts without a success (`APP__AUTH__SIGN_IN__*`). Passwords need 15 to 128 characters (NIST SP 800-63B-4). COMPROMISE: anyone who knows an email can keep it locked with wrong passwords; larger systems add per-device trust or a CAPTCHA.
+Limits: Envoy allows 20 calls a minute to `/api/v1/auth/*`, as many to each recovery and password reset path (3-5b), and 5 sign-ups a minute, per client address (`ENVOY_AUTH_RATE_PER_MINUTE`, `ENVOY_SIGN_UP_RATE_PER_MINUTE`; Helm `services.user.routes.<name>.perMinute`), then answers 429. user also locks an email for the rest of a 15-minute window after more than 5 sign-in attempts without a success (`APP__AUTH__SIGN_IN__*`). Passwords need 15 to 128 characters (NIST SP 800-63B-4). COMPROMISE: anyone who knows an email can keep it locked with wrong passwords; larger systems add per-device trust or a CAPTCHA.
 
 Behind a front end that calls for its users (the Next.js BFF), the edge sees one address for everyone, so all users would share these limits. `EDGE_CLIENT_SECRET` fixes that: the front end sends it in `x-edge-client-secret` and the user's address in `x-edge-client-ip` (an IPv6 address as its /64), and the edge then counts per user. The edge believes the address only with the right secret; without it, or with a wrong one, a request counts by its connection's address, so a forged address gains nothing. The edge removes both headers before the services. This is the shared-secret header AWS recommends between [CloudFront and a load balancer](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/restrict-access-to-load-balancer.html).
 
@@ -316,7 +316,7 @@ The purge is one use case with two entry points, both idempotent and working in 
 
 | Where | How it runs |
 |---|---|
-| Kubernetes | CronJob `user-purge-withdrawn` (Helm `jobs.purgeWithdrawn`, 03:30 UTC) runs the user image as `purge-withdrawn`: the context starts without a web server or event consumer, purges and exits |
+| Kubernetes | CronJob `user-purge-withdrawn` (Helm `services.user.jobs.purge-withdrawn`, 03:30 UTC) runs the user image as `purge-withdrawn`: the context starts without a web server or event consumer, purges and exits |
 | Any machine with the database | `java -jar user/build/libs/user-*.jar purge-withdrawn` (same settings as the service, JWT key included). Local and Compose runs purge only this way. The command needs the JVM image; the native image (fly only) uses the API below |
 | fly.io, or any scheduler outside the cluster | `POST /internal/v1/users/purge-withdrawn` with `authorization: Bearer $APP__ADMIN__JOB_TOKEN` answers `{"purged": n}`. Off (404) while the token is empty; the edge never routes `internal` paths |
 
@@ -424,7 +424,7 @@ curl -s "localhost:8080/api/v1/posts/search?q=고양이" | jq '.totalElements, .
 ```
 
 - **Eventual consistency**: a new or edited post is found by its new words once the relay, the indexer and the engine's refresh (1 second) have passed, normally within a few seconds. Compromise: with several board instances, two changes to the same post handled at once can leave the older text indexed until the next change or a rebuild; the post shown is still the current one. A page can hold fewer items than `size` when stale documents were dropped, and `totalElements` counts matches up to 10,000.
-- **Off or down**: with `APP__SEARCH__ENABLED=false` (the default) or when the engine does not answer, search answers `503` and the rest of the board works. The indexer retries a failed event and then moves it to `board.events.dlq`. With RabbitMQ that queue also holds user's dead letters, and "Move messages" back to the `board.events` exchange reaches both groups, so after a long outage rebuild the index instead. With Redis Streams a failed event is delivered up to 5 times, at least 60 seconds apart, and the dead-letter stream keeps about 10,000 entries; nothing moves them back, so rebuild the index after an outage of more than a few minutes. The edge limits search to 60 requests a minute per client (`gateway.rateLimit.searchPerMinute` on Kubernetes), does not retry a `503`, and pages stop at the 1,000th result.
+- **Off or down**: with `APP__SEARCH__ENABLED=false` (the default) or when the engine does not answer, search answers `503` and the rest of the board works. The indexer retries a failed event and then moves it to `board.events.dlq`. With RabbitMQ that queue also holds user's dead letters, and "Move messages" back to the `board.events` exchange reaches both groups, so after a long outage rebuild the index instead. With Redis Streams a failed event is delivered up to 5 times, at least 60 seconds apart, and the dead-letter stream keeps about 10,000 entries; nothing moves them back, so rebuild the index after an outage of more than a few minutes. The edge limits search to 60 requests a minute per client (`services.board.routes.search.perMinute` on Kubernetes), does not retry a `503`, and pages stop at the 1,000th result.
 - **Rebuilding the index**: `java -jar board/build/libs/board-*.jar reindex-search` (Kubernetes: run the board image with the argument `reindex-search`), or, where only the native image runs (fly.io), `POST /internal/v1/posts/reindex-search` on board with `authorization: Bearer $APP__ADMIN__JOB_TOKEN` (answers `{"posts": n}`, as the user operations API in 3-5; a second call while one runs answers `409`, and the rebuild finishes even if the caller disconnects). It creates `posts-<time>`, moves `posts-write` there, copies every post from the database (a document the indexer wrote meanwhile is kept; a post deleted while its batch was copied is removed again), moves `posts` there and deletes the older `posts-<number>` indexes no alias points at. If it fails, writes go back to the current index, and changes made while it ran are not searchable until it runs again: run it again. Run one at a time. Run it after changing the analyzer or the mapping, after the engine lost data or was powered off (Aiven's free plan powers a service off when it sees no activity for a while), or when posts existed before search was turned on. Searches keep working during the rebuild, but match the old index until it ends.
 - **Analyzer** (`APP__SEARCH__ANALYZER`): `nori` splits Korean into morphemes (the `analysis-nori` plugin; the compose image installs it, Amazon OpenSearch Service includes it). `icu` splits on word boundaries (the `analysis-icu` plugin) for hosts without nori, such as Aiven's free plan; a compromise: particles stay attached, so `고양이를` does not match `고양이`. `standard` needs no plugin and matches overlapping two-character pieces of Korean text. Changing it needs a rebuild.
 - **Hosting**: any OpenSearch 2 or 3, or Elasticsearch 7.10 or later, reached with `https://user:password@host:port`. Amazon OpenSearch Service works with fine-grained access control (a master user, basic auth); IAM request signing would be another adapter behind the same port (`PostSearchPort`). Aiven's free plan: copy the Service URI into `APP__SEARCH__URL` and use `icu`; limits are 4 GB RAM, 20 GB disk, 50 connections and 2 shards, and a service without activity is powered off after a notice mail (power it on in the console, then rebuild).
@@ -527,3 +527,57 @@ Verification status (2026-12-10): a Jenkins run on `main` passed Verify, Images 
 | A post is missing from search | The indexer did not run, or the index lost data | Check board's log for the listener on `board.events.board-search` and dead letters in `board.events.dlq`; rebuild the index (3-8) |
 | Flyway `checksum mismatch` | An applied V file was edited | Revert the edit and add a new `V<n>__*.sql` |
 | `relation "post" does not exist` or `column "user_id" does not exist` | An image older than user V9 / board V5 runs on the renamed schema | Deploy the current image, or restore the backup (5-2) |
+
+## 8. Adding a service
+
+A service is one entry under `services:` in `deploy/helm/matoo/values.yaml`. The chart makes every Kubernetes resource and edge route from it; no template changes. The comments in that file explain the keys.
+
+```yaml
+services:
+  shop:
+    enabled: true
+    image: matoo-shop
+    replicas: 2
+    port: 8084
+    public: true                  # the edge may connect
+    routes:
+      items: { path: /api/v1/items, public: true }        # no token needed
+      orders: { path: /api/v1/orders }                    # members only
+      checkout: { path: /api/v1/orders/checkout, match: Exact, method: POST, perMinute: 10 }
+    jobs:
+      expire-carts: { schedule: "0 4 * * *" }             # runs the image with `expire-carts`
+    existingSecret: shop-secrets
+    resources:
+      requests: { cpu: 50m, memory: 320Mi }
+      limits: { memory: 512Mi }
+```
+
+Outside the chart, `scripts/ci/check-services.sh` names what is missing:
+
+| File | What to add |
+|---|---|
+| `<name>/`, `settings.gradle.kts` | The Gradle module ([AGENTS.md](../AGENTS.md)) |
+| `<name>/src/main/resources/db/migration/<name>/postgres/` | The Flyway SQL |
+| `deploy/compose/dev.yml` | The service `<name>` |
+| `deploy/compose/initdb/01-init-databases.sql` | The role and the database |
+| `deploy/envoy/envoy.yaml.tmpl`, `scripts/envoy/render.sh` | The cluster `<name>` with `@<NAME>_HOST@` and `@<NAME>_PORT@`, and their defaults |
+| `deploy/fly/<name>.toml` | The fly app |
+| `.github/workflows/fly.yml` | `<name>` in the build matrix |
+| `scripts/lib/spring-env.sh` | The function `env_<name>` (`-` becomes `_`) with the service's environment |
+
+COMPROMISE: fly.io and local runs use a static Envoy config, so the routes are written a second time in `deploy/envoy/envoy.yaml.tmpl` (token rule, route and limit). `scripts/envoy/test-limits.sh` sends real requests and fails when the two differ.
+
+Nothing checks these, because each service needs its own values there:
+
+- `scripts/k8s/deploy.sh`: the line that creates `<name>-secrets`, and the database port in `egress_ports`; without it the NetworkPolicy blocks the new service's database.
+- `deploy/compose/dev.yml`: `ENVOY_<NAME>_HOST` of `envoy-config`.
+- `scripts/fly/deploy.sh`: the app's block (secrets, deploy, the edge's environment).
+- `scripts/e2e/images.sh` and its call in `.github/workflows/fly.yml`: the image argument and its variable, before the memory argument, and the port to wait for.
+
+Then run the checks (Docker and Helm):
+
+```sh
+scripts/ci/check-services.sh && scripts/ci/check-edge.sh && scripts/envoy/test-limits.sh
+```
+
+Expected: each ends with `all passed`.

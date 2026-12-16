@@ -44,8 +44,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The Envoy edge config renders and loads, the Helm chart lints, and the
-      # rate limits hold against real requests.
+      # The chart's services are wired up everywhere, the edge config loads, the
+      # chart lints, and the static edge does what the chart declares.
+      - name: Check the declared services
+        run: scripts/ci/check-services.sh
+
       - name: Check the edge config
         run: scripts/ci/check-edge.sh
 
