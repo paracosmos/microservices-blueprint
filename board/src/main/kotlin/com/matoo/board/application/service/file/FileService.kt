@@ -5,9 +5,11 @@ import com.matoo.board.application.model.PresignCommand
 import com.matoo.board.application.model.PresignResult
 import com.matoo.board.application.model.StoredObjectHead
 import com.matoo.board.application.port.`in`.FileUseCase
+import com.matoo.board.application.port.out.MemberPort
 import com.matoo.board.application.port.out.file.FileCommandPort
 import com.matoo.board.application.port.out.file.FileQueryPort
 import com.matoo.board.application.port.out.file.FileStoragePort
+import com.matoo.board.application.port.out.requireActive
 import com.matoo.board.domain.model.File
 import com.matoo.board.domain.model.FileStatus
 import com.matoo.board.domain.model.FileType
@@ -22,12 +24,14 @@ import org.springframework.stereotype.Service
 import java.time.Duration
 import java.time.Instant
 
+/** Every request checks the member first, so a withdrawn one learns nothing about files; the sweep acts for no member. */
 @Service
 class FileService(
     private val storagePort: FileStoragePort,
     private val fileCommandPort: FileCommandPort,
     private val fileQueryPort: FileQueryPort,
     private val txExecutor: TxExecutor,
+    private val memberPort: MemberPort,
 ) : FileUseCase {
     private val storage = storagePort.provider()
 
@@ -35,6 +39,7 @@ class FileService(
         userId: String,
         fileId: String,
     ): Boolean {
+        memberPort.requireActive(userId)
         val file = txExecutor.readTx { fileQueryPort.findById(fileId) } ?: return false
         // Someone else's file reads as missing, so a file id reveals nothing (IDOR prevention).
         if (!file.isOwnedBy(userId)) return false
@@ -51,6 +56,7 @@ class FileService(
         userId: String,
         command: PresignCommand,
     ): PresignResult {
+        memberPort.requireActive(userId)
         val type = FileType.declared(command.contentType)
         if (command.size <= 0) throw DomainException(ErrorCode.BAD_REQUEST, "size must be positive")
         File.requireWithinSizeLimit(command.size)
@@ -93,6 +99,7 @@ class FileService(
         userId: String,
         fileId: String,
     ): FileInfo? {
+        memberPort.requireActive(userId)
         val file = txExecutor.readTx { fileQueryPort.findById(fileId) } ?: return null
         // Check the owner before returning ACTIVE, so another user's fileId cannot leak storageKey/fileName/mimeType (IDOR prevention).
         if (!file.isOwnedBy(userId)) return null
