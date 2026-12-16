@@ -66,6 +66,11 @@ class CommentNotificationApplicationServiceTest {
 
         override suspend fun sendPasswordChangedMail(to: String) = Unit
 
+        override suspend fun sendEmailVerificationMail(
+            to: String,
+            link: String,
+        ) = error("not used")
+
         override suspend fun sendAccountRecoveryMail(
             to: String,
             code: String,

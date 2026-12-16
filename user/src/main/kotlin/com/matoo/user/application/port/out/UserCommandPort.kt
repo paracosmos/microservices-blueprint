@@ -38,6 +38,12 @@ interface UserCommandPort : CommandPort<User> {
         at: Instant,
     ): PasswordReset?
 
+    /** Stamps email_verified_at with [at] if empty; false when not an active member. Needs a transaction. */
+    fun verifyEmail(
+        userId: IdType,
+        at: Instant,
+    ): Boolean
+
     /** Locks the active member's row until the transaction ends; false when there is none. Needs a transaction. */
     fun lockActive(userId: IdType): Boolean
 

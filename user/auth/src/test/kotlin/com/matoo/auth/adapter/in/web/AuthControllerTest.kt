@@ -75,7 +75,8 @@ class AuthControllerTest {
             linked = memberId to model.provider
         }
 
-        override suspend fun signInMethods(memberId: String): SignInMethods = SignInMethods(true, listOf("github"))
+        override suspend fun signInMethods(memberId: String): SignInMethods =
+            SignInMethods(password = true, emailVerified = true, providers = listOf("github"))
 
         var unlinkCode: String? = null
 
@@ -276,6 +277,8 @@ class AuthControllerTest {
             .isOk
             .expectBody()
             .jsonPath("$.password")
+            .isEqualTo(true)
+            .jsonPath("$.emailVerified")
             .isEqualTo(true)
             .jsonPath("$.providers[0]")
             .isEqualTo("github")

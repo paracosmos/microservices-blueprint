@@ -59,7 +59,7 @@ Workflow `.github/workflows/fly.yml` (Actions > fly > Run workflow):
 
 1. build: user and board in parallel, `linux/amd64`, the image mode's Dockerfile target. Native: about 10 to 15 minutes each; JVM: about 3 minutes
 2. test: `scripts/e2e/images.sh` runs both images with the memory fly gives them (native 256m: user 83MiB, board 55MiB), behind Envoy, and runs the smoke test
-3. deploy (unless turned off): writes `.env.fly` from the `ENV_FLY` secret and runs `scripts/fly/deploy.sh` with `SKIP_BUILD=1`, then the smoke test against `https://<prefix>-edge.fly.dev`
+3. deploy (unless turned off): writes `.env.fly` from the `ENV_FLY` secret and runs `scripts/fly/deploy.sh` with `SKIP_BUILD=1`, then the smoke test against `https://<prefix>-edge.fly.dev` (with mail on, it needs the optional secret `SMOKE_EMAIL`, runbook 3-5c)
 
 The images are kept as run artifacts for 7 days. To deploy them from your own machine instead: `scripts/fly/load-images.sh <run-id>`, then `TAG=<tag> SKIP_BUILD=1 scripts/fly/deploy.sh`.
 

@@ -23,8 +23,10 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** What a password reset changes on the account, on H2 through the native queries. */
 @DataJpaTest
@@ -149,7 +151,41 @@ class UserPasswordResetPersistenceTest {
         }
     }
 
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    fun `saving a member read before the email was verified keeps the verification`() {
+        val tx = TransactionTemplate(transactions)
+        tx.executeWithoutResult { member() }
+        try {
+            tx.executeWithoutResult {
+                val stale = assertNotNull(adapter.findById("kim"))
+                CompletableFuture.supplyAsync { tx.execute { adapter.verifyEmail("kim", now) } }.get(10, TimeUnit.SECONDS)
+                adapter.save(stale)
+            }
+            assertEquals(now, tx.execute { users.findByUserId("kim")?.emailVerifiedAt })
+        } finally {
+            tx.executeWithoutResult {
+                sql("delete from user_identities where user_id = 'kim'")
+                sql("delete from users where id = 'kim'")
+            }
+        }
+    }
+
     private fun sql(statement: String) = em.entityManager.createNativeQuery(statement).executeUpdate()
+
+    @Test
+    fun `verifying an email stamps it once and only for an active member`() {
+        member()
+        assertTrue(adapter.verifyEmail("kim", now))
+        assertEquals(now, users.findByUserId("kim")?.emailVerifiedAt)
+        assertTrue(adapter.verifyEmail("kim", now.plusSeconds(3600)), "a repeat")
+        assertEquals(now, users.findByUserId("kim")?.emailVerifiedAt, "the first time stays")
+        assertEquals(3, providers().size)
+
+        adapter.deleteById("kim")
+        assertFalse(adapter.verifyEmail("kim", now))
+        assertFalse(adapter.verifyEmail("nobody", now))
+    }
 
     @Test
     fun `a withdrawn or unknown member has nothing to reset`() {

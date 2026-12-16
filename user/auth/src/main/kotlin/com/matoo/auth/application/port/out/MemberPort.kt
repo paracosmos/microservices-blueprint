@@ -104,6 +104,7 @@ enum class LinkResult {
 /** How a member signs in: a password, and linked providers in lower case ("github", "google"). */
 data class SignInMethods(
     val password: Boolean,
+    val emailVerified: Boolean,
     val providers: List<String>,
     /** Whether the server offers TOTP. */
     val totpAvailable: Boolean = false,

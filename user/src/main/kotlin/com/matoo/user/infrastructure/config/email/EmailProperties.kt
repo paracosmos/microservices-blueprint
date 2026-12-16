@@ -12,7 +12,13 @@ data class EmailProperties(
     val resend: Resend = Resend(),
     val smtp: Smtp,
     val ses: Ses,
+    /** Sign-up verification mails a day for all members together (UTC). */
+    val verificationDailyLimit: Long = 50,
 ) {
+    init {
+        require(verificationDailyLimit >= 0) { "APP__MAIL__VERIFICATION_DAILY_LIMIT must not be negative" }
+    }
+
     enum class Provider { RESEND, GMAIL }
 
     data class Resend(

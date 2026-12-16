@@ -71,6 +71,8 @@ data class TokenResponse(
 data class SignInMethodsResponse(
     @field:Schema(description = "Whether the account has a password")
     val password: Boolean,
+    @field:Schema(description = "Whether the account email is verified")
+    val emailVerified: Boolean,
     @field:Schema(description = "Linked providers: github, google")
     val providers: List<String>,
     @field:Schema(description = "Whether the server offers TOTP (auth.mfa.enabled)")

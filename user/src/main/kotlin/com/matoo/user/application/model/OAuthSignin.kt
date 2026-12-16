@@ -20,5 +20,6 @@ sealed interface OAuthSignin {
 /** How a member signs in: a password, and linked providers in lower case ("github", "google"). */
 data class SignInMethodsView(
     val password: Boolean,
+    val emailVerified: Boolean,
     val providers: List<String>,
 )

@@ -7,7 +7,7 @@ import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 import java.time.Instant
 
-/** Changes of a member's sign-in methods: the row lock that orders them, unlinking and the password reset. */
+/** Changes of a member's sign-in methods: the row lock that orders them, unlinking, email verification and the password reset. */
 interface UserIdentityJpaRepository : JpaRepository<ProviderEntity, String> {
     /** Locks an active member's row until the transaction ends; returns its id, or null. */
     @Query(value = "select id from users where id = :userId and deleted_at is null for update", nativeQuery = true)
@@ -35,6 +35,19 @@ interface UserIdentityJpaRepository : JpaRepository<ProviderEntity, String> {
         @Param("userId") userId: String,
         @Param("oldHash") oldHash: String,
         @Param("newHash") newHash: String,
+        @Param("at") at: Instant,
+    ): Int
+
+    /** Marks an active member's email verified and keeps the first time; returns the rows updated. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+        value =
+            "update users set email_verified_at = coalesce(email_verified_at, :at), updated_at = :at " +
+                "where id = :userId and deleted_at is null",
+        nativeQuery = true,
+    )
+    fun verifyEmail(
+        @Param("userId") userId: String,
         @Param("at") at: Instant,
     ): Int
 

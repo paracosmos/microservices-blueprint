@@ -69,9 +69,9 @@ class UserApplicationService(
             // Make check-then-act (findByEmail + save) atomic in one tx to close the two-connection window.
             txExecutor.tx {
                 val existing = userQueryPort.findByEmail(email)
-                // COMPROMISE (no email verification): 409 tells the caller that the email is registered.
-                // OWASP's Authentication Cheat Sheet answers the same way for new and taken emails and
-                // sends a mail instead. The edge limits sign-ups per client address to slow harvesting.
+                // COMPROMISE: 409 tells the caller that the email is registered, so that sign-up also works with
+                // mail off. OWASP's Authentication Cheat Sheet answers the same way for new and taken emails.
+                // The edge limits sign-ups per client address.
                 requireStatus(existing == null, ErrorCode.CONFLICT) { "EMAIL_ALREADY_REGISTERED" }
                 userCommandPort.save(user)
                 // The consents are recorded in the member's own transaction.
@@ -125,10 +125,10 @@ class UserApplicationService(
 
     /**
      * Linking by email is automatic only when both sides verified it: the provider (callers pass only
-     * verified emails) and the account (an OAuth sign-up, or a provider linked with the same email). An
-     * account whose email was never verified, such as a password sign-up, could have been registered by
-     * someone else first, who would then share the provider account (pre-account hijacking, Sudhodanan
-     * and Paverd, USENIX Security 2022). A withdrawn account that still holds the email is never linked.
+     * verified emails) and the account (User.isEmailVerified). An account whose email was never verified,
+     * such as a password sign-up before its mail is confirmed, could have been registered by someone
+     * else first, who would then share the provider account (pre-account hijacking, Sudhodanan and
+     * Paverd, USENIX Security 2022). A withdrawn account that still holds the email is never linked.
      */
     private suspend fun signinOAuthTx(
         command: OAuthSigninCommand,
@@ -220,7 +220,11 @@ class UserApplicationService(
 
     override suspend fun signInMethods(userId: IdType): SignInMethodsView? =
         txExecutor.readTx { userQueryPort.findById(userId) }?.let { user ->
-            SignInMethodsView(password = user.hasPassword(), providers = user.oauthProviders().map { it.name.lowercase() })
+            SignInMethodsView(
+                password = user.hasPassword(),
+                emailVerified = user.isEmailVerified(),
+                providers = user.oauthProviders().map { it.name.lowercase() },
+            )
         }
 
     override suspend fun unlinkOAuth(

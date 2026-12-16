@@ -102,6 +102,9 @@ jobs:
           FLY_IMAGE_MODE=$MODE TAG=$tag SKIP_BUILD=1 scripts/fly/deploy.sh
           echo "PREFIX=$prefix" >> "$GITHUB_ENV"
       - name: Smoke test on fly
+        env:
+          # Optional; needed with mail on (runbook 3-5c).
+          SMOKE_EMAIL: ${{ secrets.SMOKE_EMAIL }}
         run: |
           edge=https://$PREFIX-edge.fly.dev
           # user may still be starting (about 100 s for a native image in 256 MB).

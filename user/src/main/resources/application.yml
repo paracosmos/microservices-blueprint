@@ -159,6 +159,9 @@ email:
   provider: ${APP__MAIL__PROVIDER:resend}
   # An address or "Name <address>". Required with resend; gmail falls back to its account.
   from: ${APP__MAIL__FROM:}
+  # Sign-up verification mails a day for all members together (UTC), so they cannot use up the
+  # quota that password resets need.
+  verification-daily-limit: ${APP__MAIL__VERIFICATION_DAILY_LIMIT:50}
   resend:
     api-key: ${RESEND_API_KEY:}
   smtp:
@@ -182,7 +185,7 @@ recovery:
   # A new code for the same email waits this long (one mail a minute).
   cooldown-seconds: ${APP__RECOVERY__COOLDOWN_SECS:60}
 
-# Base URL for post links in comment notification emails.
+# Web origin for the links in mail: /posts/{id} and /verify-email.
 notification:
   post-url-base: ${APP__NOTIFICATION__POST_URL_BASE:http://localhost:3000}
 

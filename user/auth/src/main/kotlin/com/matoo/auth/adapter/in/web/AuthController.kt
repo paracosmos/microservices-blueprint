@@ -143,6 +143,7 @@ class AuthController(
         val methods = authUseCase.signInMethods(memberId)
         return SignInMethodsResponse(
             methods.password,
+            methods.emailVerified,
             methods.providers,
             methods.totpAvailable,
             methods.totpEnabled,

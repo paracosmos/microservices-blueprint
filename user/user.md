@@ -22,12 +22,14 @@ com.matoo.user
 │   │   │   └─ AdminPlan.kt
 │   │   └─ web
 │   │       ├─ AccountRecoveryController.kt
+│   │       ├─ EmailVerificationController.kt
 │   │       ├─ PasswordResetController.kt
 │   │       ├─ PushController.kt
 │   │       ├─ TermsController.kt
 │   │       ├─ UserController.kt
 │   │       └─ dto
 │   │           ├─ EmailRequest.kt
+│   │           ├─ EmailVerificationConfirmRequest.kt
 │   │           ├─ GoogleSignupRequest.kt
 │   │           ├─ LocalSignupRequest.kt
 │   │           ├─ PasswordResetRequest.kt
@@ -39,7 +41,8 @@ com.matoo.user
 │       ├─ cache
 │       │   ├─ Key.kt
 │       │   ├─ NotificationDedupRedisAdapter.kt
-│       │   └─ RecoveryCodeRedisAdapter.kt
+│       │   ├─ RecoveryCodeRedisAdapter.kt
+│       │   └─ VerificationTokenRedisAdapter.kt
 │       ├─ client
 │       │   ├─ GmailSmtpEmailClientAdapter.kt
 │       │   ├─ ResendEmailClientAdapter.kt
@@ -90,6 +93,7 @@ com.matoo.user
 │   │   │   ├─ AdminBootstrapUseCase.kt
 │   │   │   ├─ CommentNotificationUseCase.kt
 │   │   │   ├─ EmailUseCase.kt
+│   │   │   ├─ EmailVerificationUseCase.kt
 │   │   │   ├─ PasswordResetUseCase.kt
 │   │   │   ├─ PushUseCase.kt
 │   │   │   ├─ TermsUseCase.kt
@@ -106,6 +110,7 @@ com.matoo.user
 │   │       ├─ TermsPort.kt
 │   │       ├─ UserCommandPort.kt
 │   │       ├─ UserQueryPort.kt
+│   │       ├─ VerificationTokenPort.kt
 │   │       └─ WebPushSenderPort.kt
 │   └─ service
 │       ├─ AccountRecoveryApplicationService.kt
@@ -113,6 +118,7 @@ com.matoo.user
 │       ├─ CodeMailTasks.kt
 │       ├─ CommentNotificationApplicationService.kt
 │       ├─ EmailApplicationService.kt
+│       ├─ EmailVerificationApplicationService.kt
 │       ├─ MemberChangeLock.kt  (one change to a member at a time)
 │       ├─ PasswordResetApplicationService.kt
 │       ├─ PushApplicationService.kt
@@ -150,6 +156,7 @@ com.matoo.user
         │   ├─ AwsSesConfig.kt
         │   ├─ EmailConfig.kt
         │   ├─ EmailProperties.kt
+        │   ├─ EmailVerificationConfig.kt
         │   └─ SesProperties.kt
         ├─ event
         │   ├─ UserEventsProperties.kt

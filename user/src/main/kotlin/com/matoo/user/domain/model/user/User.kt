@@ -16,8 +16,8 @@ class User private constructor(
     /** null for ordinary members, "admin" for admins. Granted with SQL only, never through the API. */
     val role: String? = null,
     /**
-     * When a provider showed the email belongs to the member: an OAuth sign-up, or a linked provider with
-     * the same email. null for password sign-ups, which do not verify the email.
+     * When the email was shown to belong to the member: by a provider with the same email, a mailed link or a
+     * mailed password reset code. null until then.
      */
     private var emailVerifiedAt: Instant? = null,
 ) {
