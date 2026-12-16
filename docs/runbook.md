@@ -326,7 +326,7 @@ What the purge leaves: board posts, comments and files keep the member's id (pse
 
 ### 3-5a. Mail
 
-`APP__MAIL__ENABLED=true` turns mail on and `APP__MAIL__PROVIDER` picks how it is sent. `APP__MAIL__FROM` is the sender, an address or `Name <address>`; quote the second form (`APP__MAIL__FROM='Blueprint <noreply@mail.example.com>'`), because the deploy scripts read the file as shell. Mail on with a setting of the provider missing stops user at startup.
+`APP__MAIL__ENABLED=true` turns mail on and `APP__MAIL__PROVIDER` picks how it is sent. `APP__MAIL__FROM` is the sender, an address or `Name <address>`; quote the second form (`APP__MAIL__FROM='Blueprint <noreply@mail.example.com>'`), because `. ./.env` reads the file as shell. Mail on with a setting of the provider missing stops user at startup.
 
 | Provider | Settings | Limits |
 |---|---|---|
@@ -356,6 +356,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST $GW/api/v1/users/password-reset
 - **Unverified email**: the code proves that the member owns the address, so the email becomes verified. If it was not verified before, every linked provider is removed, since whoever signed up with the address first may have linked their own. The log line `password reset by mail code` has the count in `identities_removed`. The member links providers again from the profile.
 - **Hold**: an access token issued before the reset works until it expires. For that time plus 120 seconds (17 minutes by default, Redis key `auth:reset-hold:<member id>`), linking a provider and turning TOTP on answer 423 with `Retry-After`. Signing in is not affected.
 - **TOTP stays on**, so mail alone never bypasses the second factor. If someone else turned it on before the owner's reset, the owner still cannot sign in. After checking who the owner is, an operator turns TOTP off with the SQL under "Lost phone" (3-1b) and runs `DELETE FROM user_identities WHERE user_id = '<member id>' AND provider <> 'local';`. The owner then resets the password once more at once, which ends the sessions left over, and the operator checks that neither came back in between.
+- COMPROMISE: a sign-in that had passed the old password just before the reset was stored can still finish: one at the same moment, and one waiting for its TOTP code (up to 5 minutes, and only with a right code). A password change has the same limit. Ending these needs a per-member session generation that both backends check.
 
 ### 3-6. Web push
 

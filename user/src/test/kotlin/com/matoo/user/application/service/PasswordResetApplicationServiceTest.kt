@@ -72,7 +72,10 @@ class PasswordResetApplicationServiceTest {
             return true
         }
 
-        override suspend fun find(email: String): String? = codeHash.takeIf { email == KIM }
+        override suspend fun find(email: String): String? {
+            if (fail == "find") error("store down")
+            return codeHash.takeIf { email == KIM }
+        }
 
         override suspend fun incrementAttempts(email: String): Long {
             call("check")
@@ -252,6 +255,8 @@ class PasswordResetApplicationServiceTest {
         passwordEncoder = world,
         txExecutor = NoopTxExecutor(),
         scope = CoroutineScope(Dispatchers.Unconfined + SupervisorJob()),
+        // On the caller's thread, so the mail is logged before the call returns.
+        hashing = Dispatchers.Unconfined,
     )
 
     private fun withCode(): World = World().apply { codeHash = RecoveryCode.hash(CODE) }
@@ -343,7 +348,7 @@ class PasswordResetApplicationServiceTest {
     @Test
     fun `a store that does not answer is 503 and changes nothing`() =
         runBlocking {
-            for (down in listOf("check", "lock", "hold", "end sessions", "consume")) {
+            for (down in listOf("find", "check", "lock", "hold", "end sessions", "consume")) {
                 val world = withCode().apply { fail = down }
                 assertEquals(ErrorCode.SERVICE_UNAVAILABLE, service(world).refused().errorCode, down)
                 assertEquals("hash:$old", world.hash, down)

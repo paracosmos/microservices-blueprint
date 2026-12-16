@@ -99,8 +99,8 @@ class PasswordResetApplicationService(
         newPassword: String,
     ) {
         val done = changes.oneChangeAtATime(target.userId) { changeLocked(address, codeHash, target, newPassword) }
-        resetSignInFailures(address)
-        log.info("password reset by mail code: identities_removed={}", done.identitiesRemoved)
+        resetSignInFailures(target.userId, address)
+        log.info("password reset by mail code: member={} identities_removed={}", target.userId, done.identitiesRemoved)
         // A security notice waits for its turn instead of being dropped.
         codeMailTasks.launchInTurn("password change notice") { emailUseCase.sendPasswordChangedMail(address) }
     }
@@ -133,18 +133,21 @@ class PasswordResetApplicationService(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            log.error("password reset; sessions started meanwhile not ended", e)
+            log.error("password reset; sessions started meanwhile not ended: member={}", userId, e)
         }
     }
 
     @Suppress("TooGenericExceptionCaught")
-    private suspend fun resetSignInFailures(address: String) {
+    private suspend fun resetSignInFailures(
+        userId: String,
+        address: String,
+    ) {
         try {
             sessionPort.resetSignInFailures(address)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            log.warn("password reset; sign-in failures not reset", e)
+            log.warn("password reset; sign-in failures not reset: member={}", userId, e)
         }
     }
 

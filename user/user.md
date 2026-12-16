@@ -22,6 +22,7 @@ com.matoo.user
 │   │   │   └─ AdminPlan.kt
 │   │   └─ web
 │   │       ├─ AccountRecoveryController.kt
+│   │       ├─ PasswordResetController.kt
 │   │       ├─ PushController.kt
 │   │       ├─ TermsController.kt
 │   │       ├─ UserController.kt
@@ -29,6 +30,7 @@ com.matoo.user
 │   │           ├─ EmailRequest.kt
 │   │           ├─ GoogleSignupRequest.kt
 │   │           ├─ LocalSignupRequest.kt
+│   │           ├─ PasswordResetRequest.kt
 │   │           ├─ PushSubscribeRequest.kt
 │   │           ├─ RecoveryConfirmRequest.kt
 │   │           ├─ RecoveryRequestRequest.kt
@@ -40,6 +42,7 @@ com.matoo.user
 │       │   └─ RecoveryCodeRedisAdapter.kt
 │       ├─ client
 │       │   ├─ GmailSmtpEmailClientAdapter.kt
+│       │   ├─ ResendEmailClientAdapter.kt
 │       │   ├─ SesEmailClientAdapter.kt
 │       │   └─ WebPushClientAdapter.kt
 │       ├─ persistence
@@ -78,6 +81,7 @@ com.matoo.user
 │   │   ├─ MemberView.kt
 │   │   ├─ OAuthSigninCommand.kt
 │   │   ├─ PasswordChange.kt
+│   │   ├─ PasswordReset.kt
 │   │   ├─ PushSubscribeCommand.kt
 │   │   └─ SigninQuery.kt
 │   ├─ port
@@ -86,6 +90,7 @@ com.matoo.user
 │   │   │   ├─ AdminBootstrapUseCase.kt
 │   │   │   ├─ CommentNotificationUseCase.kt
 │   │   │   ├─ EmailUseCase.kt
+│   │   │   ├─ PasswordResetUseCase.kt
 │   │   │   ├─ PushUseCase.kt
 │   │   │   ├─ TermsUseCase.kt
 │   │   │   ├─ UserUseCase.kt
@@ -105,8 +110,11 @@ com.matoo.user
 │   └─ service
 │       ├─ AccountRecoveryApplicationService.kt
 │       ├─ AdminBootstrapApplicationService.kt
+│       ├─ CodeMailTasks.kt
 │       ├─ CommentNotificationApplicationService.kt
 │       ├─ EmailApplicationService.kt
+│       ├─ MemberChangeLock.kt  (one change to a member at a time)
+│       ├─ PasswordResetApplicationService.kt
 │       ├─ PushApplicationService.kt
 │       ├─ TermsApplicationService.kt
 │       ├─ UserApplicationService.kt
