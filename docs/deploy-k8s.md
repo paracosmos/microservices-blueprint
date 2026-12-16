@@ -26,7 +26,15 @@ The defaults follow the configurations the official Kubernetes docs recommend ([
 - **HPA**: off by default. When on, the Deployment's `replicas` is not rendered.
 - **Shutdown**: `server.shutdown: graceful`, 30 seconds per phase. In-flight requests finish before the pod goes down.
 
-Secrets do not go into values. Each service reads its Secret (`user-secrets`, `board-secrets`) through `envFrom`. `deploy.sh` turns the keys in `.env.k8s` (the same keys as the Rust repository and `.env.fly`) into each service's environment with the Rust services' names, per service (`scripts/lib/spring-env.sh`). On AWS, if External Secrets Operator creates Secrets with the same names, the chart works unchanged.
+Secrets do not go into values, with one exception ([trusted client address](#trusted-client-address)). Each service reads its Secret (`user-secrets`, `board-secrets`) through `envFrom`. `deploy.sh` turns the keys in `.env.k8s` (the same keys as the Rust repository and `.env.fly`) into each service's environment with the Rust services' names, per service (`scripts/lib/spring-env.sh`). On AWS, if External Secrets Operator creates Secrets with the same names, the chart works unchanged.
+
+## Trusted client address
+
+`gateway.trustedClient.secret` lets a front end name the user each rate limit counts (what it does, how to check and rotate it: [runbook](runbook.md)). `scripts/k8s/deploy.sh` takes it from `EDGE_CLIENT_SECRET` in `.env.k8s`.
+
+- Any other `helm upgrade`: keep the value in a values file outside Git that only the deploying user can read, and pass that file with `-f` on every upgrade. A value set once with `--set-string` is gone after the next upgrade without it, and the limits are then shared again without an error.
+- Argo CD: add the parameter to the Application in the cluster, not to `deploy/argocd/application.yaml` in Git. Applying that file again drops the parameter, so add it again afterwards. Editing the BackendTrafficPolicy by hand does not last: `selfHeal` puts it back.
+- COMPROMISE: Envoy Gateway matches headers against literal values and cannot read a Secret, so the value is plain text in the BackendTrafficPolicies and in the Helm release. Limit who may read those in the namespace.
 
 ## Prerequisites
 
