@@ -98,7 +98,8 @@ jobs:
           prefix=$(grep -E '^FLY_APP_PREFIX=' .env.fly | cut -d= -f2-)
           prefix=${prefix:-matoo}
           for f in image-*/image-*.tar.gz; do gunzip -c "$f" | docker load; done
-          for s in user board; do docker tag "ci/matoo-$s:$tag" "registry.fly.io/$prefix-$s:$tag"; done
+          services=$(scripts/services.sh)
+          for s in $services; do docker tag "ci/matoo-$s:$tag" "registry.fly.io/$prefix-$s:$tag"; done
           FLY_IMAGE_MODE=$MODE TAG=$tag SKIP_BUILD=1 scripts/fly/deploy.sh
           echo "PREFIX=$prefix" >> "$GITHUB_ENV"
       - name: Smoke test on fly
