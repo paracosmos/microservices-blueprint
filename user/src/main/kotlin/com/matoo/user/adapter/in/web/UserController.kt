@@ -7,6 +7,7 @@ import com.matoo.user.adapter.`in`.web.dto.LocalSignupRequest
 import com.matoo.user.adapter.`in`.web.dto.UpdateMeRequest
 import com.matoo.user.application.model.LocalSignupCommand
 import com.matoo.user.application.model.MemberView
+import com.matoo.user.application.port.`in`.EmailVerificationUseCase
 import com.matoo.user.application.port.`in`.TermsUseCase
 import com.matoo.user.application.port.`in`.UserUseCase
 import com.matoo.user.application.port.`in`.WithdrawalUseCase
@@ -34,11 +35,12 @@ class UserController(
     private val userUseCase: UserUseCase,
     private val termsUseCase: TermsUseCase,
     private val withdrawalUseCase: WithdrawalUseCase,
+    private val emailVerificationUseCase: EmailVerificationUseCase,
 ) {
     @Operation(
         summary = "Sign up",
         description =
-            "Creates a member with email and password. Callable without authentication. " +
+            "Creates a member with email and password and mails a verification link. Callable without authentication. " +
                 "An email that is already registered gets 409 (a withdrawn account needs recovery).",
     )
     @PostMapping
@@ -55,6 +57,7 @@ class UserController(
                     consents = consents,
                 ),
             )
+        emailVerificationUseCase.signedUp(member.id)
         return ResponseEntity.status(HttpStatus.CREATED).body(member)
     }
 

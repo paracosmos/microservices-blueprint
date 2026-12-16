@@ -46,6 +46,11 @@ class UserApplicationServiceSignupLocalTest {
         UserCommandPort {
         override fun lockActive(userId: IdType): Boolean = true
 
+        override fun verifyEmail(
+            userId: IdType,
+            at: Instant,
+        ): Boolean = error("not used")
+
         override fun unlinkIdentity(
             userId: IdType,
             provider: com.matoo.user.domain.model.provider.ProviderKey,

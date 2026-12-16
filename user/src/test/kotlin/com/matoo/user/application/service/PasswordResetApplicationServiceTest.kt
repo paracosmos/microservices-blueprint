@@ -157,6 +157,11 @@ class PasswordResetApplicationServiceTest {
 
         override suspend fun sendPasswordChangedMail(to: String) = call("mail changed")
 
+        override suspend fun sendEmailVerificationMail(
+            to: String,
+            link: String,
+        ) = error("not used")
+
         override suspend fun sendAccountRecoveryMail(
             to: String,
             code: String,
@@ -213,6 +218,11 @@ class PasswordResetApplicationServiceTest {
         ): Boolean = false
 
         override fun lockActive(userId: IdType): Boolean = true
+
+        override fun verifyEmail(
+            userId: IdType,
+            at: Instant,
+        ): Boolean = error("not used")
 
         override fun unlinkIdentity(
             userId: IdType,

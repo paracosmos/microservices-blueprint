@@ -3,7 +3,7 @@ package com.matoo.user.infrastructure.config.notification
 import org.springframework.boot.context.properties.ConfigurationProperties
 
 /**
- * Base URL for post links in notification emails.
+ * Web origin for the links in mail: /posts/{id} and /verify-email.
  *
  * The default is a placeholder; deployments override it with application.yml `notification.post-url-base`
  * (env APP__NOTIFICATION__POST_URL_BASE). The default exists so binding and context loading

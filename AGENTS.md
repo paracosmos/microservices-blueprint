@@ -12,7 +12,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 |---------|------------------|------|------|
 | `core`  | `com.matoo.core` | —    | Shared library (no bootJar) — events, ports, JWT, tracing, logging, exception handling, WebClient config |
 | `auth`  | `com.matoo.auth` | —    | Library (no bootJar) packaged into `user` — login, OAuth (Google, GitHub), TOTP second factor, token issuance, JWKS |
-| `user`  | `com.matoo.user` | 8082 | Users, terms, email (Resend or SMTP), web push, account recovery, password reset; hosts `auth` |
+| `user`  | `com.matoo.user` | 8082 | Users, terms, email (Resend or SMTP), web push, account recovery, password reset, email verification; hosts `auth` |
 | `board` | `com.matoo.board`| 8083 | Posts, comments, file uploads (S3/Supabase), commands and queries split (command services with `PostLoadPort`, `BoardQueryService` with `PostReadPort` views), author copy (member nicknames kept from user's events, Event-Carried State Transfer), post search (OpenSearch index kept from its own events, `APP__SEARCH__*`) |
 
 The edge is Envoy, not an application: `deploy/envoy` (local and fly.io) and Envoy Gateway through Gateway API resources on Kubernetes (`deploy/helm/matoo/templates/gateway.yaml`). There is no service discovery server: services reach each other by platform DNS (Kubernetes Service, fly Flycast, compose service name).

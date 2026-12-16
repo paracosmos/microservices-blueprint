@@ -4,6 +4,7 @@ import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.exception.GlobalExceptionHandler
+import com.matoo.user.application.port.`in`.EmailVerificationUseCase
 import com.matoo.user.application.port.`in`.TermsUseCase
 import com.matoo.user.application.port.`in`.UserUseCase
 import com.matoo.user.application.port.`in`.WithdrawalUseCase
@@ -40,8 +41,9 @@ class UserControllerWithdrawalTest {
     private val withdrawals = Withdrawals()
     private val client =
         WebTestClient
-            .bindToController(UserController(unused<UserUseCase>(), unused<TermsUseCase>(), withdrawals))
-            .controllerAdvice(GlobalExceptionHandler())
+            .bindToController(
+                UserController(unused<UserUseCase>(), unused<TermsUseCase>(), withdrawals, unused<EmailVerificationUseCase>()),
+            ).controllerAdvice(GlobalExceptionHandler())
             .build()
 
     private fun call(

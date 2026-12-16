@@ -51,7 +51,7 @@ class AuthMemberAdapter(
         }
 
     override suspend fun signInMethods(memberId: String): SignInMethods? =
-        userUseCase.signInMethods(memberId)?.let { SignInMethods(it.password, it.providers) }
+        userUseCase.signInMethods(memberId)?.let { SignInMethods(it.password, it.emailVerified, it.providers) }
 
     override suspend fun unlinkOAuth(
         memberId: String,

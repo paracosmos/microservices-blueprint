@@ -84,6 +84,11 @@ class UserPersistenceAdapter(
         return PasswordReset(identitiesRemoved = if (verified) 0 else identities.deleteLinked(userId))
     }
 
+    override fun verifyEmail(
+        userId: IdType,
+        at: Instant,
+    ): Boolean = identities.verifyEmail(userId, at) == 1
+
     override fun existsActiveAdmin(): Boolean = userJpaRepository.existsByRole(AdminAccount.ROLE)
 
     override fun hasAnyUser(): Boolean = userJpaRepository.countIncludingDeleted() > 0

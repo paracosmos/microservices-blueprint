@@ -23,8 +23,10 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** What a password reset changes on the account, on H2 through the native queries. */
 @DataJpaTest
@@ -150,6 +152,20 @@ class UserPasswordResetPersistenceTest {
     }
 
     private fun sql(statement: String) = em.entityManager.createNativeQuery(statement).executeUpdate()
+
+    @Test
+    fun `verifying an email stamps it once and only for an active member`() {
+        member()
+        assertTrue(adapter.verifyEmail("kim", now))
+        assertEquals(now, users.findByUserId("kim")?.emailVerifiedAt)
+        assertTrue(adapter.verifyEmail("kim", now.plusSeconds(3600)), "a repeat")
+        assertEquals(now, users.findByUserId("kim")?.emailVerifiedAt, "the first time stays")
+        assertEquals(3, providers().size)
+
+        adapter.deleteById("kim")
+        assertFalse(adapter.verifyEmail("kim", now))
+        assertFalse(adapter.verifyEmail("nobody", now))
+    }
 
     @Test
     fun `a withdrawn or unknown member has nothing to reset`() {

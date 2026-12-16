@@ -81,7 +81,13 @@ class AuthApplicationServiceTest {
         }
 
         override suspend fun signInMethods(memberId: String): SignInMethods? =
-            byId[memberId]?.let { SignInMethods(memberId in passwords, links.filter { it.first == memberId }.map { "google" }) }
+            byId[memberId]?.let {
+                SignInMethods(
+                    memberId in passwords,
+                    emailVerified = true,
+                    links.filter { it.first == memberId }.map { "google" },
+                )
+            }
 
         override suspend fun unlinkOAuth(
             memberId: String,
@@ -379,7 +385,10 @@ class AuthApplicationServiceTest {
             service.linkOAuth("m-1", model)
             val taken = assertFailsWith<DomainException> { service.linkOAuth("admin-1", model) }
             assertEquals(ErrorCode.CONFLICT, taken.errorCode)
-            assertEquals(SignInMethods(true, listOf("google"), totpAvailable = true), service.signInMethods("m-1"))
+            assertEquals(
+                SignInMethods(password = true, emailVerified = true, providers = listOf("google"), totpAvailable = true),
+                service.signInMethods("m-1"),
+            )
             service.unlinkOAuth("m-1", OAuthProvider.GOOGLE)
             val last = assertFailsWith<DomainException> { service.unlinkOAuth("admin-1", OAuthProvider.GOOGLE) }
             assertEquals(ErrorCode.CONFLICT, last.errorCode)
@@ -580,7 +589,7 @@ class AuthApplicationServiceTest {
             val offService =
                 AuthApplicationService(AuthDomainService(), tokens, members, oauthClient, store, store, store, offGuard, store, methodGuard)
             offService.signInTokens("kim@example.com", "long-enough-passphrase")
-            assertEquals(SignInMethods(true, emptyList()), offService.signInMethods("m-1"))
+            assertEquals(SignInMethods(password = true, emailVerified = true, providers = emptyList()), offService.signInMethods("m-1"))
             val offMfa = MfaApplicationService(off, offGuard, members, store, AesGcmSecretSealer(off), methodGuard)
             assertEquals(ErrorCode.NOT_FOUND, assertFailsWith<DomainException> { offMfa.setup("m-1") }.errorCode)
             assertEquals(ErrorCode.NOT_FOUND, assertFailsWith<DomainException> { offService.verifyMfa("t", "123456") }.errorCode)

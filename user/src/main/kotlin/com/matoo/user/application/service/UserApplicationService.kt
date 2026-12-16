@@ -69,9 +69,9 @@ class UserApplicationService(
             // Make check-then-act (findByEmail + save) atomic in one tx to close the two-connection window.
             txExecutor.tx {
                 val existing = userQueryPort.findByEmail(email)
-                // COMPROMISE (no email verification): 409 tells the caller that the email is registered.
-                // OWASP's Authentication Cheat Sheet answers the same way for new and taken emails and
-                // sends a mail instead. The edge limits sign-ups per client address to slow harvesting.
+                // COMPROMISE: 409 tells the caller that the email is registered, so that sign-up also works with
+                // mail off. OWASP's Authentication Cheat Sheet answers the same way for new and taken emails.
+                // The edge limits sign-ups per client address.
                 requireStatus(existing == null, ErrorCode.CONFLICT) { "EMAIL_ALREADY_REGISTERED" }
                 userCommandPort.save(user)
                 // The consents are recorded in the member's own transaction.
@@ -220,7 +220,11 @@ class UserApplicationService(
 
     override suspend fun signInMethods(userId: IdType): SignInMethodsView? =
         txExecutor.readTx { userQueryPort.findById(userId) }?.let { user ->
-            SignInMethodsView(password = user.hasPassword(), providers = user.oauthProviders().map { it.name.lowercase() })
+            SignInMethodsView(
+                password = user.hasPassword(),
+                emailVerified = user.isEmailVerified(),
+                providers = user.oauthProviders().map { it.name.lowercase() },
+            )
         }
 
     override suspend fun unlinkOAuth(

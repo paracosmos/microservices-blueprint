@@ -24,4 +24,10 @@ interface EmailUseCase {
 
     /** Tells the member that a mailed code changed the password. */
     suspend fun sendPasswordChangedMail(to: String)
+
+    /** Mails the [link] that verifies the address. */
+    suspend fun sendEmailVerificationMail(
+        to: String,
+        link: String,
+    )
 }

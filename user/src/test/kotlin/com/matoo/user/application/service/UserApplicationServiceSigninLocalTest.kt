@@ -70,6 +70,11 @@ class UserApplicationServiceSigninLocalTest {
 
         override fun lockActive(userId: IdType): Boolean = true
 
+        override fun verifyEmail(
+            userId: IdType,
+            at: Instant,
+        ): Boolean = error("not used")
+
         override fun unlinkIdentity(
             userId: IdType,
             provider: ProviderKey,
@@ -292,7 +297,7 @@ class UserApplicationServiceSigninLocalTest {
         assertEquals(UnlinkOutcome.REMOVED, runBlocking { service.unlinkOAuth("u-1", OAuthProvider.GOOGLE) }, "a password remains")
         assertEquals(listOf("u-1" to ProviderKey.GOOGLE), commands.unlinked)
         assertEquals(
-            SignInMethodsView(password = false, providers = listOf("github")),
+            SignInMethodsView(password = false, emailVerified = true, providers = listOf("github")),
             runBlocking { service.signInMethods("u-4") },
         )
     }

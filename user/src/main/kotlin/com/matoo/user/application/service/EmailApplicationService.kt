@@ -55,6 +55,11 @@ class EmailApplicationService(
 
     override suspend fun sendPasswordChangedMail(to: String) = sendTemplate(to, "비밀번호가 변경되었습니다", "mail/password-changed", emptyMap())
 
+    override suspend fun sendEmailVerificationMail(
+        to: String,
+        link: String,
+    ) = sendTemplate(to, "이메일 주소를 인증해 주세요", "mail/email-verification", mapOf("link" to link))
+
     private suspend fun sendTemplate(
         to: String,
         subject: String,

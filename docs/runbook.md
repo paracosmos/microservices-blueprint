@@ -112,14 +112,14 @@ Register the app with the provider (both are free):
 - Sign-in needs a verified provider email; without one the answer is 401. The member is chosen in this order:
   1. The member this provider identity is linked to.
   2. The active account with the same email, when that account's email is verified too (`users.email_verified_at`, migration V13): it was created by a provider sign-up, or linked a provider with the same email. The identity is linked and the member signed in, as Auth0, Firebase and Keycloak do for verified emails.
-  3. The active account with the same email whose email was never verified, such as an email and password sign-up (this kit sends no verification mail): nothing is linked. The answer is 409 with `provider` and `linkToken`; the identity waits 10 minutes in Redis (`auth:link:<hash>`, the same key and value as the Rust services). Signing in to that account with `{"email", "password", "linkToken"}` links it, and the token answer names it in `linkedProvider`. Linking it automatically would let whoever registered the address first share the provider account: the "pre-account hijacking" attacks (Sudhodanan and Paverd, USENIX Security 2022; OWASP Authentication Cheat Sheet).
+  3. The active account with the same email whose email was never verified, such as an email and password sign-up that did not confirm its mail yet (3-5c): nothing is linked. The answer is 409 with `provider` and `linkToken`; the identity waits 10 minutes in Redis (`auth:link:<hash>`, the same key and value as the Rust services). Signing in to that account with `{"email", "password", "linkToken"}` links it, and the token answer names it in `linkedProvider`. Linking it automatically would let whoever registered the address first share the provider account: the "pre-account hijacking" attacks (Sudhodanan and Paverd, USENIX Security 2022; OWASP Authentication Cheat Sheet).
   4. A withdrawn account that still holds the email: 409 without `linkToken`, nothing is linked.
   5. Otherwise a new member, with the email marked verified.
 - A signed-in member manages the providers:
 
 ```sh
 curl -s localhost:8080/api/v1/auth/identities -H "Authorization: Bearer $AT"
-# {"password":true,"providers":["github"]}
+# {"password":true,"emailVerified":true,"providers":["github"],...}
 curl -s -X POST localhost:8080/api/v1/auth/oauth/google/link -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' \
   -d '{"code":"<code>","codeVerifier":"<verifier>","redirectUri":"<the callback>"}'
 # 204; 409 if that Google account belongs to another member or another Google account is linked
@@ -358,6 +358,24 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST $GW/api/v1/users/password-reset
 - **TOTP stays on**, so mail alone never bypasses the second factor. If someone else turned it on before the owner's reset, the owner still cannot sign in. After checking who the owner is, an operator turns TOTP off with the SQL under "Lost phone" (3-1b) and runs `DELETE FROM user_identities WHERE user_id = '<member id>' AND provider <> 'local';`. The owner then resets the password once more at once, which ends the sessions left over, and the operator checks that neither came back in between.
 - COMPROMISE: a sign-in that had passed the old password just before the reset was stored can still finish: one at the same moment, and one waiting for its TOTP code (up to 5 minutes, and only with a right code). A password change has the same limit. Ending these needs a per-member session generation that both backends check.
 
+### 3-5c. Email verification
+
+An email and password sign-up mails a link to the address (mail on, see 3-5a). The web page it opens reads the token from the link and confirms it as the signed-in member:
+
+```sh
+curl -s -o /dev/null -w '%{http_code}\n' -X POST $GW/api/v1/users/me/email-verification/confirm \
+  -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"token":"<token>"}'    # 204
+curl -s -o /dev/null -w '%{http_code}\n' -X POST $GW/api/v1/users/me/email-verification \
+  -H "Authorization: Bearer $TOKEN"    # 202: mails a new link; 429 within a minute of the last one
+```
+
+- **Why the member must be signed in**: a verified email lets a provider account with the same email link itself (3-1a). If the link alone were enough, the owner of an address could verify an account that someone else registered with it. Signed in, only someone who can sign in to the account can confirm. The owner of the address takes such an account over with a password reset (3-5b).
+- **Link**: `<APP__NOTIFICATION__POST_URL_BASE>/verify-email#token=<token>`. The token is in the fragment, so it reaches no server log. It lives 24 hours and Redis keeps only its hash (`emailverify:token:<hash>`).
+- **Confirm**: 204 marks the email verified, also when it already was. An unknown or expired token, or one mailed to another member, answers the same 400. 503 means that Redis did not answer; the same link still works.
+- **Limits**: one mail a minute and five a day per member, and `APP__MAIL__VERIFICATION_DAILY_LIMIT` (50) a day for all members together, counted per UTC day. Over a limit, asking again answers 429 with `Retry-After`. COMPROMISE: many sign-ups can use up the shared limit, so a sign-up after that gets no mail and its member asks for a link the next day; password resets keep the rest of the mail quota, and an unverified member can use everything else.
+- A sign-up answers 201 whatever happens to its mail: a failed or refused mail is logged with the member id. Provider sign-ups get none, since the provider verified the email.
+- `scripts/e2e/smoke.sh` signs up too. Against an environment with mail on, set `SMOKE_EMAIL` to a mailbox that takes plus addresses (`name+tag@domain`), also as the repository secret for the fly workflow; the default `example.com` address accepts no mail.
+
 ### 3-6. Web push
 
 The browser subscribes with the Push API and sends `PushSubscription.toJSON()` to user, with the member's token:
@@ -441,7 +459,7 @@ GitHub Actions builds the images, tests them and deploys them, so your own machi
 1. Fork this repository on GitHub. In the fork, open the Actions tab and enable workflows.
 2. Create the free services: a fly.io account (`fly tokens create org` gives the deploy token), two Supabase projects (user, board), a Redis Cloud database and a CloudAMQP instance. For post search, also an Aiven OpenSearch service (optional, 3-8).
 3. Copy `.env.fly.sample` to a text file and fill it in: `FLY_API_TOKEN`, the database, Redis and AMQP URLs, and a `FLY_APP_PREFIX` of your own (fly app names are global).
-4. In the fork: Settings > Secrets and variables > Actions > New repository secret. Name `ENV_FLY`, value the whole file.
+4. In the fork: Settings > Secrets and variables > Actions > New repository secret. Name `ENV_FLY`, value the whole file. With mail on, also add the optional secret `SMOKE_EMAIL` (3-5c).
 5. Actions > fly > Run workflow. It takes about 20 minutes (native build, test, deploy).
 6. The run summary shows the address, `https://<prefix>-edge.fly.dev`. Check it with `EDGE=https://<prefix>-edge.fly.dev scripts/e2e/smoke.sh`.
 
