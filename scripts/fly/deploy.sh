@@ -82,7 +82,8 @@ if [ "$mode" = native ] && [ "$telemetry" = sidecar ]; then
 fi
 
 secrets_file=$(mktemp)
-trap 'rm -f "$secrets_file"' EXIT
+build=
+trap 'rm -f "$secrets_file"; [ -z "$build" ] || rm -rf "$build"' EXIT
 
 # KEY=VALUE lines on stdin, empty values dropped, staged as secrets of app $1:
 # they apply on the next deploy instead of restarting machines now.
@@ -215,7 +216,6 @@ if [ "$only" = all ] || [ "$only" = edge ]; then
   ENVOY_EDGE_CLIENT_SECRET="$(val EDGE_CLIENT_SECRET)" \
     "$root/scripts/envoy/render.sh" > "$build/envoy.yaml"
   docker build --platform linux/amd64 -t "$registry/$app:$tag" "$build"
-  rm -rf "$build"
   deploy_image "$app" deploy/fly/edge.toml
   echo "edge: https://$app.fly.dev"
 fi
