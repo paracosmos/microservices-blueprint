@@ -1,10 +1,11 @@
 package com.matoo.board.adapter.`in`.event
 
 import com.matoo.board.application.port.`in`.PostIndexUseCase
+import com.matoo.board.contracts.BoardEventTopic
+import com.matoo.board.contracts.BoardEvents
+import com.matoo.board.contracts.PostChangedEvent
 import com.matoo.core.event.EventSerde
 import com.matoo.core.event.RejectedEventException
-import com.matoo.core.event.dto.BoardEventTopic
-import com.matoo.core.event.dto.PostChangedEvent
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.assertThrows
 import kotlin.test.Test
@@ -31,7 +32,7 @@ class PostChangedHandlerTest {
     fun `a post event from board indexes that post`() =
         runBlocking {
             val recorder = Recorder()
-            assertTrue(PostChangedHandler(recorder).handleJson(json(PostChangedEvent.SOURCE, "p-1")))
+            assertTrue(PostChangedHandler(recorder).handleJson(json(BoardEvents.SOURCE, "p-1")))
             assertEquals(listOf("p-1"), recorder.indexed)
         }
 
@@ -39,7 +40,7 @@ class PostChangedHandlerTest {
     fun `a malformed event, another source or a blank id is rejected`() {
         val recorder = Recorder()
         val handler = PostChangedHandler(recorder)
-        for (bad in listOf("{", json("user", "p-1"), json(PostChangedEvent.SOURCE, " "))) {
+        for (bad in listOf("{", json("user", "p-1"), json(BoardEvents.SOURCE, " "))) {
             assertThrows<RejectedEventException> { runBlocking { handler.handleJson(bad) } }
         }
         assertTrue(recorder.indexed.isEmpty())

@@ -1,6 +1,6 @@
 package com.matoo.board.application.model
 
-import com.matoo.core.event.dto.MemberStatus
+import com.matoo.user.contracts.MemberStatus
 
 /** One member's public profile as user published it; the highest [version] wins. */
 data class AuthorSnapshot(

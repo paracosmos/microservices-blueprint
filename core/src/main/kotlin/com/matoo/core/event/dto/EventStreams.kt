@@ -1,13 +1,7 @@
 package com.matoo.core.event.dto
 
-/** Stream names and the entry field that holds the envelope, shared by publishers and consumers. */
+/** The entry fields of an event stream and its dead-letter stream, shared by publishers and consumers. */
 object EventStreams {
-    /** Every event board publishes; consumers pick by event type. */
-    const val BOARD_EVENTS = "board.events"
-
-    /** Every event user publishes; consumers pick by event type. */
-    const val USER_EVENTS = "user.events"
-
     /** The stream entry field with the envelope JSON. */
     const val FIELD = "event"
 

@@ -7,12 +7,12 @@ import com.matoo.board.adapter.out.search.DisabledPostSearch
 import com.matoo.board.adapter.out.search.OpenSearchAdapter
 import com.matoo.board.application.port.`in`.PostIndexUseCase
 import com.matoo.board.application.port.out.PostSearchPort
+import com.matoo.board.contracts.BoardEvents
+import com.matoo.board.contracts.PostChangedEvent
 import com.matoo.core.event.EventDispatcher
 import com.matoo.core.event.EventsProperties
 import com.matoo.core.event.amqp.AmqpConsumers
 import com.matoo.core.event.dto.EventEnvelope
-import com.matoo.core.event.dto.EventStreams
-import com.matoo.core.event.dto.PostChangedEvent
 import io.netty.channel.ChannelOption
 import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
@@ -89,7 +89,7 @@ class SearchConfig(
     /** The indexer's queues, only with search on: a queue nobody reads would keep every event. */
     @Bean
     fun searchEventsTopology(): Declarables =
-        if (consumes()) AmqpConsumers.topology(EventStreams.BOARD_EVENTS, GROUP, events.amqp.queueType) else Declarables()
+        if (consumes()) AmqpConsumers.topology(BoardEvents.STREAM, GROUP, events.amqp.queueType) else Declarables()
 
     private fun consumes() = props.enabled && events.provider == EventsProperties.RABBITMQ
 
@@ -103,7 +103,7 @@ class SearchConfig(
             connectionFactory,
             rabbitTemplate,
             searchDispatcher(indexUseCase),
-            EventStreams.BOARD_EVENTS,
+            BoardEvents.STREAM,
             GROUP,
             events.amqp.prefetch,
             autoStartup = consumes() && Command.current() == null,

@@ -3,8 +3,8 @@ package com.matoo.board.application.service
 import com.matoo.board.application.model.AuthorSnapshot
 import com.matoo.board.application.model.InvalidSnapshotException
 import com.matoo.board.application.port.out.AuthorProfilePort
-import com.matoo.core.event.dto.MemberStatus
 import com.matoo.core.testsupport.NoopTxExecutor
+import com.matoo.user.contracts.MemberStatus
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows

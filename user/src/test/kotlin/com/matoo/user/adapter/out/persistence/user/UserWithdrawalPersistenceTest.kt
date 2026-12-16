@@ -1,9 +1,9 @@
 package com.matoo.user.adapter.out.persistence.user
 
 import com.matoo.core.event.EventSerde
-import com.matoo.core.event.dto.MemberChangedEvent
-import com.matoo.core.event.dto.MemberStatus
 import com.matoo.core.testsupport.FakeOutboxPort
+import com.matoo.user.contracts.MemberChangedEvent
+import com.matoo.user.contracts.MemberStatus
 import com.matoo.user.domain.model.provider.ProviderKey
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired

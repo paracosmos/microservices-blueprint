@@ -1,7 +1,7 @@
 package com.matoo.board.adapter.out.persistence.author
 
 import com.matoo.board.application.model.AuthorSnapshot
-import com.matoo.core.event.dto.MemberStatus
+import com.matoo.user.contracts.MemberStatus
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest

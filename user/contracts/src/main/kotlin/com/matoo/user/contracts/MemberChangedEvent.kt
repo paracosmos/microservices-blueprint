@@ -1,7 +1,8 @@
-package com.matoo.core.event.dto
+package com.matoo.user.contracts
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.annotation.JsonProperty
+import com.matoo.core.event.dto.EventDto
 
 /**
  * The member's public profile after a change (event-carried state transfer). [version] grows with
@@ -14,12 +15,7 @@ data class MemberChangedEvent(
     val nickname: String?,
     val status: MemberStatus,
     val version: Long,
-) : EventDto {
-    companion object {
-        /** The envelope source of member events: only user publishes them. */
-        const val SOURCE = "user"
-    }
-}
+) : EventDto
 
 enum class MemberStatus {
     @JsonProperty("active")

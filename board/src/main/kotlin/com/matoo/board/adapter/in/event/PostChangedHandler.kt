@@ -1,11 +1,12 @@
 package com.matoo.board.adapter.`in`.event
 
 import com.matoo.board.application.port.`in`.PostIndexUseCase
+import com.matoo.board.contracts.BoardEventTopic
+import com.matoo.board.contracts.BoardEvents
+import com.matoo.board.contracts.PostChangedEvent
 import com.matoo.core.event.EventSerde
 import com.matoo.core.event.RejectedEventException
 import com.matoo.core.event.TopicHandler
-import com.matoo.core.event.dto.BoardEventTopic
-import com.matoo.core.event.dto.PostChangedEvent
 
 /**
  * Keeps the search index from board's own post events, reading the post's current state, so a
@@ -21,8 +22,8 @@ class PostChangedHandler(
         val envelope =
             runCatching { EventSerde.deserializeEnvelope(json, PostChangedEvent::class.java) }
                 .getOrElse { throw RejectedEventException("malformed $topic event", it) }
-        if (envelope.source != PostChangedEvent.SOURCE) {
-            throw RejectedEventException("$topic from ${envelope.source}, not ${PostChangedEvent.SOURCE}")
+        if (envelope.source != BoardEvents.SOURCE) {
+            throw RejectedEventException("$topic from ${envelope.source}, not ${BoardEvents.SOURCE}")
         }
         if (envelope.payload.postId.isBlank()) throw RejectedEventException("$topic without postId")
         indexUseCase.indexPost(envelope.payload.postId)

@@ -1,10 +1,10 @@
 package com.matoo.user.infrastructure.config.amqp
 
+import com.matoo.board.contracts.BoardEvents
 import com.matoo.core.event.EventDispatcher
 import com.matoo.core.event.EventsProperties
 import com.matoo.core.event.TopicHandler
 import com.matoo.core.event.amqp.AmqpConsumers
-import com.matoo.core.event.dto.EventStreams
 import com.matoo.core.event.outbox.EventPublishers
 import com.matoo.core.event.outbox.EventStreamPort
 import com.matoo.core.event.outbox.OutboxPort
@@ -15,6 +15,7 @@ import com.matoo.core.event.outbox.jpa.OutboxPersistenceAdapter
 import com.matoo.core.support.transaction.TxExecutor
 import com.matoo.user.adapter.`in`.cli.Command
 import com.matoo.user.adapter.`in`.event.redis.UserRedisRedisEventListener
+import com.matoo.user.contracts.UserEvents
 import org.springframework.amqp.core.Declarables
 import org.springframework.amqp.core.TopicExchange
 import org.springframework.amqp.rabbit.connection.ConnectionFactory
@@ -34,7 +35,7 @@ import org.springframework.data.redis.core.ReactiveRedisTemplate
 class UserAmqpConfig(
     private val properties: EventsProperties,
 ) {
-    private val consumed = EventStreams.BOARD_EVENTS
+    private val consumed = BoardEvents.STREAM
     private val group = UserRedisRedisEventListener.GROUP
 
     @Bean
@@ -53,14 +54,14 @@ class UserAmqpConfig(
         txExecutor: TxExecutor,
     ): OutboxRelayRunner =
         OutboxRelayRunner(
-            OutboxRelayService(outboxPort, eventStreamPort, txExecutor, EventStreams.USER_EVENTS),
+            OutboxRelayService(outboxPort, eventStreamPort, txExecutor, UserEvents.STREAM),
             properties.relayIntervalMs,
             properties.outboxRetentionDays,
         )
 
     /** The exchange user publishes to; board declares its queue. */
     @Bean
-    fun userEventsExchange(): TopicExchange = TopicExchange(EventStreams.USER_EVENTS, true, false)
+    fun userEventsExchange(): TopicExchange = TopicExchange(UserEvents.STREAM, true, false)
 
     @Bean
     fun eventDispatcher(handlers: List<TopicHandler>): EventDispatcher = EventDispatcher(handlers)

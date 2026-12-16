@@ -1,7 +1,6 @@
-package com.matoo.core.event
+package com.matoo.board.contracts
 
-import com.matoo.core.event.dto.CommentCreatedEvent
-import com.matoo.core.event.dto.UserEventTopic
+import com.matoo.core.event.EventSerde
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -35,7 +34,7 @@ class CommentCreatedEventSerdeTest {
     fun `a new event carries the shared field names and ids only`() {
         val json =
             EventSerde.serializeEnvelope(
-                UserEventTopic.COMMENT_CREATED,
+                BoardEventTopic.COMMENT_CREATED,
                 "board",
                 CommentCreatedEvent(postId = "p-2", commentId = "c-2", postAuthorId = "a-2", commenterId = "u-2"),
             )

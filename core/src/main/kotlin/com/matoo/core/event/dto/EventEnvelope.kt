@@ -10,6 +10,6 @@ data class EventEnvelope<T : EventDto>(
     val version: Int = 1,
     val occurredAt: Instant = Instant.now(),
     val source: String,
-    /** Ids only, except the public nickname in member snapshots ([MemberChangedEvent]). */
+    /** Ids, plus public state another service keeps a copy of; its type is in the publisher's contracts module. */
     val payload: T,
 )
