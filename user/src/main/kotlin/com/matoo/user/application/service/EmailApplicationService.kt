@@ -9,14 +9,12 @@ import org.springframework.stereotype.Service
 
 @Service
 class EmailApplicationService(
-    @Qualifier("smtpEmailSender")
-    private val smtpEmailSender: EmailSenderPort,
-//    @Qualifier("sesEmailSender")
-//    private val sesEmailSender: EmailSenderPort,
+    @Qualifier("emailSender")
+    private val emailSender: EmailSenderPort,
     private val templateRenderer: TemplateRendererPort,
 ) : EmailUseCase {
     override suspend fun send(message: EmailMessage) {
-        smtpEmailSender.send(message)
+        emailSender.send(message)
     }
 
     override suspend fun sendCommentNotificationMail(
@@ -35,7 +33,7 @@ class EmailApplicationService(
                         "postUrl" to postUrl,
                     ),
             )
-        smtpEmailSender.send(
+        emailSender.send(
             EmailMessage(
                 to = to,
                 subject = "댓글이 달렸어요",
@@ -48,22 +46,22 @@ class EmailApplicationService(
     override suspend fun sendAccountRecoveryMail(
         to: String,
         code: String,
+    ) = sendTemplate(to, "계정 복구 코드", "mail/account-recovery", mapOf("code" to code))
+
+    override suspend fun sendPasswordResetMail(
+        to: String,
+        code: String,
+    ) = sendTemplate(to, "비밀번호 재설정 코드", "mail/password-reset", mapOf("code" to code))
+
+    override suspend fun sendPasswordChangedMail(to: String) = sendTemplate(to, "비밀번호가 변경되었습니다", "mail/password-changed", emptyMap())
+
+    private suspend fun sendTemplate(
+        to: String,
+        subject: String,
+        template: String,
+        variables: Map<String, String>,
     ) {
-        val html =
-            templateRenderer.render(
-                template = "mail/account-recovery",
-                variables =
-                    mapOf(
-                        "code" to code,
-                    ),
-            )
-        smtpEmailSender.send(
-            EmailMessage(
-                to = to,
-                subject = "계정 복구 코드",
-                body = html,
-                isHtml = true,
-            ),
-        )
+        val html = templateRenderer.render(template = template, variables = variables)
+        emailSender.send(EmailMessage(to = to, subject = subject, body = html, isHtml = true))
     }
 }

@@ -20,6 +20,7 @@ com.matoo.auth
 │       │   └─ google
 │       │       └─ GoogleOAuthStrategyAdapter.kt
 │       └─ redis
+│           ├─ RedisSignInMethodHoldAdapter.kt   no new sign-in methods for a while after a reset
 │           └─ RedisSessionStoreAdapter.kt   refresh tokens and sign-in limits
 │
 ├─ application
@@ -33,10 +34,12 @@ com.matoo.auth
 │   │       ├─ OAuthClientPort.kt
 │   │       ├─ OAuthStrategyPort.kt
 │   │       ├─ RefreshTokenPort.kt
+│   │       ├─ SignInMethodHoldPort.kt
 │   │       ├─ SignInThrottlePort.kt
 │   │       └─ TokenProviderPort.kt
 │   └─ service
-│       └─ AuthApplicationService.kt
+│       ├─ AuthApplicationService.kt
+│       └─ SignInMethodGuard.kt
 │
 ├─ domain
 │   ├─ model

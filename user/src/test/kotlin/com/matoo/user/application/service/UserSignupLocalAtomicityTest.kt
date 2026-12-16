@@ -5,6 +5,7 @@ import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.transaction.TxExecutor
 import com.matoo.user.application.model.LocalSignupCommand
+import com.matoo.user.application.model.PasswordReset
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.domain.model.provider.Provider
@@ -138,6 +139,13 @@ class UserSignupLocalAtomicityTest {
             cutoff: java.time.Instant,
             limit: Int,
         ): Int = 0
+
+        override fun resetPassword(
+            userId: IdType,
+            oldHash: String,
+            newHash: String,
+            at: Instant,
+        ): PasswordReset? = null
 
         override fun grantAdmin(userId: IdType): Int = 1
 

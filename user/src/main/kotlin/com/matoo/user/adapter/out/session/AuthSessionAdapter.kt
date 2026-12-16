@@ -1,6 +1,8 @@
 package com.matoo.user.adapter.out.session
 
 import com.matoo.auth.application.port.out.RefreshTokenPort
+import com.matoo.auth.application.port.out.SignInThrottlePort
+import com.matoo.auth.application.port.out.ThrottleKey
 import com.matoo.core.constant.IdType
 import com.matoo.core.constant.MemberRevocation
 import com.matoo.user.application.port.out.SessionPort
@@ -13,18 +15,26 @@ import org.springframework.stereotype.Component
 import java.time.Duration
 import java.util.UUID
 
-/** Refresh sessions in the auth module's store, and the revocation list ([MemberRevocation]) that board reads. */
+/** Refresh sessions and sign-in counts in the auth module's store, and the [MemberRevocation] keys that board and auth read. */
 @Component
 class AuthSessionAdapter(
     private val refreshTokenPort: RefreshTokenPort,
+    private val signInThrottlePort: SignInThrottlePort,
     private val redis: ReactiveStringRedisTemplate,
     @param:Value("\${jwt.access-ttl-secs}") private val accessTtlSecs: Long,
 ) : SessionPort {
     override suspend fun endAll(memberId: IdType) = refreshTokenPort.revokeMember(memberId)
 
-    override suspend fun revokeAccess(memberId: IdType) {
+    override suspend fun revokeAccess(memberId: IdType) = markForAccessTtl(MemberRevocation.key(memberId))
+
+    override suspend fun holdNewSignInMethods(memberId: IdType) = markForAccessTtl(MemberRevocation.resetHoldKey(memberId))
+
+    override suspend fun resetSignInFailures(email: String) = signInThrottlePort.reset(ThrottleKey.SignIn(email))
+
+    /** Sets [key] until every access token issued so far has expired. */
+    private suspend fun markForAccessTtl(key: String) {
         val ttl = Duration.ofSeconds(MemberRevocation.ttlSecs(accessTtlSecs))
-        redis.opsForValue().set(MemberRevocation.key(memberId), "1", ttl).awaitSingle()
+        redis.opsForValue().set(key, "1", ttl).awaitSingle()
     }
 
     override suspend fun reinstateAccess(memberId: IdType) {

@@ -47,6 +47,7 @@ class AuthApplicationService(
     private val pendingLinkPort: PendingLinkPort,
     private val mfaGuard: MfaGuard,
     private val mfaStorePort: MfaStorePort,
+    private val signInMethodGuard: SignInMethodGuard,
 ) : AuthUseCase {
     private val logger = LoggerFactory.getLogger(this::class.java)
 
@@ -158,7 +159,10 @@ class AuthApplicationService(
         memberId: String,
         model: OAuthRequestModel,
     ) {
-        linkProblem(memberPort.linkOAuth(memberId, identify(model)))?.let { throw it }
+        val identity = identify(model)
+        // After the provider's answer, so a reset during the call is seen.
+        signInMethodGuard.requireNoHold(memberId)
+        linkProblem(memberPort.linkOAuth(memberId, identity))?.let { throw it }
         logger.info("provider {} linked", model.provider)
     }
 

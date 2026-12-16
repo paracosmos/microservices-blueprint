@@ -14,6 +14,7 @@ import com.matoo.core.dto.OAuthProvider
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.exception.GlobalExceptionHandler
+import com.matoo.core.support.exception.LockedException
 import com.matoo.core.support.exception.TooManyRequestsException
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpHeaders
@@ -102,7 +103,10 @@ class AuthControllerTest {
     private class FakeMfa : MfaUseCase {
         val calls = mutableListOf<String>()
 
-        override suspend fun setup(memberId: String) = TotpSetup("JBSWY3DPEHPK3PXP", "otpauth://totp/x", 600)
+        override suspend fun setup(memberId: String): TotpSetup {
+            if (memberId == "m-reset") throw LockedException(61, "sign-in methods cannot be added right after a password reset")
+            return TotpSetup("JBSWY3DPEHPK3PXP", "otpauth://totp/x", 600)
+        }
 
         override suspend fun activate(
             memberId: String,
@@ -137,6 +141,22 @@ class AuthControllerTest {
             .bindToController(AuthController(auth), MfaController(auth, mfa))
             .controllerAdvice(GlobalExceptionHandler())
             .build()
+
+    @Test
+    fun `a new sign-in method right after a password reset is 423 with the time to wait`() {
+        client
+            .post()
+            .uri("/api/v1/auth/mfa/totp/setup")
+            .header("x-user-id", "m-reset")
+            .exchange()
+            .expectStatus()
+            .isEqualTo(423)
+            .expectHeader()
+            .valueEquals(HttpHeaders.RETRY_AFTER, "61")
+            .expectBody()
+            .jsonPath("$.detail")
+            .isEqualTo("sign-in methods cannot be added right after a password reset")
+    }
 
     private fun post(
         path: String,

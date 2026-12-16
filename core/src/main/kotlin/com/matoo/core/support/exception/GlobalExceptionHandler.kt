@@ -62,13 +62,21 @@ class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(TooManyRequestsException::class)
-    fun handleTooManyRequests(e: TooManyRequestsException): ResponseEntity<ProblemDetail> {
-        val problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, e.message ?: "try again later")
-        return ResponseEntity
-            .status(HttpStatus.TOO_MANY_REQUESTS)
-            .header(HttpHeaders.RETRY_AFTER, e.retryAfterSecs.toString())
-            .body(problemDetail)
-    }
+    fun handleTooManyRequests(e: TooManyRequestsException): ResponseEntity<ProblemDetail> =
+        retryLater(HttpStatus.TOO_MANY_REQUESTS, e.message, e.retryAfterSecs)
+
+    @ExceptionHandler(LockedException::class)
+    fun handleLocked(e: LockedException): ResponseEntity<ProblemDetail> = retryLater(HttpStatus.LOCKED, e.message, e.retryAfterSecs)
+
+    private fun retryLater(
+        status: HttpStatus,
+        detail: String?,
+        retryAfterSecs: Long,
+    ): ResponseEntity<ProblemDetail> =
+        ResponseEntity
+            .status(status)
+            .header(HttpHeaders.RETRY_AFTER, retryAfterSecs.toString())
+            .body(ProblemDetail.forStatusAndDetail(status, detail ?: "try again later"))
 
     @ExceptionHandler(ResponseStatusException::class)
     fun handleResponseStatusException(e: ResponseStatusException): ProblemDetail {

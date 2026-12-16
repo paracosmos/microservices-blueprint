@@ -1,6 +1,8 @@
 package com.matoo.user.adapter.out.session
 
 import com.matoo.auth.application.port.out.RefreshTokenPort
+import com.matoo.auth.application.port.out.SignInThrottlePort
+import com.matoo.auth.application.port.out.ThrottleKey
 import kotlinx.coroutines.runBlocking
 import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyString
@@ -19,11 +21,12 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 class AuthSessionAdapterTest {
+    private val throttle = mock(SignInThrottlePort::class.java)
     private val redis = mock(ReactiveStringRedisTemplate::class.java)
 
     @Suppress("UNCHECKED_CAST")
     private val values = mock(ReactiveValueOperations::class.java) as ReactiveValueOperations<String, String>
-    private val adapter = AuthSessionAdapter(mock(RefreshTokenPort::class.java), redis, accessTtlSecs = 900)
+    private val adapter = AuthSessionAdapter(mock(RefreshTokenPort::class.java), throttle, redis, accessTtlSecs = 900)
 
     @Test
     fun `revoking lists the member past the access token lifetime and reinstating unlists`() =
@@ -38,6 +41,19 @@ class AuthSessionAdapterTest {
             verify(values).set("auth:deny:m1", "1", Duration.ofSeconds(1020))
             verify(redis).delete("auth:deny:m1")
             Unit
+        }
+
+    @Test
+    fun `a password reset holds new sign-in methods as long as an access token lives and forgets failed sign-ins`() =
+        runBlocking {
+            `when`(redis.opsForValue()).thenReturn(values)
+            `when`(values.set("auth:reset-hold:m1", "1", Duration.ofSeconds(1020))).thenReturn(Mono.just(true))
+
+            adapter.holdNewSignInMethods("m1")
+            adapter.resetSignInFailures("kim@example.com")
+
+            verify(values).set("auth:reset-hold:m1", "1", Duration.ofSeconds(1020))
+            verify(throttle).reset(ThrottleKey.SignIn("kim@example.com"))
         }
 
     @Test

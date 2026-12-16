@@ -2,6 +2,7 @@ package com.matoo.user.application.service
 
 import com.matoo.core.constant.IdType
 import com.matoo.core.support.transaction.TxExecutor
+import com.matoo.user.application.model.PasswordReset
 import com.matoo.user.application.port.`in`.AdminCreation
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
@@ -108,6 +109,13 @@ class AdminBootstrapApplicationServiceTest {
             newHash: String,
             changedAt: Instant?,
         ) = false
+
+        override fun resetPassword(
+            userId: IdType,
+            oldHash: String,
+            newHash: String,
+            at: Instant,
+        ): PasswordReset? = null
 
         override fun grantAdmin(userId: IdType): Int {
             check(tx.open) { "grant outside the transaction" }

@@ -9,9 +9,8 @@ import com.matoo.user.application.port.out.RecoveryCodeStorePort
 import com.matoo.user.domain.model.recovery.RecoveryCode
 import com.matoo.user.infrastructure.config.recovery.RecoveryProperties
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.stereotype.Service
 
 /**
@@ -24,30 +23,25 @@ import org.springframework.stereotype.Service
  */
 @Service
 class AccountRecoveryApplicationService(
+    @Qualifier("recoveryCodeStore")
     private val recoveryCodeStorePort: RecoveryCodeStorePort,
     private val emailUseCase: EmailUseCase,
     private val withdrawalUseCase: WithdrawalUseCase,
     private val recoveryProperties: RecoveryProperties,
-    // Application-lifetime scope (BackgroundTasks), so shutdown waits for a send in flight.
-    private val recoveryScope: CoroutineScope,
+    private val codeMailTasks: CodeMailTasks,
 ) : AccountRecoveryUseCase {
     private val logger = LoggerFactory.getLogger(this::class.java)
 
     override suspend fun requestRecovery(email: String) {
         val address = normalize(email)
         // Everything runs off the response path (fire-and-forget), so response time is the same whether or not the account exists.
-        recoveryScope.launch {
-            runCatching {
-                // Not withdrawn within the retention (missing, active or expired): do nothing.
-                if (withdrawalUseCase.findRestorable(address) == null) return@runCatching
-                val rawCode = RecoveryCode.generate(recoveryProperties.codeLength)
-                // Redis storage and email sending are outside the tx. No mail within the cooldown or past the attempt limit.
-                if (recoveryCodeStorePort.issue(address, RecoveryCode.hash(rawCode))) {
-                    emailUseCase.sendAccountRecoveryMail(to = address, code = rawCode)
-                }
-            }.onFailure {
-                // Even if issuing or sending fails, the uniform response has already returned. The code expires with its TTL.
-                logger.error("Failed to issue/send account recovery code", it)
+        codeMailTasks.launchOrDrop("account recovery code") {
+            // Not withdrawn within the retention (missing, active or expired): do nothing.
+            if (withdrawalUseCase.findRestorable(address) == null) return@launchOrDrop
+            val rawCode = RecoveryCode.generate(recoveryProperties.codeLength)
+            // Redis storage and email sending are outside the tx. No mail within the cooldown or past the attempt limit.
+            if (recoveryCodeStorePort.issue(address, RecoveryCode.hash(rawCode))) {
+                emailUseCase.sendAccountRecoveryMail(to = address, code = rawCode)
             }
         }
     }

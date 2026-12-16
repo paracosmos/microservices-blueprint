@@ -155,8 +155,13 @@ server:
 # Mail. Off by default (APP__MAIL__ENABLED): the senders only log.
 email:
   enabled: ${APP__MAIL__ENABLED:false}
+  # resend (HTTPS API) or gmail (SMTP, spring.mail above).
+  provider: ${APP__MAIL__PROVIDER:resend}
+  # An address or "Name <address>". Required with resend; gmail falls back to its account.
+  from: ${APP__MAIL__FROM:}
+  resend:
+    api-key: ${RESEND_API_KEY:}
   smtp:
-    enabled : true
     from: ${GMAIL_SMTP_EMAIL:}
   ses:
     enabled : true
