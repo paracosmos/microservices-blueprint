@@ -24,6 +24,7 @@ com.matoo.user
 │   │       ├─ AccountRecoveryController.kt
 │   │       ├─ AdminMemberAuditController.kt
 │   │       ├─ AdminMemberController.kt
+│   │       ├─ AdminTermsController.kt
 │   │       ├─ EmailVerificationController.kt
 │   │       ├─ PasswordResetController.kt
 │   │       ├─ PushController.kt
@@ -32,6 +33,7 @@ com.matoo.user
 │   │       ├─ UserController.kt
 │   │       └─ dto
 │   │           ├─ AdminMemberDtos.kt
+│   │           ├─ AdminTermsDtos.kt
 │   │           ├─ EmailRequest.kt
 │   │           ├─ EmailVerificationConfirmRequest.kt
 │   │           ├─ GoogleSignupRequest.kt
@@ -92,12 +94,14 @@ com.matoo.user
 │   │   ├─ PasswordChange.kt
 │   │   ├─ PasswordReset.kt
 │   │   ├─ PushSubscribeCommand.kt
-│   │   └─ SigninQuery.kt
+│   │   ├─ SigninQuery.kt
+│   │   └─ TermsDraft.kt
 │   ├─ port
 │   │   ├─ in
 │   │   │   ├─ AccountRecoveryUseCase.kt
 │   │   │   ├─ AdminBootstrapUseCase.kt
 │   │   │   ├─ AdminMemberUseCase.kt
+│   │   │   ├─ AdminTermsUseCase.kt
 │   │   │   ├─ CommentNotificationUseCase.kt
 │   │   │   ├─ EmailUseCase.kt
 │   │   │   ├─ EmailVerificationUseCase.kt
@@ -124,6 +128,7 @@ com.matoo.user
 │       ├─ AccountRecoveryApplicationService.kt
 │       ├─ AdminBootstrapApplicationService.kt
 │       ├─ AdminMemberApplicationService.kt
+│       ├─ AdminTermsApplicationService.kt
 │       ├─ CodeMailTasks.kt
 │       ├─ CommentNotificationApplicationService.kt
 │       ├─ EmailApplicationService.kt

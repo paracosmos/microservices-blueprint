@@ -271,13 +271,15 @@ Expected: the member, `204`, and one `member.suspend` entry with the reason. `un
 
 ### 3-3. Terms and consent
 
-Terms (`TOS`, `PRIVACY`, `MARKETING`) are rows in the user database. An operator publishes them with SQL; no API writes them. A new version is a new row with a later `effective_at`; the database refuses to update a published row, so every consent keeps pointing at the text the member saw.
+Terms (`TOS`, `PRIVACY`, `MARKETING`) are rows in the user database, published by an admin (3-2). There is no way to change or delete a version, and the database refuses to update a published row, so every consent keeps pointing at the text the member saw. To correct one, publish a new version.
 
 ```sh
-psql "$APP__DATABASE__URL" -c "INSERT INTO terms (id, kind, version, title, content, required, effective_at, created_at)
-  VALUES (gen_random_uuid()::text, 'TOS', '2026-12', 'Terms of Service', '...', true, now(), now()),
-         (gen_random_uuid()::text, 'MARKETING', '2026-12', 'Marketing mail', '...', false, now(), now());"
+curl -s -X POST localhost:8080/api/v1/admin/terms -H "Authorization: Bearer $ADMIN" -H 'Content-Type: application/json' \
+  -d '{"kind":"TOS","version":"2026-12","title":"Terms of Service","content":"...","required":true}' | jq
+curl -s "localhost:8080/api/v1/admin/terms?kind=TOS" -H "Authorization: Bearer $ADMIN" | jq
 ```
+
+Expected: the version, in effect at once. With `"effectiveAt":"2027-01-01T00:00:00+09:00"` it takes effect then; until that time `GET /api/v1/terms/TOS/versions` already shows it, as advance notice, and `GET /api/v1/terms` does not. A version or an effective time the kind already has answers 409, a time in the past or from 2038 on 400. Rows inserted with SQL work too but leave no entry in the audit log.
 
 | Call | Body | Answer |
 |---|---|---|

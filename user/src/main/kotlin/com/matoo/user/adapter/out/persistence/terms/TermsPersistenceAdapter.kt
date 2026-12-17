@@ -1,13 +1,16 @@
 package com.matoo.user.adapter.out.persistence.terms
 
+import com.matoo.core.support.query.Page
 import com.matoo.core.support.query.PageQuery
 import com.matoo.core.util.CoreUtil
+import com.matoo.user.application.model.PublishedTerms
 import com.matoo.user.application.port.out.TermsPort
 import com.matoo.user.domain.model.terms.ConsentAction
 import com.matoo.user.domain.model.terms.ConsentRecord
 import com.matoo.user.domain.model.terms.Terms
 import com.matoo.user.domain.model.terms.TermsKind
 import org.springframework.data.domain.PageRequest
+import org.springframework.data.domain.Sort
 import org.springframework.stereotype.Component
 import java.time.Instant
 
@@ -23,6 +26,22 @@ class TermsPersistenceAdapter(
             .map(::toDomain)
 
     override fun versions(kind: TermsKind): List<Terms> = terms.findAllByKindOrderByEffectiveAtDesc(kind.name).map(::toDomain)
+
+    override fun page(
+        kind: TermsKind?,
+        page: PageQuery,
+    ): Page<PublishedTerms> {
+        val newest = PageRequest.of(page.page, page.size, Sort.by(Sort.Direction.DESC, "effectiveAt", "id"))
+        val found = if (kind == null) terms.findAll(newest) else terms.findAllByKind(kind.name, newest)
+        return Page(found.content.map { PublishedTerms(toDomain(it), it.createdAt) }, page, found.totalElements)
+    }
+
+    override fun insert(new: PublishedTerms) {
+        val t = new.terms
+        terms.saveAndFlush(
+            TermsEntity(t.id, t.kind.name, t.version, t.title, t.content, t.contentUrl, t.required, t.effectiveAt, new.createdAt),
+        )
+    }
 
     override fun latestConsents(
         userId: String,

@@ -1,6 +1,8 @@
 package com.matoo.user.application.port.out
 
+import com.matoo.core.support.query.Page
 import com.matoo.core.support.query.PageQuery
+import com.matoo.user.application.model.PublishedTerms
 import com.matoo.user.domain.model.terms.ConsentAction
 import com.matoo.user.domain.model.terms.ConsentRecord
 import com.matoo.user.domain.model.terms.Terms
@@ -14,6 +16,15 @@ interface TermsPort {
 
     /** Every version of a kind, newest first. */
     fun versions(kind: TermsKind): List<Terms>
+
+    /** A page of the versions of [kind] (null: of all), newest first. */
+    fun page(
+        kind: TermsKind?,
+        page: PageQuery,
+    ): Page<PublishedTerms>
+
+    /** Adds a version; a taken version or effective time of its kind fails the transaction. */
+    fun insert(new: PublishedTerms)
 
     /** The newest entry of a member for each listed terms id that has one. */
     fun latestConsents(

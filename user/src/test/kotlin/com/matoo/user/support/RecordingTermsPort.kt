@@ -1,6 +1,8 @@
 package com.matoo.user.support
 
+import com.matoo.core.support.query.Page
 import com.matoo.core.support.query.PageQuery
+import com.matoo.user.application.model.PublishedTerms
 import com.matoo.user.application.port.out.TermsPort
 import com.matoo.user.domain.model.terms.ConsentAction
 import com.matoo.user.domain.model.terms.ConsentRecord
@@ -18,6 +20,13 @@ class RecordingTermsPort(
         terms.filter { !it.effectiveAt.isAfter(now) }.sortedByDescending { it.effectiveAt }.distinctBy { it.kind }
 
     override fun versions(kind: TermsKind): List<Terms> = terms.filter { it.kind == kind }.sortedByDescending { it.effectiveAt }
+
+    override fun page(
+        kind: TermsKind?,
+        page: PageQuery,
+    ): Page<PublishedTerms> = error("tested with the database")
+
+    override fun insert(new: PublishedTerms): Unit = error("tested with the database")
 
     override fun latestConsents(
         userId: String,
