@@ -218,7 +218,7 @@ There is no default admin account and no API that grants the role. Pick one of t
    scripts/db/grant-admin.sh --revoke alice@example.com
    ```
 
-   Expected: `granted admin to alice@example.com`. An unknown member prints `no member with email ...` and exits 1; a withdrawn member is never granted. Revoking takes effect when the member's access token expires (`APP__AUTH__JWT__ACCESS_TTL_SECS`, 15 minutes by default); refreshing reads the role again.
+   Expected: `granted admin to alice@example.com`. An unknown, withdrawn or suspended member prints `no such member: ...` and exits 1. Revoking takes effect at once in user's admin API, and elsewhere when the member's access token expires (`APP__AUTH__JWT__ACCESS_TTL_SECS`, 15 minutes by default); refreshing reads the role again.
 
    The script reads only `APP__DATABASE__URL`, so the password stays off the command line and out of the shell history. It works in the schema the URL names (`currentSchema`, which the deploy scripts add as `<prefix>_user`) and requires TLS for a database that is not on this machine. For fly.io (or `.env.k8s`), build the URL the way the deploy scripts do, in a subshell:
 
@@ -243,7 +243,31 @@ There is no default admin account and no API that grants the role. Pick one of t
 
    This is a compromise for local development: run on your machine, since a container's stderr ends up in its logs (in compose the database host is `postgres`, so the seed is skipped with a warning). It is on for the local profile (`admin.local-seed` in `application.yml`; `APP__ADMIN__LOCAL_SEED=false` turns it off), and a start with it on and any other profile active fails. Lost the password? Promote another member with the script, or empty the local database.
 
-Admin API: `DELETE /api/v1/admin/posts/{id}` removes any post with its comments (204; 401 without a token, 403 unless the token's role is `admin` or when the admin withdrew, 404 for a missing post, 503 when board cannot reach Redis). A client-sent `x-user-role` is dropped at the edge, so only the token's claim counts.
+#### What an admin can do to members
+
+`$ADMIN` is an admin's access token, `$ID` a member's id.
+
+```sh
+curl -s -X POST localhost:8080/api/v1/admin/members/search -H "Authorization: Bearer $ADMIN" \
+  -H 'Content-Type: application/json' -d '{"q":"alice","status":"active","sort":"createdAt,desc"}' | jq
+curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost:8080/api/v1/admin/members/$ID/suspend \
+  -H "Authorization: Bearer $ADMIN" -H 'Content-Type: application/json' -d '{"reason":"spam"}'
+curl -s "localhost:8080/api/v1/admin/audit/members?targetId=$ID" -H "Authorization: Bearer $ADMIN" | jq
+```
+
+Expected: the member, `204`, and one `member.suspend` entry with the reason. `unsuspend` and `withdraw` work the same way.
+
+- A suspended member cannot sign in (403 after the right password, 401 after a wrong one), refresh, reset the password or restore a withdrawn account, and gets no comment mail or push. Posts and comments stay.
+- A withdrawn member can restore the account within the retention period, also after an admin withdrew it, and once purged can sign up again with the same email. To keep someone out, suspend and do not withdraw.
+- An admin cannot change the own account or another admin here: revoke the role with the script first.
+- Every change needs a reason and is kept in `admin_audit_log`, which the database refuses to update or delete. Write no names or contact details in a reason. To remove old entries, the owner of the database drops the trigger first. The script and the startup admin leave no entry, and looking at members is not recorded.
+- To shut out an admin at once: revoke the role with the script, then have another admin suspend the member. The old token stops working in user with the first step and in board with the second. Lift the suspension after the access token lifetime (15 minutes).
+- Turn on two-step sign-in (3-1b) for every admin.
+- A rollback to a release from before suspensions lets suspended members in until the newer release is back; the data stays.
+
+#### What an admin can do to posts
+
+`DELETE /api/v1/admin/posts/{id}` removes any post with its comments (204; 401 without a token, 403 unless the token's role is `admin` or when the admin withdrew or is suspended, 404 for a missing post, 503 when board cannot reach Redis). A client-sent `x-user-role` is dropped at the edge, so only the token's claim counts.
 
 ### 3-3. Terms and consent
 

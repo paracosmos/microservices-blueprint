@@ -28,7 +28,7 @@ interface UserIdentityJpaRepository : JpaRepository<ProviderEntity, String> {
         value =
             "update users set password_hash = :newHash, password_changed_at = :at, updated_at = :at, " +
                 "email_verified_at = coalesce(email_verified_at, :at) " +
-                "where id = :userId and password_hash = :oldHash and deleted_at is null",
+                "where id = :userId and password_hash = :oldHash and deleted_at is null and suspended_at is null",
         nativeQuery = true,
     )
     fun resetPassword(

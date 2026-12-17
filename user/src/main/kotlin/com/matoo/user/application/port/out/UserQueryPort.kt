@@ -17,13 +17,13 @@ interface UserQueryPort : QueryPort<User> {
 
     fun existsByEmail(email: String): Boolean
 
-    /** Whether an active member has the admin role. */
+    /** Whether an active member who is not suspended has the admin role. */
     fun existsActiveAdmin(): Boolean
 
     /** Whether any member row exists, withdrawn ones included. */
     fun hasAnyUser(): Boolean
 
-    /** userId of an account withdrawn at or after [since]; null for active, missing or older ones. */
+    /** userId of an account withdrawn at or after [since]; null for active, suspended, missing or older ones. */
     fun findDeletedUserIdByEmail(
         email: String,
         since: Instant,

@@ -88,7 +88,7 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
         @Param("newHash") newHash: String,
     ): Int
 
-    fun existsByRole(role: String): Boolean
+    fun existsByRoleAndSuspendedAtIsNull(role: String): Boolean
 
     // Counts withdrawn rows too, which @SQLRestriction would hide.
     @Query(value = "select count(*) from users", nativeQuery = true)
@@ -97,7 +97,7 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
     // Native: the @SQLRestriction on deleted_at would hide the withdrawn row.
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
-        value = "update users set deleted_at = null where id = :userId and deleted_at >= :since",
+        value = "update users set deleted_at = null where id = :userId and deleted_at >= :since and suspended_at is null",
         nativeQuery = true,
     )
     fun restoreWithdrawn(
@@ -172,6 +172,7 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
           from users
          where email = :email
            and deleted_at >= :since
+           and suspended_at is null
          limit 1
         """,
         nativeQuery = true,

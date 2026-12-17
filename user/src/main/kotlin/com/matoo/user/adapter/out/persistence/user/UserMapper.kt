@@ -41,6 +41,7 @@ class UserMapper {
             createdAt = entity.createdAt,
             role = entity.role,
             emailVerifiedAt = entity.emailVerifiedAt,
+            suspended = entity.suspendedAt != null,
             providers =
                 entity.providers
                     .map { ProviderMapper.toDomain(it) }

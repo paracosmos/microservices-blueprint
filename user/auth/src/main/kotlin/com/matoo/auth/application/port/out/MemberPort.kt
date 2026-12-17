@@ -6,7 +6,10 @@ import com.matoo.auth.domain.model.OAuthProvider
 
 /** The member store auth signs in against; served in-process by the user module. */
 interface MemberPort {
-    /** The member for these credentials, or null for an unknown email or a wrong password alike. */
+    /**
+     * The member for these credentials, or null for an unknown email or a wrong password alike.
+     * FORBIDDEN for a suspended member with the right password.
+     */
     suspend fun verify(
         email: String,
         password: String,
@@ -15,6 +18,7 @@ interface MemberPort {
     /**
      * The member linked to the identity; else the verified account with the same email (linked now);
      * else a link request for an account whose email was never verified; else a new member.
+     * FORBIDDEN for a suspended member.
      */
     suspend fun signinOAuth(body: OAuthSigninRequest): ExternalSignIn
 
@@ -33,7 +37,7 @@ interface MemberPort {
         provider: OAuthProvider,
     ): LinkResult
 
-    /** The member if it still exists and is not withdrawn. */
+    /** The member if it still exists and is neither withdrawn nor suspended. */
     suspend fun active(memberId: String): Member?
 
     /** The active member's second-factor state; null when not an active member. */

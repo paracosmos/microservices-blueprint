@@ -29,7 +29,7 @@ interface UserCommandPort : CommandPort<User> {
     /**
      * Replaces [oldHash] with [newHash] for a member who proved the email with a mailed code, which also verifies it.
      * An email not verified before may have been registered by someone else, so its linked providers go; TOTP stays.
-     * Null when the member or hash changed meanwhile. Needs a transaction.
+     * Null when the member is suspended, or the member or hash changed meanwhile. Needs a transaction.
      */
     fun resetPassword(
         userId: IdType,
@@ -53,7 +53,7 @@ interface UserCommandPort : CommandPort<User> {
         provider: ProviderKey,
     ): Boolean
 
-    /** Clears the withdrawal of a member withdrawn at or after [since]; false otherwise. */
+    /** Clears the withdrawal of a member withdrawn at or after [since] and not suspended; false otherwise. */
     fun restoreWithdrawn(
         userId: IdType,
         since: Instant,

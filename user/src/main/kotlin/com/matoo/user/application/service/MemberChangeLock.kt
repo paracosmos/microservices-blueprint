@@ -58,4 +58,25 @@ class MemberChangeLock(
             log.error("store call failed: {}", what, e)
             throw DomainException(ErrorCode.SERVICE_UNAVAILABLE, "$what, try again", e)
         }
+
+    /** Takes [userId] off the revocation list; a failure only delays the member's writes until the entry expires. */
+    suspend fun reinstateQuietly(
+        userId: IdType,
+        what: String,
+    ) = quietly("$what; writes refused until the revocation expires") { sessionPort.reinstateAccess(userId) }
+
+    /** Runs a [call] that must not fail the change already made; a failure is logged as [warning]. */
+    @Suppress("TooGenericExceptionCaught")
+    suspend fun quietly(
+        warning: String,
+        call: suspend () -> Unit,
+    ) {
+        try {
+            call()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: RuntimeException) {
+            log.warn(warning, e)
+        }
+    }
 }

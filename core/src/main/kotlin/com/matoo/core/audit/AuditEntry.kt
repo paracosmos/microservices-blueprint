@@ -27,4 +27,19 @@ data class AuditFilter(
     val targetId: String? = null,
     val action: String? = null,
     val period: DateRange = DateRange.ALL,
-)
+) {
+    companion object {
+        /** From query parameters: an empty one counts as absent. */
+        fun of(
+            actorId: String?,
+            targetId: String?,
+            action: String?,
+            period: DateRange,
+        ) = AuditFilter(
+            actorId?.ifEmpty { null },
+            targetId?.ifEmpty { null },
+            action?.ifEmpty { null },
+            period,
+        )
+    }
+}

@@ -89,7 +89,7 @@ class UserPersistenceAdapter(
         at: Instant,
     ): Boolean = identities.verifyEmail(userId, at) == 1
 
-    override fun existsActiveAdmin(): Boolean = userJpaRepository.existsByRole(AdminAccount.ROLE)
+    override fun existsActiveAdmin(): Boolean = userJpaRepository.existsByRoleAndSuspendedAtIsNull(AdminAccount.ROLE)
 
     override fun hasAnyUser(): Boolean = userJpaRepository.countIncludingDeleted() > 0
 

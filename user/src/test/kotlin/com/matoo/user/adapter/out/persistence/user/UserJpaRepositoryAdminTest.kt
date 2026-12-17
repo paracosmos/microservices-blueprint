@@ -41,9 +41,9 @@ class UserJpaRepositoryAdminTest {
         userRepository.softDeleteById("u-b")
 
         assertEquals(0, userRepository.grantAdmin("u-b"))
-        assertFalse(userRepository.existsByRole(AdminAccount.ROLE))
+        assertFalse(userRepository.existsByRoleAndSuspendedAtIsNull(AdminAccount.ROLE))
         assertEquals(1, userRepository.grantAdmin("u-a"))
-        assertTrue(userRepository.existsByRole(AdminAccount.ROLE))
+        assertTrue(userRepository.existsByRoleAndSuspendedAtIsNull(AdminAccount.ROLE))
         assertEquals(2L, userRepository.countIncludingDeleted())
     }
 
@@ -52,8 +52,8 @@ class UserJpaRepositoryAdminTest {
         save("u-c", "c@example.com")
         userRepository.grantAdmin("u-c")
         userRepository.softDeleteById("u-c")
-        assertFalse(userRepository.existsByRole(AdminAccount.ROLE))
+        assertFalse(userRepository.existsByRoleAndSuspendedAtIsNull(AdminAccount.ROLE))
         userRepository.restoreWithdrawn("u-c", Instant.EPOCH)
-        assertFalse(userRepository.existsByRole(AdminAccount.ROLE), "a restored account must not come back as admin")
+        assertFalse(userRepository.existsByRoleAndSuspendedAtIsNull(AdminAccount.ROLE), "a restored account must not come back as admin")
     }
 }

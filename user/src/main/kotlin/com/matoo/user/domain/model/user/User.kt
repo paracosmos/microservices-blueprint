@@ -19,6 +19,8 @@ class User private constructor(
      * mailed password reset code. null until then.
      */
     private var emailVerifiedAt: Instant? = null,
+    /** Suspended by an administrator: the account stays, but nobody signs in to it. */
+    val suspended: Boolean = false,
 ) {
     private var updatedAt: Instant? = null
 
@@ -156,6 +158,7 @@ class User private constructor(
             providers: Set<Provider>,
             role: String? = null,
             emailVerifiedAt: Instant? = null,
+            suspended: Boolean = false,
         ): User =
             User(
                 userId = userId,
@@ -166,6 +169,7 @@ class User private constructor(
                 createdAt = createdAt,
                 role = role,
                 emailVerifiedAt = emailVerifiedAt,
+                suspended = suspended,
             )
     }
 }
