@@ -58,6 +58,8 @@ dependencies {
     // Shared hexagonal ArchUnit rules live in src/testFixtures. spring-tx (api) is visible
     // here so the rules can reference @Transactional for the adapter-transaction check.
     testFixturesImplementation(libs.archunit.junit5)
+    // PostgresTest: a Spring test on a real PostgreSQL.
+    testFixturesImplementation(libs.bundles.test)
 
     compileOnly("com.querydsl:querydsl-core")
     // @Schema of the shared response types; springdoc brings it at run time.

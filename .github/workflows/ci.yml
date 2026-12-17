@@ -11,8 +11,18 @@ jobs:
     runs-on: ubuntu-latest
     # Redis for the refresh-token and sign-in-limit tests (RedisSessionStoreAdapterTest),
     # RabbitMQ for the AMQP event tests (AmqpEventFlowTest), OpenSearch for the
-    # search adapter's test (OpenSearchAdapterTest, built-in analyzer, no plugin).
+    # search adapter's test (OpenSearchAdapterTest, built-in analyzer, no plugin),
+    # PostgreSQL for the tests on the migrated schema (PostgresTest).
     services:
+      postgres:
+        image: postgres:17-alpine
+        ports: ["5432:5432"]
+        env:
+          POSTGRES_USER: blueprint
+          POSTGRES_PASSWORD: ${{ github.run_id }}
+          POSTGRES_DB: blueprint
+        options: >-
+          --health-cmd "pg_isready -U blueprint" --health-interval 5s --health-retries 10
       redis:
         image: redis:8-alpine
         ports: ["6379:6379"]
@@ -37,6 +47,7 @@ jobs:
         options: >-
           --health-cmd "curl -fs localhost:9200/_cluster/health" --health-interval 5s --health-retries 30
     env:
+      TEST_DATABASE_URL: postgres://blueprint:${{ github.run_id }}@localhost:5432/blueprint
       TEST_REDIS_URL: redis://localhost:6379
       TEST_OPENSEARCH_URL: http://localhost:9200
       TEST_AMQP_URL: amqp://blueprint:blueprint@localhost:5672/%2f
