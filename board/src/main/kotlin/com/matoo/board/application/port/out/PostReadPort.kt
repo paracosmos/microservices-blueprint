@@ -1,10 +1,13 @@
 package com.matoo.board.application.port.out
 
+import com.matoo.board.application.model.CommentSort
 import com.matoo.board.application.model.CommentView
+import com.matoo.board.application.model.PostSort
 import com.matoo.board.application.model.PostView
 import com.matoo.core.constant.IdType
 import com.matoo.core.support.query.DateRange
 import com.matoo.core.support.query.PageQuery
+import com.matoo.core.support.query.Sort
 
 /**
  * Query side: views for the post and comment pages and for search, each with its author's current
@@ -19,6 +22,7 @@ interface PostReadPort {
     fun findPosts(
         page: PageQuery,
         createdAt: DateRange,
+        sort: Sort<PostSort>,
     ): List<PostView>
 
     fun countPosts(createdAt: DateRange): Long
@@ -28,6 +32,7 @@ interface PostReadPort {
     fun findComments(
         postId: IdType,
         page: PageQuery,
+        sort: Sort<CommentSort>,
     ): List<CommentView>
 
     fun countComments(postId: IdType): Long

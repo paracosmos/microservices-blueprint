@@ -1,6 +1,8 @@
 package com.matoo.board.adapter.`in`.web
 
+import com.matoo.board.application.model.CommentSort
 import com.matoo.board.application.model.CommentView
+import com.matoo.board.application.model.PostSort
 import com.matoo.board.application.model.PostView
 import com.matoo.board.application.port.`in`.BoardQueryUseCase
 import com.matoo.board.application.port.`in`.CommentUseCase
@@ -14,6 +16,7 @@ import com.matoo.core.support.query.DateRange
 import com.matoo.core.support.query.Page
 import com.matoo.core.support.query.PageQuery
 import com.matoo.core.support.query.SearchText
+import com.matoo.core.support.query.Sort
 import org.springframework.http.MediaType
 import org.springframework.test.web.reactive.server.WebTestClient
 import java.time.Instant
@@ -30,6 +33,8 @@ class PostControllerTest {
     private val views = mutableMapOf(post.id to post)
     private val commentViews = mutableMapOf("c-1" to CommentView("c-1", "p-1", "u-2", null, "nice", at))
     private var lastRange: DateRange? = null
+    private var lastPostSort: Sort<PostSort>? = null
+    private var lastCommentSort: Sort<CommentSort>? = null
     private var deleted: Pair<String, String>? = null
 
     private val queries =
@@ -37,7 +42,12 @@ class PostControllerTest {
             override suspend fun listPosts(
                 page: PageQuery,
                 createdAt: DateRange,
-            ): Page<PostView> = Page(listOf(post), page, 1).also { lastRange = createdAt }
+                sort: Sort<PostSort>,
+            ): Page<PostView> {
+                lastRange = createdAt
+                lastPostSort = sort
+                return Page(listOf(post), page, 1)
+            }
 
             override suspend fun getPost(postId: String): PostView = views.getValue(postId)
 
@@ -46,7 +56,11 @@ class PostControllerTest {
             override suspend fun listComments(
                 postId: String,
                 page: PageQuery,
-            ): Page<CommentView> = Page(commentViews.values.filter { it.postId == postId }, page, 1)
+                sort: Sort<CommentSort>,
+            ): Page<CommentView> {
+                lastCommentSort = sort
+                return Page(commentViews.values.filter { it.postId == postId }, page, 1)
+            }
         }
 
     private val posts =
@@ -158,6 +172,33 @@ class PostControllerTest {
             .isBadRequest
         refused("/api/v1/posts?from=2026-02-01&to=2026-01-01", "from must not be after to")
         refused("/api/v1/posts?from=2026-2-1", "dates use YYYY-MM-DD")
+    }
+
+    @Test
+    fun `posts are newest first and comments oldest first unless sort says otherwise`() {
+        fun get(uri: String) =
+            client
+                .get()
+                .uri(uri)
+                .exchange()
+                .expectStatus()
+                .isOk
+
+        for ((query, want) in listOf(
+            "" to Sort.desc(PostSort.CREATED_AT),
+            "?sort=" to Sort.desc(PostSort.CREATED_AT),
+            "?sort=createdAt,asc" to Sort.asc(PostSort.CREATED_AT),
+        )) {
+            get("/api/v1/posts$query")
+            assertEquals(want, lastPostSort, query)
+        }
+        get("/api/v1/posts/p-1/comments")
+        assertEquals(Sort.asc(CommentSort.CREATED_AT), lastCommentSort)
+        get("/api/v1/posts/p-1/comments?sort=createdAt,desc")
+        assertEquals(Sort.desc(CommentSort.CREATED_AT), lastCommentSort)
+        for (list in listOf("/api/v1/posts", "/api/v1/posts/p-1/comments")) {
+            refused("$list?sort=title,asc", "sort must be <field>,asc or <field>,desc; fields: createdAt")
+        }
     }
 
     private fun refused(

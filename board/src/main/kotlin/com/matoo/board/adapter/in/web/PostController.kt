@@ -4,6 +4,8 @@ import com.matoo.board.adapter.`in`.web.dto.CommentCreateRequest
 import com.matoo.board.adapter.`in`.web.dto.CommentResponse
 import com.matoo.board.adapter.`in`.web.dto.PostCreateRequest
 import com.matoo.board.adapter.`in`.web.dto.PostResponse
+import com.matoo.board.application.model.CommentSort
+import com.matoo.board.application.model.PostSort
 import com.matoo.board.application.port.`in`.BoardQueryUseCase
 import com.matoo.board.application.port.`in`.CommentUseCase
 import com.matoo.board.application.port.`in`.PostSearchUseCase
@@ -16,6 +18,7 @@ import com.matoo.core.support.query.DateRange
 import com.matoo.core.support.query.PageQuery
 import com.matoo.core.support.query.PageResponse
 import com.matoo.core.support.query.SearchText
+import com.matoo.core.support.query.Sort
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.media.Schema
@@ -55,7 +58,9 @@ class PostController(
 ) {
     @Operation(
         summary = "List posts",
-        description = "Newest first. size 0 means 20, size <= 100, page <= 1000; from/to are inclusive UTC dates.",
+        description =
+            "Sorted by createdAt: `createdAt,desc` (default) or `createdAt,asc`. " +
+                "size 0 means 20, size <= 100, page <= 1000; from/to are inclusive UTC dates.",
     )
     @GetMapping
     suspend fun list(
@@ -63,8 +68,14 @@ class PostController(
         @RequestParam(defaultValue = "0") size: Int,
         @Parameter(schema = Schema(type = "string", format = "date")) @RequestParam(required = false) from: String?,
         @Parameter(schema = Schema(type = "string", format = "date")) @RequestParam(required = false) to: String?,
-    ): PageResponse<PostResponse> =
-        PageResponse.from(boardQueryUseCase.listPosts(PageQuery.of(page, size), DateRange.parse(from, to)), PostResponse::from)
+        @RequestParam(required = false) sort: String?,
+    ): PageResponse<PostResponse> {
+        val order = Sort.parse(sort, PostSort.FIELDS, default = Sort.desc(PostSort.CREATED_AT))
+        return PageResponse.from(
+            boardQueryUseCase.listPosts(PageQuery.of(page, size), DateRange.parse(from, to), order),
+            PostResponse::from,
+        )
+    }
 
     @Operation(
         summary = "Search posts",
@@ -129,14 +140,22 @@ class PostController(
         return ResponseEntity.noContent().build()
     }
 
-    @Operation(summary = "List comments", description = "Oldest first, same paging rules as posts; 404 when the post does not exist.")
+    @Operation(
+        summary = "List comments",
+        description =
+            "Sorted by createdAt: `createdAt,asc` (default) or `createdAt,desc`. " +
+                "Same paging rules as posts; 404 when the post does not exist.",
+    )
     @GetMapping("/{postId}/comments")
     suspend fun comments(
         @PathVariable postId: String,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "0") size: Int,
-    ): PageResponse<CommentResponse> =
-        PageResponse.from(boardQueryUseCase.listComments(postId, PageQuery.of(page, size)), CommentResponse::from)
+        @RequestParam(required = false) sort: String?,
+    ): PageResponse<CommentResponse> {
+        val order = Sort.parse(sort, CommentSort.FIELDS, default = Sort.asc(CommentSort.CREATED_AT))
+        return PageResponse.from(boardQueryUseCase.listComments(postId, PageQuery.of(page, size), order), CommentResponse::from)
+    }
 
     @Operation(summary = "Add a comment")
     @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
