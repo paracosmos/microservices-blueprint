@@ -29,11 +29,3 @@ data class Consents(
     /** Required versions in effect the member has not agreed to. */
     val pendingRequired: List<String>,
 )
-
-/** A page of history entries. */
-data class ConsentPage(
-    val items: List<ConsentRecord>,
-    val page: Int,
-    val size: Int,
-    val totalElements: Long,
-)

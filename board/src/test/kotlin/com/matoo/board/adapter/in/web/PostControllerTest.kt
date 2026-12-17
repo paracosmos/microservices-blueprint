@@ -1,7 +1,6 @@
 package com.matoo.board.adapter.`in`.web
 
 import com.matoo.board.application.model.CommentView
-import com.matoo.board.application.model.Page
 import com.matoo.board.application.model.PostView
 import com.matoo.board.application.port.`in`.BoardQueryUseCase
 import com.matoo.board.application.port.`in`.CommentUseCase
@@ -12,10 +11,12 @@ import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.exception.GlobalExceptionHandler
 import com.matoo.core.support.query.DateRange
+import com.matoo.core.support.query.Page
+import com.matoo.core.support.query.PageQuery
+import com.matoo.core.support.query.SearchText
 import org.springframework.http.MediaType
 import org.springframework.test.web.reactive.server.WebTestClient
 import java.time.Instant
-import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -34,10 +35,9 @@ class PostControllerTest {
     private val queries =
         object : BoardQueryUseCase {
             override suspend fun listPosts(
-                page: Int,
-                size: Int,
-                createdAt: DateRange?,
-            ): Page<PostView> = Page(listOf(post), page, Page.sizeFor(page, size), 1).also { lastRange = createdAt }
+                page: PageQuery,
+                createdAt: DateRange,
+            ): Page<PostView> = Page(listOf(post), page, 1).also { lastRange = createdAt }
 
             override suspend fun getPost(postId: String): PostView = views.getValue(postId)
 
@@ -45,9 +45,8 @@ class PostControllerTest {
 
             override suspend fun listComments(
                 postId: String,
-                page: Int,
-                size: Int,
-            ): Page<CommentView> = Page(commentViews.values.filter { it.postId == postId }, page, 20, 1)
+                page: PageQuery,
+            ): Page<CommentView> = Page(commentViews.values.filter { it.postId == postId }, page, 1)
         }
 
     private val posts =
@@ -85,16 +84,17 @@ class PostControllerTest {
         }
 
     private var searchDown = false
+    private var searches = 0
 
     private val search =
         object : PostSearchUseCase {
             override suspend fun search(
-                text: String,
-                page: Int,
-                size: Int,
+                text: SearchText,
+                page: PageQuery,
             ): Page<PostView> {
+                searches++
                 if (searchDown) throw DomainException(ErrorCode.SERVICE_UNAVAILABLE, "search is unavailable")
-                return Page(listOf(post.copy(title = text)), page, Page.sizeFor(0, size), 1)
+                return Page(listOf(post.copy(title = text.value)), page, 1)
             }
         }
 
@@ -127,7 +127,8 @@ class PostControllerTest {
             .isEqualTo(20)
             .jsonPath("$.totalElements")
             .isEqualTo(1)
-        assertNull(lastRange)
+        assertNull(lastRange?.startInclusive)
+        assertNull(lastRange?.endExclusive)
     }
 
     @Test
@@ -138,26 +139,40 @@ class PostControllerTest {
             .exchange()
             .expectStatus()
             .isOk
-        assertEquals(LocalDate.of(2026, 1, 1), lastRange?.from)
+        assertEquals(Instant.parse("2026-01-01T00:00:00Z"), lastRange?.startInclusive)
 
         client
             .get()
-            .uri("/api/v1/posts?size=101")
+            .uri("/api/v1/posts?from=&to=")
             .exchange()
             .expectStatus()
-            .isBadRequest
+            .isOk
+        refused("/api/v1/posts?size=101", "size must be between 0 and 100")
+        refused("/api/v1/posts?page=1001", "page must be between 0 and 1000")
+        refused("/api/v1/posts/p-1/comments?size=101", "size must be between 0 and 100")
         client
             .get()
             .uri("/api/v1/posts?size=abc")
             .exchange()
             .expectStatus()
             .isBadRequest
+        refused("/api/v1/posts?from=2026-02-01&to=2026-01-01", "from must not be after to")
+        refused("/api/v1/posts?from=2026-2-1", "dates use YYYY-MM-DD")
+    }
+
+    private fun refused(
+        uri: String,
+        detail: String,
+    ) {
         client
             .get()
-            .uri("/api/v1/posts?from=2026-02-01&to=2026-01-01")
+            .uri(uri)
             .exchange()
             .expectStatus()
             .isBadRequest
+            .expectBody()
+            .jsonPath("$.detail")
+            .isEqualTo(detail)
     }
 
     @Test
@@ -312,12 +327,9 @@ class PostControllerTest {
 
     @Test
     fun `search without q is 400 and with the engine down is 503`() {
-        client
-            .get()
-            .uri("/api/v1/posts/search")
-            .exchange()
-            .expectStatus()
-            .isBadRequest
+        refused("/api/v1/posts/search", "q must be 1 to 100 characters")
+        refused("/api/v1/posts/search?q= ", "q must be 1 to 100 characters")
+        assertEquals(0, searches)
         searchDown = true
         client
             .get()

@@ -1,5 +1,6 @@
 package com.matoo.user.application.port.out
 
+import com.matoo.core.support.query.PageQuery
 import com.matoo.user.domain.model.terms.ConsentAction
 import com.matoo.user.domain.model.terms.ConsentRecord
 import com.matoo.user.domain.model.terms.Terms
@@ -23,8 +24,7 @@ interface TermsPort {
     /** A page of a member's history, newest first, and the total count. */
     fun history(
         userId: String,
-        page: Int,
-        size: Int,
+        page: PageQuery,
     ): Pair<List<ConsentRecord>, Long>
 
     /** The member's last entry number, 0 if none. */

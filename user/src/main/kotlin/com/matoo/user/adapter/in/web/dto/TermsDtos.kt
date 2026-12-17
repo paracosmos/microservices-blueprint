@@ -66,11 +66,3 @@ data class ConsentRecordResponse(
         fun from(r: ConsentRecord) = ConsentRecordResponse(r.termsId, r.action.value, r.occurredAt)
     }
 }
-
-/** `{items, page, size, totalElements}`, the list shape of both services. */
-data class PageResponse<T>(
-    val items: List<T>,
-    val page: Int,
-    val size: Int,
-    val totalElements: Long,
-)
