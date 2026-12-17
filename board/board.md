@@ -15,11 +15,13 @@ com.matoo.board
 │   │   ├─ scheduler
 │   │   │   └─ PendingFileSweepRunner.kt
 │   │   └─ web
+│   │       ├─ AdminCommentController.kt
 │   │       ├─ AdminContentAuditController.kt
 │   │       ├─ AdminPostController.kt
 │   │       ├─ BoardFileController.kt
 │   │       ├─ PostController.kt
 │   │       └─ dto
+│   │           ├─ AdminCommentResponse.kt
 │   │           ├─ AdminPostResponses.kt
 │   │           ├─ BoardResponses.kt
 │   │           ├─ CommentCreateRequest.kt
@@ -38,6 +40,7 @@ com.matoo.board
 │       │   │   ├─ MemberProfileEntity.kt
 │       │   │   └─ MemberProfileJpaRepository.kt
 │       │   ├─ comment
+│       │   │   ├─ AdminCommentPersistenceAdapter.kt
 │       │   │   ├─ CommentEntity.kt
 │       │   │   ├─ CommentJpaRepository.kt
 │       │   │   ├─ CommentMapper.kt
@@ -66,6 +69,7 @@ com.matoo.board
 │
 ├─ application
 │   ├─ model
+│   │   ├─ AdminComment.kt
 │   │   ├─ AdminPost.kt
 │   │   ├─ AuthorSnapshot.kt
 │   │   ├─ FileInfo.kt
@@ -78,6 +82,7 @@ com.matoo.board
 │   │   └─ UploadInstructions.kt
 │   ├─ port
 │   │   ├─ in
+│   │   │   ├─ AdminCommentUseCase.kt
 │   │   │   ├─ AdminPostUseCase.kt
 │   │   │   ├─ AuthorUseCase.kt
 │   │   │   ├─ BoardQueryUseCase.kt
@@ -88,9 +93,11 @@ com.matoo.board
 │   │   │   ├─ PostSearchUseCase.kt
 │   │   │   └─ PostUseCase.kt
 │   │   └─ out
+│   │       ├─ AdminCommentPort.kt
 │   │       ├─ AdminPostPort.kt
 │   │       ├─ AuthorProfilePort.kt
 │   │       ├─ CommentCommandPort.kt
+│   │       ├─ CommentLoadPort.kt
 │   │       ├─ MemberPort.kt
 │   │       ├─ PostCommandPort.kt
 │   │       ├─ PostLoadPort.kt
@@ -105,6 +112,7 @@ com.matoo.board
 │       ├─ BoardQueryService.kt
 │       ├─ ContentAuditService.kt
 │       ├─ comment
+│       │   └─ AdminCommentService.kt
 │       │   └─ CommentService.kt
 │       ├─ file
 │       │   └─ FileService.kt

@@ -1,6 +1,7 @@
 package com.matoo.board.application.service.comment
 
 import com.matoo.board.application.port.out.CommentCommandPort
+import com.matoo.board.application.port.out.CommentLoadPort
 import com.matoo.board.application.port.out.PostLoadPort
 import com.matoo.board.contracts.CommentCreatedEvent
 import com.matoo.board.domain.model.Comment
@@ -35,12 +36,16 @@ class CommentServiceOutboxTest {
         override suspend fun <T> readTx(block: () -> T): T = block()
     }
 
-    private class Comments : CommentCommandPort {
+    private class Comments :
+        CommentCommandPort,
+        CommentLoadPort {
         val saved = mutableListOf<Comment>()
 
         override fun save(data: Comment): Comment = data.also { saved += it }
 
-        override fun deleteById(id: IdType) = Unit
+        override fun findById(id: IdType): Comment? = saved.find { it.commentId == id }
+
+        override fun deleteById(id: IdType): Boolean = saved.removeIf { it.commentId == id }
 
         override fun deleteByPostId(id: IdType) = Unit
     }
@@ -58,7 +63,8 @@ class CommentServiceOutboxTest {
             val tx = FlagTx()
             val outbox = FakeOutboxPort { tx.inside }
             val post = Post(postId = "p-1", userId = "author-1", title = "Post title", content = "Body")
-            val service = CommentService(Comments(), posts(post), outbox, FakeMemberPort(), tx)
+            val comments = Comments()
+            val service = CommentService(comments, comments, posts(post), outbox, FakeMemberPort(), tx)
 
             val saved = service.addComment(postId = "p-1", userId = "commenter-1", content = "New comment")
 
@@ -77,7 +83,7 @@ class CommentServiceOutboxTest {
             val comments = Comments()
             val outbox = FakeOutboxPort()
             val post = Post(postId = "p-1", userId = "author-1", title = "Post title", content = "Body")
-            val service = CommentService(comments, posts(post), outbox, FakeMemberPort(), FlagTx())
+            val service = CommentService(comments, comments, posts(post), outbox, FakeMemberPort(), FlagTx())
 
             val ex = assertThrows<DomainException> { service.addComment("p-1", FakeMemberPort.WITHDRAWN, "c") }
 
@@ -91,7 +97,7 @@ class CommentServiceOutboxTest {
             val comments = Comments()
             val outbox = FakeOutboxPort()
             val post = Post(postId = "p-1", userId = "author-1", title = "Post title", content = "Body")
-            val service = CommentService(comments, posts(post), outbox, FakeMemberPort(), FlagTx())
+            val service = CommentService(comments, comments, posts(post), outbox, FakeMemberPort(), FlagTx())
 
             val ex = assertThrows<DomainException> { service.addComment("p-1", FakeMemberPort.DOWN, "c") }
 
@@ -104,10 +110,34 @@ class CommentServiceOutboxTest {
         runBlocking {
             val comments = Comments()
             val outbox = FakeOutboxPort()
-            val service = CommentService(comments, posts(null), outbox, FakeMemberPort(), FlagTx())
+            val service = CommentService(comments, comments, posts(null), outbox, FakeMemberPort(), FlagTx())
 
             assertThrows<DomainException> { service.addComment("p-x", "u", "c") }
 
             assertTrue(comments.saved.isEmpty() && outbox.events.isEmpty())
+        }
+
+    @Test
+    fun `only its author deletes a comment, on its own visible post`() =
+        runBlocking {
+            val comments = Comments()
+            val post = Post(postId = "p-1", userId = "author-1", title = "Post title", content = "Body")
+
+            fun service(post: Post?) = CommentService(comments, comments, posts(post), FakeOutboxPort(), FakeMemberPort(), FlagTx())
+            val id = service(post).addComment("p-1", "kim", "c")
+
+            for ((call, code) in listOf<Pair<suspend () -> Unit, ErrorCode>>(
+                suspend { service(post).deleteComment("p-1", id, "author-1") } to ErrorCode.FORBIDDEN,
+                suspend { service(post).deleteComment("p-2", id, "kim") } to ErrorCode.NOT_FOUND,
+                suspend { service(post).deleteComment("p-1", "none", "kim") } to ErrorCode.NOT_FOUND,
+                suspend { service(null).deleteComment("p-1", id, "kim") } to ErrorCode.NOT_FOUND,
+                suspend { service(null).deleteComment("p-1", "none", FakeMemberPort.WITHDRAWN) } to ErrorCode.FORBIDDEN,
+                suspend { service(null).deleteComment("p-1", "none", FakeMemberPort.DOWN) } to ErrorCode.SERVICE_UNAVAILABLE,
+            )) {
+                assertEquals(code, assertThrows<DomainException> { call() }.errorCode)
+            }
+            assertEquals(1, comments.saved.size)
+            service(post).deleteComment("p-1", id, "kim")
+            assertTrue(comments.saved.isEmpty())
         }
 }

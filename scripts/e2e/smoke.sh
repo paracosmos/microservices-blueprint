@@ -83,8 +83,11 @@ check "forged x-user-role dropped: a member is not an admin" 403 \
   "$(status -X DELETE "$edge/api/v1/admin/posts/$post_id" -H "authorization: Bearer $access" -H 'x-user-role: admin')"
 check "comment on the post" 201 \
   "$(status -X POST "$edge/api/v1/posts/$post_id/comments" -H "authorization: Bearer $access" -H 'content-type: application/json' -d '{"body":"nice"}')"
-check "public comment list shows the comment" 1 \
-  "$(curl -s "$edge/api/v1/posts/$post_id/comments" | jq '.totalElements' 2>/dev/null)"
+comments="$edge/api/v1/posts/$post_id/comments"
+check "public comment list shows the comment" 1 "$(curl -s "$comments" | jq '.totalElements' 2>/dev/null)"
+comment_id=$(curl -s "$comments" | jq -r '.items[0].id' 2>/dev/null) || true
+check "delete own comment, once" "204 404" \
+  "$(status -X DELETE "$comments/$comment_id" -H "authorization: Bearer $access") $(status -X DELETE "$comments/$comment_id" -H "authorization: Bearer $access")"
 
 # board fills the author's name from user's member event, so it arrives a little later
 # (over 60 s after a failed delivery).
@@ -136,6 +139,11 @@ if [ -n "${SMOKE_ADMIN_EMAIL:-}" ] && [ -n "${SMOKE_ADMIN_PASSWORD:-}" ]; then
   post_id=$(curl -s -X POST "$edge/api/v1/posts" -H "authorization: Bearer $access" -H 'content-type: application/json' \
     -d '{"title":"smoke admin","content":"hello"}' | jq -r '.id' 2>/dev/null) || true
   posts="$edge/api/v1/admin/posts"
+  comment_id=$(curl -s -X POST "$edge/api/v1/posts/$post_id/comments" -H "authorization: Bearer $access" \
+    -H 'content-type: application/json' -d '{"body":"smoke"}' | jq -r '.id' 2>/dev/null) || true
+  check "admin finds the comment" "$comment_id" \
+    "$(as_admin "$edge/api/v1/admin/comments?status=visible&postId=$post_id" | jq -r '.items[0].id' 2>/dev/null)"
+  check "admin removes the comment" 204 "$(admin_status -X DELETE "$edge/api/v1/admin/comments/$comment_id")"
   check "admin hides a post" 204 "$(admin_status -X POST "$posts/$post_id/hide" -d '{"reason":"smoke"}')"
   check "hidden post is gone for everyone, its author too" "404 404" \
     "$(status "$edge/api/v1/posts/$post_id") $(status -X DELETE "$edge/api/v1/posts/$post_id" -H "authorization: Bearer $access")"

@@ -41,7 +41,7 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
 /**
- * Posts and comments: reads are public, writes need a member, and a post is deleted or edited only by its author.
+ * Posts and comments: reads are public, writes need a member, and a post or comment is changed only by its author.
  * Writes run a command, then answer with the query-side view of what they changed; reads use queries only.
  * Both sides use one database, so the view already holds the change. A post deleted between the two answers
  * 404, as any later read would.
@@ -172,6 +172,23 @@ class PostController(
     ): ResponseEntity<CommentResponse> {
         val commentId = commentUseCase.addComment(postId, member(userId), req.body)
         return ResponseEntity.status(HttpStatus.CREATED).body(CommentResponse.from(boardQueryUseCase.getComment(commentId)))
+    }
+
+    @Operation(
+        summary = "Delete a comment",
+        description =
+            "Author only. 404 unless the comment is on that post. " +
+                "403 for a withdrawn member, 503 when the member check does not answer.",
+    )
+    @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
+    @DeleteMapping("/{postId}/comments/{commentId}")
+    suspend fun deleteComment(
+        @RequestHeader(TraceConstants.HEADER_USER_ID, required = false) userId: String?,
+        @PathVariable postId: String,
+        @PathVariable commentId: String,
+    ): ResponseEntity<Unit> {
+        commentUseCase.deleteComment(postId, commentId, member(userId))
+        return ResponseEntity.noContent().build()
     }
 
     // The edge sets x-user-id only for a verified token, so its absence means an anonymous caller.

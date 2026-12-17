@@ -265,7 +265,7 @@ Expected: the member, `204`, and one `member.suspend` entry with the reason. `un
 - Turn on two-step sign-in (3-1b) for every admin.
 - A rollback to a release from before suspensions lets suspended members in until the newer release is back; the data stays.
 
-#### What an admin can do to posts
+#### What an admin can do to posts and comments
 
 `$POST` is a post's id.
 
@@ -280,6 +280,7 @@ curl -s "localhost:8080/api/v1/admin/audit/content?targetId=$POST" -H "Authoriza
 Expected: the posts with "sale" in the title, `204`, `404`, and one `post.hide` entry with the reason. `POST …/unhide` with a reason shows the post again; `DELETE /api/v1/admin/posts/{id}` removes it with its comments for good and takes no reason, so hide it first when the reason matters.
 
 - A hidden post is missing for everyone but administrators: the lists, the search, its comments, and its author, who can neither edit nor delete it. Its images still open at their own addresses.
+- `GET /api/v1/admin/comments` lists comments by `postId`, `authorId`, `status` and text, and `DELETE /api/v1/admin/comments/{id}` removes one. A removed post takes its comments along; they count as deleted.
 - board knows an admin by the token alone (403 without the `admin` role, or when the admin withdrew or is suspended; 503 when board cannot reach Redis). A client-sent `x-user-role` is dropped at the edge, so only the token's claim counts.
 - A rollback to a release from before hiding shows hidden posts until the newer release is back; the data stays.
 
