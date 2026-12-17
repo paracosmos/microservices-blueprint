@@ -35,6 +35,8 @@ class PostServiceCascadeDeleteTest {
 
         override fun lock(id: IdType): Post? = findById(id)
 
+        override fun lockShared(id: IdType): Post? = findById(id)
+
         override fun save(data: Post): Post = data
 
         override fun deleteById(id: IdType): Boolean {

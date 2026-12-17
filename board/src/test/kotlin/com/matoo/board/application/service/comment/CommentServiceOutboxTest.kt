@@ -55,6 +55,8 @@ class CommentServiceOutboxTest {
             override fun findById(id: IdType): Post? = post
 
             override fun lock(id: IdType): Post? = post
+
+            override fun lockShared(id: IdType): Post? = post
         }
 
     @Test

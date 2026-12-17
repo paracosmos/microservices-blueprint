@@ -11,4 +11,7 @@ import com.matoo.core.port.QueryPort
 interface PostLoadPort : QueryPort<Post> {
     /** The post, locked until the transaction ends, so an administrator cannot hide or remove it in between. */
     fun lock(id: IdType): Post?
+
+    /** As [lock], but shared: members comment at the same time. */
+    fun lockShared(id: IdType): Post?
 }
