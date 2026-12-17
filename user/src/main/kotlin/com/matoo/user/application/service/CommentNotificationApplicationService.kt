@@ -61,10 +61,10 @@ class CommentNotificationApplicationService(
 
         // Resolve the receiver (post author).
         val recipient = txExecutor.readTx { userQueryPort.findById(postAuthorId) }
-        if (recipient == null) {
-            // If the receiver is gone (withdrawn and so on), retrying is pointless -> WARN, then ack.
+        if (recipient == null || recipient.suspended) {
+            // If the receiver is gone (withdrawn, suspended and so on), retrying is pointless -> WARN, then ack.
             logger.warn(
-                "Skipping comment notification: recipient(post author) not found. postAuthorId={}, commentId={}",
+                "Skipping comment notification: recipient(post author) not found or suspended. postAuthorId={}, commentId={}",
                 postAuthorId,
                 command.commentId,
             )

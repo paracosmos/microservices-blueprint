@@ -10,7 +10,6 @@ import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.infrastructure.config.withdrawal.WithdrawalProperties
 import kotlinx.coroutines.CancellationException
-import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Duration
@@ -27,8 +26,6 @@ class WithdrawalApplicationService(
     private val properties: WithdrawalProperties,
     private val clock: Clock = Clock.systemUTC(),
 ) : WithdrawalUseCase {
-    private val log = LoggerFactory.getLogger(javaClass)
-
     override suspend fun withdraw(userId: IdType) = changes.oneChangeAtATime(userId) { withdrawLocked(userId) }
 
     override suspend fun restore(userId: IdType): Boolean = changes.oneChangeAtATime(userId) { restoreLocked(userId) }
@@ -39,15 +36,7 @@ class WithdrawalApplicationService(
         // A member already withdrawn (a token from before the withdrawal) stays revoked.
         if (!deleteOrReinstate(userId)) throw DomainException(ErrorCode.NOT_FOUND)
         // Refresh already refuses a withdrawn member; restore ends the sessions again.
-        try {
-            sessionPort.endAll(userId)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (
-            @Suppress("TooGenericExceptionCaught") e: RuntimeException,
-        ) {
-            log.warn("member withdrew; sessions not ended", e)
-        }
+        changes.quietly("member withdrew; sessions not ended") { sessionPort.endAll(userId) }
     }
 
     /** Withdraws in the database; an infrastructure failure takes the member off the revocation list again. */
@@ -57,7 +46,7 @@ class WithdrawalApplicationService(
         // Only an infrastructure failure undoes the revocation: after a cancellation the commit may have
         // gone through, and a domain refusal keeps the member revoked.
         if (failure is RuntimeException && failure !is CancellationException && failure !is DomainException) {
-            reinstateQuietly(userId, "withdrawal failed")
+            changes.reinstateQuietly(userId, "withdrawal failed")
         }
         return result.getOrThrow()
     }
@@ -67,23 +56,8 @@ class WithdrawalApplicationService(
         changes.orUnavailable("sessions could not be ended") { sessionPort.endAll(userId) }
         if (!txExecutor.tx { userCommandPort.restoreWithdrawn(userId, cutoff()) }) return false
         // Only after the restore: a failed one must leave the member revoked.
-        reinstateQuietly(userId, "account restored")
+        changes.reinstateQuietly(userId, "account restored")
         return true
-    }
-
-    /** Takes [userId] off the revocation list; a failure only delays the member's writes until the entry expires. */
-    @Suppress("TooGenericExceptionCaught")
-    private suspend fun reinstateQuietly(
-        userId: IdType,
-        what: String,
-    ) {
-        try {
-            sessionPort.reinstateAccess(userId)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: RuntimeException) {
-            log.warn("{}; writes refused until the revocation expires", what, e)
-        }
     }
 
     override suspend fun findRestorable(email: String): IdType? =

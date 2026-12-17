@@ -12,6 +12,7 @@ import com.matoo.user.domain.model.user.User
 import com.matoo.user.infrastructure.config.notification.NotificationProperties
 import com.matoo.user.support.NoopTxExecutor
 import kotlinx.coroutines.runBlocking
+import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -45,7 +46,7 @@ class CommentNotificationApplicationServiceTest {
 
         override fun findDeletedUserIdByEmail(
             email: String,
-            since: java.time.Instant,
+            since: Instant,
         ): IdType? = null
     }
 
@@ -221,6 +222,21 @@ class CommentNotificationApplicationServiceTest {
             val query = FakeUserQueryPort() // author-1 not present
 
             val ack = service(query, email, push).notify(command(postAuthorId = "author-1"))
+
+            assertTrue(ack)
+            assertTrue(email.sentTo.isEmpty())
+            assertTrue(push.sentUserIds.isEmpty())
+        }
+
+    @Test
+    fun `a suspended recipient is skipped and acked`() =
+        runBlocking {
+            val email = RecordingEmailUseCase()
+            val push = RecordingPushUseCase()
+            val author =
+                User.retrieve("author-1", "author@example.test", null, "Author", Instant.now(), emptySet(), suspended = true)
+
+            val ack = service(FakeUserQueryPort(mapOf("author-1" to author)), email, push).notify(command(postAuthorId = "author-1"))
 
             assertTrue(ack)
             assertTrue(email.sentTo.isEmpty())

@@ -22,12 +22,16 @@ com.matoo.user
 │   │   │   └─ AdminPlan.kt
 │   │   └─ web
 │   │       ├─ AccountRecoveryController.kt
+│   │       ├─ AdminMemberAuditController.kt
+│   │       ├─ AdminMemberController.kt
 │   │       ├─ EmailVerificationController.kt
 │   │       ├─ PasswordResetController.kt
 │   │       ├─ PushController.kt
+│   │       ├─ SuspendedMemberFilter.kt  (403 for the tokens still valid)
 │   │       ├─ TermsController.kt
 │   │       ├─ UserController.kt
 │   │       └─ dto
+│   │           ├─ AdminMemberDtos.kt
 │   │           ├─ EmailRequest.kt
 │   │           ├─ EmailVerificationConfirmRequest.kt
 │   │           ├─ GoogleSignupRequest.kt
@@ -65,6 +69,7 @@ com.matoo.user
 │       │   │   ├─ TermsJpaRepository.kt
 │       │   │   └─ TermsPersistenceAdapter.kt
 │       │   └─ user
+│       │       ├─ AdminMemberPersistenceAdapter.kt
 │       │       ├─ UserEntity.kt
 │       │       ├─ UserJpaRepository.kt
 │       │       ├─ UserMapper.kt
@@ -76,6 +81,7 @@ com.matoo.user
 │
 ├─ application
 │   ├─ model
+│   │   ├─ AdminMember.kt
 │   │   ├─ CommentNotificationCommand.kt
 │   │   ├─ Consents.kt
 │   │   ├─ GoogleSignupCommand.kt
@@ -91,6 +97,7 @@ com.matoo.user
 │   │   ├─ in
 │   │   │   ├─ AccountRecoveryUseCase.kt
 │   │   │   ├─ AdminBootstrapUseCase.kt
+│   │   │   ├─ AdminMemberUseCase.kt
 │   │   │   ├─ CommentNotificationUseCase.kt
 │   │   │   ├─ EmailUseCase.kt
 │   │   │   ├─ EmailVerificationUseCase.kt
@@ -100,6 +107,7 @@ com.matoo.user
 │   │   │   ├─ UserUseCase.kt
 │   │   │   └─ WithdrawalUseCase.kt
 │   │   └─ out
+│   │       ├─ AdminMemberPort.kt
 │   │       ├─ EmailSenderPort.kt
 │   │       ├─ NotificationDedupPort.kt
 │   │       ├─ PushSubscriptionCommandPort.kt
@@ -115,6 +123,7 @@ com.matoo.user
 │   └─ service
 │       ├─ AccountRecoveryApplicationService.kt
 │       ├─ AdminBootstrapApplicationService.kt
+│       ├─ AdminMemberApplicationService.kt
 │       ├─ CodeMailTasks.kt
 │       ├─ CommentNotificationApplicationService.kt
 │       ├─ EmailApplicationService.kt

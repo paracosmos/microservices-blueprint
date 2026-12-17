@@ -18,7 +18,7 @@ object MemberRevocation {
 
     fun resetHoldKey(memberId: IdType): String = RESET_HOLD_PREFIX + memberId
 
-    /** Prefix of the lock that serializes one member's withdrawal, restore, recovery and password reset. */
+    /** Prefix of the lock that serializes one member's withdrawal, restore, recovery, password reset and changes by administrators. */
     const val LOCK_PREFIX = "auth:member-lock:"
 
     /** A held lock expires after this, so a crashed holder frees it; it outlasts the 30 s wait for a database connection. */

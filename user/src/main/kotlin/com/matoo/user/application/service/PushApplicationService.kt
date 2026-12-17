@@ -72,8 +72,9 @@ class PushApplicationService(
     ) {
         val targets =
             txExecutor.readTx {
-                // A withdrawn member gets nothing.
-                if (userQueryPort.findById(userId) == null) {
+                // A withdrawn or suspended member gets nothing.
+                val member = userQueryPort.findById(userId)
+                if (member == null || member.suspended) {
                     emptyList()
                 } else {
                     queryPort.findActiveByUserId(userId, MAX_TARGETS)

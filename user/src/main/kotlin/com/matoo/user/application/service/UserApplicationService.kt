@@ -96,6 +96,7 @@ class UserApplicationService(
         if (user == null || stored == null || !matches) {
             return null
         }
+        user.requireNotSuspended()
         if (passwordEncoder.upgradeEncoding(stored)) {
             // A bcrypt hash from an earlier version: store Argon2id now that the password is known,
             // so the hash also works on the Rust services and costs the same as the dummy check.
@@ -113,7 +114,7 @@ class UserApplicationService(
             signinOAuthTx(command, key, email)
         } catch (e: DataIntegrityViolationException) {
             // A concurrent first sign-in won the unique keys: use the member it created, or refuse the email.
-            txExecutor.readTx { userQueryPort.findByIdentity(key, command.providerUid) }?.let { OAuthSignin.SignedIn(it.toQuery()) }
+            txExecutor.readTx { userQueryPort.findByIdentity(key, command.providerUid) }?.let { signedIn(it) }
                 ?: run {
                     requireStatus(!readExistsByEmail(email), ErrorCode.CONFLICT) { EMAIL_HELD }
                     // The identity belongs to a withdrawn member (kept until the purge): no sign-in.
@@ -138,12 +139,14 @@ class UserApplicationService(
             // The provider account decides first, so a changed provider email still signs in the same member.
             val linked = userQueryPort.findByIdentity(key, command.providerUid)
             val holder = linked ?: userQueryPort.findByEmail(email)
+            // First of all, so that a suspended account gains no sign-in method.
+            holder?.requireNotSuspended()
             when {
                 linked != null -> {
                     if (linked.registerOAuth(command.oauthProvider, command.providerUid, command.providerName, command.providerPicture)) {
                         userCommandPort.save(linked)
                     }
-                    OAuthSignin.SignedIn(linked.toQuery())
+                    signedIn(linked)
                 }
 
                 holder != null && !holder.isEmailVerified() -> {
@@ -161,7 +164,7 @@ class UserApplicationService(
                         )
                     requireStatus(outcome == LinkOutcome.LINKED, ErrorCode.CONFLICT) { PROVIDER_IN_USE }
                     userCommandPort.save(holder)
-                    OAuthSignin.SignedIn(holder.toQuery())
+                    signedIn(holder)
                 }
 
                 else -> {
@@ -189,7 +192,7 @@ class UserApplicationService(
                         LinkOutcome.TAKEN_BY_OTHER
                     }
 
-                    user == null -> {
+                    user == null || user.suspended -> {
                         LinkOutcome.NOT_FOUND
                     }
 
@@ -242,7 +245,8 @@ class UserApplicationService(
             }
         }
 
-    override suspend fun findActive(userId: IdType): SigninQuery? = txExecutor.readTx { userQueryPort.findById(userId) }?.toQuery()
+    override suspend fun findActive(userId: IdType): SigninQuery? =
+        txExecutor.readTx { userQueryPort.findById(userId) }?.takeUnless { it.suspended }?.toQuery()
 
     override suspend fun me(userId: IdType): MemberView =
         txExecutor.readTx { userQueryPort.findById(userId) }?.toView()
@@ -299,6 +303,14 @@ class UserApplicationService(
     }
 
     private suspend fun readExistsByEmail(email: String): Boolean = txExecutor.readTx { userQueryPort.existsByEmail(email) }
+
+    private fun signedIn(user: User): OAuthSignin {
+        user.requireNotSuspended()
+        return OAuthSignin.SignedIn(user.toQuery())
+    }
+
+    /** Call it only once the credentials are right: a suspension is told only to the member. */
+    private fun User.requireNotSuspended() = requireStatus(!suspended, ErrorCode.FORBIDDEN) { "the account is suspended" }
 
     private fun User.toQuery() = SigninQuery(userId = userId, email = email, role = role)
 

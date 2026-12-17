@@ -152,7 +152,7 @@ class PasswordResetApplicationService(
     }
 
     private suspend fun target(address: String): Target? =
-        txExecutor.readTx { userQueryPort.findByEmail(address) }?.let { user ->
+        txExecutor.readTx { userQueryPort.findByEmail(address) }?.takeUnless { it.suspended }?.let { user ->
             user.encodedPassword()?.let { Target(user.userId, it) }
         }
 

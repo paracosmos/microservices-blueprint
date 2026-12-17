@@ -3,7 +3,8 @@ package com.matoo.user.application.port.out
 import com.matoo.core.constant.IdType
 
 /**
- * The member's sign-in sessions and access tokens: what withdrawal, restore, recovery and password reset change.
+ * The member's sign-in sessions and access tokens: what withdrawal, restore, recovery,
+ * password reset and an administrator's change act on.
  * Each throws when its store cannot answer.
  */
 interface SessionPort {

@@ -44,6 +44,9 @@ open class UserEntity(
     // Read only here: written by UserJpaRepository.updatePassword.
     @Column(name = "password_changed_at", insertable = false, updatable = false)
     val passwordChangedAt: Instant? = null,
+    // Read only here: written by AdminMemberPersistenceAdapter. Read it before saving, like the role.
+    @Column(name = "suspended_at", insertable = false, updatable = false)
+    val suspendedAt: Instant? = null,
     @Column(name = "email_verified_at")
     var emailVerifiedAt: Instant? = null,
     // The second factor is read only here: written by UserTotpJpaRepository; the auth module seals the secret.
