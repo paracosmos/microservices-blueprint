@@ -119,10 +119,10 @@ com.matoo.board
 │       ├─ BoardQueryService.kt
 │       ├─ ContentAuditService.kt
 │       ├─ comment
-│       │   └─ AdminCommentService.kt
+│       │   ├─ AdminCommentService.kt
 │       │   └─ CommentService.kt
 │       ├─ file
-│       │   └─ AdminFileService.kt
+│       │   ├─ AdminFileService.kt
 │       │   └─ FileService.kt
 │       ├─ outbox
 │       ├─ post

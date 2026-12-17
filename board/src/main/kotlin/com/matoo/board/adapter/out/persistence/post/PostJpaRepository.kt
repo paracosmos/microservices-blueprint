@@ -18,6 +18,12 @@ interface PostJpaRepository : JpaRepository<PostEntity, IdType> {
         @Param("id") id: IdType,
     ): PostEntity?
 
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select p from PostEntity p where p.postId = :id and p.hiddenAt is null")
+    fun shareVisible(
+        @Param("id") id: IdType,
+    ): PostEntity?
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
         """

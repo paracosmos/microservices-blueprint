@@ -41,6 +41,8 @@ class PostServiceEventsTest {
 
         override fun lock(id: IdType): Post? = findById(id)
 
+        override fun lockShared(id: IdType): Post? = findById(id)
+
         override fun save(data: Post): Post = data.also { stored = it }
 
         override fun deleteById(id: IdType): Boolean = (stored?.postId == id).also { if (it) stored = null }

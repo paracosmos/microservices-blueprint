@@ -6,10 +6,12 @@ import com.matoo.board.application.model.PostSort
 import com.matoo.board.application.model.PostStatus
 import com.matoo.board.application.port.out.AdminPostPort
 import com.matoo.board.application.port.out.CommentCommandPort
+import com.matoo.board.application.port.out.CommentLoadPort
 import com.matoo.board.application.port.out.PostCommandPort
 import com.matoo.board.application.port.out.PostLoadPort
 import com.matoo.board.application.port.out.PostReadPort
 import com.matoo.board.application.service.ContentAuditService
+import com.matoo.board.application.service.comment.CommentService
 import com.matoo.board.application.service.post.AdminPostService
 import com.matoo.board.application.service.post.PostService
 import com.matoo.board.testsupport.FakeMemberPort
@@ -67,6 +69,9 @@ class AdminPostTest {
     lateinit var comments: CommentCommandPort
 
     @Autowired
+    lateinit var commentLoads: CommentLoadPort
+
+    @Autowired
     lateinit var repository: PostJpaRepository
 
     @Autowired
@@ -110,6 +115,8 @@ class AdminPostTest {
     private fun admin(audit: AuditPort = this.audit) = AdminPostService(port, commands, comments, FakeMemberPort(), outbox, audit, tx)
 
     private val author get() = PostService(commands, loads, comments, FakeMemberPort(), outbox, tx)
+
+    private val commenter get() = CommentService(comments, commentLoads, loads, outbox, FakeMemberPort(), tx)
 
     private suspend fun entries(id: String) =
         ContentAuditService(audit, FakeMemberPort(), tx)
@@ -238,12 +245,16 @@ class AdminPostTest {
         }
 
     @Test
-    fun `an author's change waits for an administrator's and then finds no post`() =
+    fun `a member's change waits for an administrator's and then finds no post`() =
         runBlocking {
             for ((id, sql) in mapOf("p1" to "hidden_at", "p2" to "deleted_at")) {
                 for (change in listOf<suspend () -> Unit>(
                     { author.update(id, "kim", "new", "new") },
                     { author.delete(id, "kim") },
+                    {
+                        commenter.addComment(id, "lee", "late")
+                        Unit
+                    },
                 )) {
                     jdbc.update("update posts set hidden_at = null, deleted_at = null where id = ?", id)
                     val held = CompletableDeferred<Unit>()
@@ -263,6 +274,7 @@ class AdminPostTest {
                     moderation.await()
                     assertEquals(ErrorCode.NOT_FOUND, edit.await())
                     assertEquals("Title 100% $id", jdbc.queryForObject("select title from posts where id = ?", String::class.java, id))
+                    assertEquals(0, jdbc.queryForObject("select count(*) from comments where body = 'late'", Int::class.java))
                 }
             }
         }

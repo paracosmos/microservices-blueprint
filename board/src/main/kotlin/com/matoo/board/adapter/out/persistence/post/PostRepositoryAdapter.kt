@@ -22,6 +22,8 @@ class PostRepositoryAdapter(
 
     override fun lock(id: IdType): Post? = postJpaRepository.lockVisible(id)?.let { postMapper.toDomain(it) }
 
+    override fun lockShared(id: IdType): Post? = postJpaRepository.shareVisible(id)?.let { postMapper.toDomain(it) }
+
     // Soft-deletes the post only; the services remove its comments in the same transaction.
     override fun deleteById(id: IdType): Boolean = postJpaRepository.softDeleteById(id) > 0
 }

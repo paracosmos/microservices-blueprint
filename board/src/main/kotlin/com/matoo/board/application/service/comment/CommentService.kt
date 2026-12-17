@@ -54,7 +54,8 @@ class CommentService(
             )
         memberPort.requireActive(userId)
         return txExecutor.tx {
-            val post = repositoryPort.findById(postId).orNotFound()
+            // Locked, so no comment lands on a post that is being removed or hidden.
+            val post = repositoryPort.lockShared(postId).orNotFound()
             val saved = commentCommandPort.save(comment)
             val envelope =
                 EventSerde.toEnvelope(
