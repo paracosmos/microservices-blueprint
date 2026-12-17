@@ -45,7 +45,17 @@ dependencies {
     implementation("org.flywaydb:flyway-mysql")
 
     // webpush
-    implementation("nl.martijndwars:web-push:${property("webPush")}")
+    // web-push 5.1.2 is the last release and pins old, vulnerable libraries. Only its
+    // PushAsyncService uses async-http-client (WebPushClientAdapter uses PushService),
+    // so it is left out; jose4j, which signs the VAPID token, is raised to a fixed release.
+    implementation("nl.martijndwars:web-push:${property("webPush")}") {
+        exclude(group = "org.asynchttpclient", module = "async-http-client")
+    }
+    constraints {
+        implementation("org.bitbucket.b_c:jose4j:${property("jose4j")}") {
+            because("web-push brings jose4j 0.7.9 (GHSA-jgvc-jfgh-rjvv, GHSA-6qvw-249j-h44c, GHSA-3677-xxcr-wjqv)")
+        }
+    }
     implementation("org.bouncycastle:bcprov-jdk18on:${property("bouncycastle")}")
     // WebPushClientAdapter reads web-push's Apache HttpResponse; web-push puts
     // httpcore only on the runtime classpath (Eureka's client used to bring it in).
