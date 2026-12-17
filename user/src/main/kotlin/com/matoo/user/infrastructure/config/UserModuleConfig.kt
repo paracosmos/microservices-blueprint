@@ -1,5 +1,9 @@
 package com.matoo.user.infrastructure.config
 
+import com.matoo.core.audit.AuditPort
+import com.matoo.core.audit.jpa.AuditJpa
+import com.matoo.core.audit.jpa.AuditJpaRepository
+import com.matoo.core.audit.jpa.AuditPersistenceAdapter
 import com.matoo.core.event.EventsProperties
 import com.matoo.core.event.outbox.jpa.OutboxJpa
 import com.matoo.core.filter.ReactiveContextFilter
@@ -16,6 +20,7 @@ import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Import
 import org.springframework.context.annotation.ImportRuntimeHints
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.security.crypto.password.PasswordEncoder
 import reactor.core.publisher.Hooks
 
@@ -27,15 +32,21 @@ import reactor.core.publisher.Hooks
     TelemetryAppenders::class,
 )
 @EnableConfigurationProperties(EventsProperties::class)
-// The outbox entity and repository live in core, outside the application's package.
-@EntityScan(basePackageClasses = [UserApplication::class, OutboxJpa::class])
-@EnableJpaRepositories(basePackageClasses = [UserApplication::class, OutboxJpa::class])
+// The outbox and audit entities and repositories live in core, outside the application's package.
+@EntityScan(basePackageClasses = [UserApplication::class, OutboxJpa::class, AuditJpa::class])
+@EnableJpaRepositories(basePackageClasses = [UserApplication::class, OutboxJpa::class, AuditJpa::class])
 @ImportRuntimeHints(ProjectionRuntimeHints::class)
 class UserModuleConfig {
     @PostConstruct
     fun enableAutomaticContextPropagation() {
         Hooks.enableAutomaticContextPropagation()
     }
+
+    @Bean
+    fun auditPort(
+        repository: AuditJpaRepository,
+        jdbc: NamedParameterJdbcTemplate,
+    ): AuditPort = AuditPersistenceAdapter(repository, jdbc)
 
     @Bean
     fun passwordEncoder(): PasswordEncoder = PasswordHashing()

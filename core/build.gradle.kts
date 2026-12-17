@@ -72,6 +72,7 @@ dependencies {
     testImplementation(libs.bundles.test)
     testImplementation("org.springframework.boot:spring-boot-starter-rabbitmq")
     testImplementation("org.springframework.boot:spring-boot-starter-data-redis-reactive")
+    testImplementation("org.springframework:spring-jdbc")
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
