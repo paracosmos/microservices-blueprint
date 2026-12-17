@@ -1,6 +1,8 @@
 package com.matoo.board.application.service
 
+import com.matoo.board.application.model.CommentSort
 import com.matoo.board.application.model.CommentView
+import com.matoo.board.application.model.PostSort
 import com.matoo.board.application.model.PostView
 import com.matoo.board.application.port.out.PostReadPort
 import com.matoo.core.constant.IdType
@@ -8,6 +10,7 @@ import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.query.DateRange
 import com.matoo.core.support.query.PageQuery
+import com.matoo.core.support.query.Sort
 import com.matoo.core.support.transaction.TxExecutor
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.assertThrows
@@ -37,6 +40,7 @@ class BoardQueryServiceTest {
         override fun findPosts(
             page: PageQuery,
             createdAt: DateRange,
+            sort: Sort<PostSort>,
         ): List<PostView> = listOfNotNull(post).also { calls += page.limit to page.offset }
 
         override fun countPosts(createdAt: DateRange): Long = 41
@@ -51,6 +55,7 @@ class BoardQueryServiceTest {
         override fun findComments(
             postId: IdType,
             page: PageQuery,
+            sort: Sort<CommentSort>,
         ): List<CommentView> = emptyList<CommentView>().also { calls += page.limit to page.offset }
 
         override fun countComments(postId: IdType): Long = 3
@@ -63,7 +68,7 @@ class BoardQueryServiceTest {
         runBlocking {
             val reads = Reads(post)
 
-            val page = BoardQueryService(reads, tx).listPosts(PageQuery.of(2, 0), DateRange.ALL)
+            val page = BoardQueryService(reads, tx).listPosts(PageQuery.of(2, 0), DateRange.ALL, Sort.desc(PostSort.CREATED_AT))
 
             assertEquals(listOf(20 to 40L), reads.calls)
             assertEquals(2, page.page)
@@ -77,7 +82,7 @@ class BoardQueryServiceTest {
 
         assertEquals(
             ErrorCode.NOT_FOUND,
-            assertThrows<DomainException> { runBlocking { service.listComments("x", PageQuery.of()) } }.errorCode,
+            assertThrows<DomainException> { runBlocking { service.listComments("x", PageQuery.of(), OLDEST) } }.errorCode,
         )
         assertEquals(ErrorCode.NOT_FOUND, assertThrows<DomainException> { runBlocking { service.getPost("x") } }.errorCode)
         assertEquals(ErrorCode.NOT_FOUND, assertThrows<DomainException> { runBlocking { service.getComment("x") } }.errorCode)
@@ -86,9 +91,13 @@ class BoardQueryServiceTest {
     @Test
     fun `comments page carries the post's total`() =
         runBlocking {
-            val page = BoardQueryService(Reads(post), tx).listComments("p-1", PageQuery.of(0, 5))
+            val page = BoardQueryService(Reads(post), tx).listComments("p-1", PageQuery.of(0, 5), OLDEST)
 
             assertEquals(5, page.size)
             assertEquals(3L, page.totalElements)
         }
+
+    private companion object {
+        val OLDEST = Sort.asc(CommentSort.CREATED_AT)
+    }
 }

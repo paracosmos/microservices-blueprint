@@ -1,6 +1,8 @@
 package com.matoo.board.application.service.search
 
+import com.matoo.board.application.model.CommentSort
 import com.matoo.board.application.model.CommentView
+import com.matoo.board.application.model.PostSort
 import com.matoo.board.application.model.PostView
 import com.matoo.board.application.port.out.PostReadPort
 import com.matoo.board.application.port.out.PostSearchPort
@@ -11,6 +13,7 @@ import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.query.DateRange
 import com.matoo.core.support.query.PageQuery
 import com.matoo.core.support.query.SearchText
+import com.matoo.core.support.query.Sort
 import com.matoo.core.testsupport.NoopTxExecutor
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.assertThrows
@@ -34,6 +37,7 @@ class PostSearchServiceTest {
         override fun findPosts(
             page: PageQuery,
             createdAt: DateRange,
+            sort: Sort<PostSort>,
         ): List<PostView> = posts.values.toList()
 
         override fun countPosts(createdAt: DateRange): Long = posts.size.toLong()
@@ -41,6 +45,7 @@ class PostSearchServiceTest {
         override fun findComments(
             postId: IdType,
             page: PageQuery,
+            sort: Sort<CommentSort>,
         ): List<CommentView> = emptyList()
 
         override fun countComments(postId: IdType): Long = 0
