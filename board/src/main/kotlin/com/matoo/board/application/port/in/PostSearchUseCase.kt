@@ -1,7 +1,9 @@
 package com.matoo.board.application.port.`in`
 
-import com.matoo.board.application.model.Page
 import com.matoo.board.application.model.PostView
+import com.matoo.core.support.query.Page
+import com.matoo.core.support.query.PageQuery
+import com.matoo.core.support.query.SearchText
 
 /**
  * Query side of post search: the search index (a projection in a separate store) ranks the matches, and the
@@ -9,10 +11,9 @@ import com.matoo.board.application.model.PostView
  * the index.
  */
 fun interface PostSearchUseCase {
-    /** Posts matching [text], best match first; 400 for a bad query, 503 when search is off or down. */
+    /** Posts matching [text], best match first; 400 for a page too deep, 503 when search is off or down. */
     suspend fun search(
-        text: String,
-        page: Int,
-        size: Int,
+        text: SearchText,
+        page: PageQuery,
     ): Page<PostView>
 }

@@ -3,6 +3,8 @@ package com.matoo.board.adapter.out.search
 import com.matoo.board.application.model.PostView
 import com.matoo.board.application.port.out.PostSearchPort
 import com.matoo.board.application.port.out.SearchUnavailableException
+import com.matoo.core.support.query.PageQuery
+import com.matoo.core.support.query.SearchText
 
 /** The search engine while search is off (APP__SEARCH__ENABLED=false): every call is unavailable. */
 class DisabledPostSearch : PostSearchPort {
@@ -13,9 +15,8 @@ class DisabledPostSearch : PostSearchPort {
     override suspend fun remove(ids: List<String>) = off()
 
     override suspend fun search(
-        text: String,
-        from: Int,
-        size: Int,
+        text: SearchText,
+        page: PageQuery,
     ): Pair<List<String>, Long> = off()
 
     override suspend fun beginRebuild(): String = off()

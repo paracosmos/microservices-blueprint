@@ -1,17 +1,17 @@
 package com.matoo.board.application.port.`in`
 
 import com.matoo.board.application.model.CommentView
-import com.matoo.board.application.model.Page
 import com.matoo.board.application.model.PostView
 import com.matoo.core.support.query.DateRange
+import com.matoo.core.support.query.Page
+import com.matoo.core.support.query.PageQuery
 
 /** Query side: views of posts and comments; never changes state. */
 interface BoardQueryUseCase {
-    /** Newest first; [size] 0 means the default. */
+    /** Posts created within [createdAt], newest first. */
     suspend fun listPosts(
-        page: Int,
-        size: Int,
-        createdAt: DateRange? = null,
+        page: PageQuery,
+        createdAt: DateRange,
     ): Page<PostView>
 
     /** 404 when the post does not exist or was deleted. */
@@ -23,7 +23,6 @@ interface BoardQueryUseCase {
     /** Oldest first; 404 when the post does not exist. */
     suspend fun listComments(
         postId: String,
-        page: Int,
-        size: Int,
+        page: PageQuery,
     ): Page<CommentView>
 }

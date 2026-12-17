@@ -1,5 +1,6 @@
 package com.matoo.user.adapter.out.persistence.terms
 
+import com.matoo.core.support.query.PageQuery
 import com.matoo.user.adapter.out.persistence.user.UserEntity
 import com.matoo.user.adapter.out.persistence.user.UserJpaRepository
 import com.matoo.user.domain.model.terms.ConsentAction
@@ -67,7 +68,7 @@ class TermsPersistenceAdapterTest {
 
         val latest = adapter.latestConsents("u-1", listOf("tos-2", "prv-1")).associate { it.termsId to it.action }
         assertEquals(mapOf("tos-2" to ConsentAction.AGREED, "prv-1" to ConsentAction.WITHDRAWN), latest)
-        val (page, total) = adapter.history("u-1", 1, 2)
+        val (page, total) = adapter.history("u-1", PageQuery.of(1, 2))
         assertEquals(3, total)
         assertEquals(listOf(ConsentAction.AGREED), page.map { it.action })
         assertEquals(emptyList(), adapter.latestConsents("u-1", emptyList()))

@@ -3,6 +3,8 @@ package com.matoo.board.adapter.out.search
 import com.matoo.board.application.model.PostView
 import com.matoo.board.infrastructure.search.SearchConfig
 import com.matoo.board.infrastructure.search.SearchProperties
+import com.matoo.core.support.query.PageQuery
+import com.matoo.core.support.query.SearchText
 import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assumptions.assumeTrue
@@ -86,8 +88,8 @@ class OpenSearchAdapterTest {
             index.upsert(listOf(post("p1", "고양이 사진", "우리 집 고양이 ![사진](https://cdn.example.com/cat.png)"), post("p2", "강아지", "산책")))
             refresh()
             // then
-            assertEquals(listOf("p1") to 1L, index.search("고양이", 0, 10))
-            assertEquals(0L, index.search("example", 0, 10).second, "link targets are not searched")
+            assertEquals(listOf("p1") to 1L, index.search(SearchText.parse("고양이"), PageQuery.of()))
+            assertEquals(0L, index.search(SearchText.parse("example"), PageQuery.of()).second, "link targets are not searched")
 
             // when: a rebuild keeps a write made while it runs
             val new = index.beginRebuild()
@@ -97,10 +99,10 @@ class OpenSearchAdapterTest {
             index.remove(listOf("p2", "missing"))
             refresh()
             // then
-            val (hits, total) = index.search("고양이", 0, 10)
+            val (hits, total) = index.search(SearchText.parse("고양이"), PageQuery.of())
             assertEquals(2L, total)
             assertTrue("p3" in hits)
-            assertEquals(0L, index.search("강아지", 0, 10).second)
+            assertEquals(0L, index.search(SearchText.parse("강아지"), PageQuery.of()).second)
             assertTrue("\"$new\"" in get("_alias/$name") && "\"$new\"" in get("_alias/$name-write"))
             assertFalse("\"$name-1\"" in get("_cat/indices/$name-*?format=json"), "the old index is deleted")
 

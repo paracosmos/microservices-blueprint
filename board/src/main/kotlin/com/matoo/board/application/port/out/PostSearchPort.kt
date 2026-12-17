@@ -1,6 +1,8 @@
 package com.matoo.board.application.port.out
 
 import com.matoo.board.application.model.PostView
+import com.matoo.core.support.query.PageQuery
+import com.matoo.core.support.query.SearchText
 
 /**
  * The search engine. Writes go to the index searches read from, except during a rebuild, when they
@@ -15,9 +17,8 @@ interface PostSearchPort {
 
     /** Ids of the posts matching [text] in title and content, best match first, and how many match. */
     suspend fun search(
-        text: String,
-        from: Int,
-        size: Int,
+        text: SearchText,
+        page: PageQuery,
     ): Pair<List<String>, Long>
 
     /** Creates a new index and sends writes there. Returns its name. */

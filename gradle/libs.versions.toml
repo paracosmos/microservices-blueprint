@@ -10,6 +10,8 @@ kotlinxCoroutines = "1.10.2"
 springDependencyManagement = "1.1.7"
 springBootVersion = "4.2.0"
 resilience4j = "2.4.0"
+# The version springdoc (gradle.properties) brings.
+swaggerAnnotations = "3.0.0"
 
 # quality gate
 # ktlint = gradle-plugin version; the ktlint tool itself is pinned in build.gradle.kts.
@@ -39,6 +41,9 @@ spring-aop = { module = "org.springframework.boot:spring-boot-starter-aspectj", 
 spring-actuator = { module = "org.springframework.boot:spring-boot-starter-actuator", version.ref = "springBootVersion" }
 spring-cache = { module = "org.springframework.boot:spring-boot-starter-cache", version.ref = "springBootVersion" }
 spring-redis-reactive = { module = "org.springframework.boot:spring-boot-starter-data-redis-reactive", version.ref = "springBootVersion" }
+
+# openapi annotations
+swagger-annotations = { module = "io.swagger.core.v3:swagger-annotations", version.ref = "swaggerAnnotations" }
 
 # observability (versions managed by the Spring Boot BOM)
 micrometer-registry-prometheus = { module = "io.micrometer:micrometer-registry-prometheus" }

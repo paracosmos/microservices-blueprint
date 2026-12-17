@@ -60,6 +60,8 @@ dependencies {
     testFixturesImplementation(libs.archunit.junit5)
 
     compileOnly("com.querydsl:querydsl-core")
+    // @Schema of the shared response types; springdoc brings it at run time.
+    compileOnly(libs.swagger.annotations)
     // Event publishers and consumers shared by the services, which bring these.
     compileOnly("org.springframework.boot:spring-boot-starter-rabbitmq")
     compileOnly("org.springframework.boot:spring-boot-starter-data-redis-reactive")

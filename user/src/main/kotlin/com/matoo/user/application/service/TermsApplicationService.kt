@@ -2,8 +2,9 @@ package com.matoo.user.application.service
 
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
+import com.matoo.core.support.query.Page
+import com.matoo.core.support.query.PageQuery
 import com.matoo.core.support.transaction.TxExecutor
-import com.matoo.user.application.model.ConsentPage
 import com.matoo.user.application.model.ConsentStatus
 import com.matoo.user.application.model.Consents
 import com.matoo.user.application.model.SignUpConsents
@@ -11,6 +12,7 @@ import com.matoo.user.application.port.`in`.TermsUseCase
 import com.matoo.user.application.port.out.TermsPort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.domain.model.terms.ConsentAction
+import com.matoo.user.domain.model.terms.ConsentRecord
 import com.matoo.user.domain.model.terms.Terms
 import com.matoo.user.domain.model.terms.TermsKind
 import org.springframework.dao.DataIntegrityViolationException
@@ -93,16 +95,13 @@ class TermsApplicationService(
 
     override suspend fun history(
         userId: String,
-        page: Int,
-        size: Int,
-    ): ConsentPage {
-        val pageSize = pageSize(page, size)
-        return txExecutor.readTx {
+        page: PageQuery,
+    ): Page<ConsentRecord> =
+        txExecutor.readTx {
             requireActive(userId)
-            val (items, total) = termsPort.history(userId, page, pageSize)
-            ConsentPage(items = items, page = page, size = pageSize, totalElements = total)
+            val (items, total) = termsPort.history(userId, page)
+            Page(items, page, total)
         }
-    }
 
     /** Runs inside a transaction block. */
     private fun statusOf(userId: String): Consents {
@@ -123,9 +122,6 @@ class TermsApplicationService(
     companion object {
         /** Largest list of terms ids in one request; there are only a few kinds. */
         const val MAX_CONSENT_ITEMS = 16
-        const val MAX_PAGE_SIZE = 100
-        const val MAX_PAGE = 1_000
-        const val DEFAULT_PAGE_SIZE = 20
 
         private fun unique(ids: List<String>) {
             if (ids.size > MAX_CONSENT_ITEMS) {
@@ -139,14 +135,5 @@ class TermsApplicationService(
 
         private fun notInEffect(id: String): Nothing =
             throw DomainException(ErrorCode.BAD_REQUEST, "terms \"$id\" is not a version in effect")
-
-        private fun pageSize(
-            page: Int,
-            size: Int,
-        ): Int {
-            if (size !in 0..MAX_PAGE_SIZE) throw DomainException(ErrorCode.BAD_REQUEST, "size must be at most $MAX_PAGE_SIZE")
-            if (page !in 0..MAX_PAGE) throw DomainException(ErrorCode.BAD_REQUEST, "page must be at most $MAX_PAGE")
-            return if (size == 0) DEFAULT_PAGE_SIZE else size
-        }
     }
 }

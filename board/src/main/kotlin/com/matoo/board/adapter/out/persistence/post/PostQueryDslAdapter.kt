@@ -8,6 +8,7 @@ import com.matoo.board.application.port.out.PostReadPort
 import com.matoo.core.constant.IdType
 import com.matoo.core.support.query.DateRange
 import com.matoo.core.support.query.DateRangePredicates
+import com.matoo.core.support.query.PageQuery
 import com.matoo.user.contracts.MemberStatus
 import com.querydsl.core.types.Projections
 import com.querydsl.core.types.dsl.StringPath
@@ -16,7 +17,6 @@ import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.aot.hint.MemberCategory
 import org.springframework.aot.hint.annotation.RegisterReflection
 import org.springframework.stereotype.Component
-import java.time.ZoneOffset
 
 /**
  * Query side: reads active posts and comments as views, joining each author's nickname from the author
@@ -86,22 +86,21 @@ class PostQueryDslAdapter(
 
     // Newest first; the id breaks ties so pages never overlap.
     override fun findPosts(
-        limit: Int,
-        offset: Long,
-        createdAt: DateRange?,
+        page: PageQuery,
+        createdAt: DateRange,
     ): List<PostView> =
         posts()
-            .where(DateRangePredicates.within(post.createdAt, createdAt, ZoneOffset.UTC))
+            .where(DateRangePredicates.within(post.createdAt, createdAt))
             .orderBy(post.createdAt.desc(), post.postId.desc())
-            .offset(offset)
-            .limit(limit.toLong())
+            .offset(page.offset)
+            .limit(page.limit.toLong())
             .fetch()
 
-    override fun countPosts(createdAt: DateRange?): Long =
+    override fun countPosts(createdAt: DateRange): Long =
         queryFactory
             .select(post.postId.count())
             .from(post)
-            .where(post.deletedAt.isNull, DateRangePredicates.within(post.createdAt, createdAt, ZoneOffset.UTC))
+            .where(post.deletedAt.isNull, DateRangePredicates.within(post.createdAt, createdAt))
             .fetchOne() ?: 0L
 
     // One statement: the inner join hides a comment whose post was deleted.
@@ -114,14 +113,13 @@ class PostQueryDslAdapter(
 
     override fun findComments(
         postId: IdType,
-        limit: Int,
-        offset: Long,
+        page: PageQuery,
     ): List<CommentView> =
         comments()
             .where(comment.postId.eq(postId))
             .orderBy(comment.createdAt.asc(), comment.commentId.asc())
-            .offset(offset)
-            .limit(limit.toLong())
+            .offset(page.offset)
+            .limit(page.limit.toLong())
             .fetch()
 
     override fun countComments(postId: IdType): Long =

@@ -1,7 +1,6 @@
 package com.matoo.board.adapter.`in`.web.dto
 
 import com.matoo.board.application.model.CommentView
-import com.matoo.board.application.model.Page
 import com.matoo.board.application.model.PostView
 import io.swagger.v3.oas.annotations.media.Schema
 
@@ -36,20 +35,5 @@ data class CommentResponse(
     companion object {
         fun from(comment: CommentView) =
             CommentResponse(comment.id, comment.authorId, comment.authorNickname, comment.body, comment.createdAt.toEpochMilli())
-    }
-}
-
-@Schema(description = "One page of items with the total across all pages")
-data class PageResponse<T>(
-    val items: List<T>,
-    val page: Int,
-    val size: Int,
-    val totalElements: Long,
-) {
-    companion object {
-        fun <S, T> from(
-            page: Page<S>,
-            map: (S) -> T,
-        ) = PageResponse(page.items.map(map), page.page, page.size, page.totalElements)
     }
 }

@@ -1,5 +1,6 @@
 package com.matoo.user.adapter.out.persistence.terms
 
+import com.matoo.core.support.query.PageQuery
 import com.matoo.core.util.CoreUtil
 import com.matoo.user.application.port.out.TermsPort
 import com.matoo.user.domain.model.terms.ConsentAction
@@ -38,10 +39,9 @@ class TermsPersistenceAdapter(
 
     override fun history(
         userId: String,
-        page: Int,
-        size: Int,
+        page: PageQuery,
     ): Pair<List<ConsentRecord>, Long> =
-        consents.findAllByUserIdOrderBySeqDesc(userId, PageRequest.of(page, size)).map(::toDomain) to
+        consents.findAllByUserIdOrderBySeqDesc(userId, PageRequest.of(page.page, page.size)).map(::toDomain) to
             consents.countByUserId(userId)
 
     override fun lastSeq(userId: String): Long = consents.lastSeq(userId)

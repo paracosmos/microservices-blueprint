@@ -1,5 +1,6 @@
 package com.matoo.user.support
 
+import com.matoo.core.support.query.PageQuery
 import com.matoo.user.application.port.out.TermsPort
 import com.matoo.user.domain.model.terms.ConsentAction
 import com.matoo.user.domain.model.terms.ConsentRecord
@@ -30,11 +31,10 @@ class RecordingTermsPort(
 
     override fun history(
         userId: String,
-        page: Int,
-        size: Int,
+        page: PageQuery,
     ): Pair<List<ConsentRecord>, Long> {
         val all = log.asReversed().filter { it.first == userId }.map { it.second }
-        return all.drop(page * size).take(size) to all.size.toLong()
+        return all.drop(page.offset.toInt()).take(page.limit) to all.size.toLong()
     }
 
     override fun lastSeq(userId: String): Long = log.count { it.first == userId }.toLong()
