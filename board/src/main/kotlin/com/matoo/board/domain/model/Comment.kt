@@ -1,6 +1,8 @@
 package com.matoo.board.domain.model
 
 import com.matoo.core.constant.IdType
+import com.matoo.core.support.exception.DomainException
+import com.matoo.core.support.exception.ErrorCode
 import java.time.Instant
 
 data class Comment(
@@ -20,5 +22,9 @@ data class Comment(
             content: String,
             createdAt: Instant,
         ) = Comment(commentId, postId, userId, BoardText.comment(content), createdAt)
+    }
+
+    fun assertOwnedBy(userId: IdType) {
+        if (this.userId != userId) throw DomainException(ErrorCode.FORBIDDEN, "Forbidden")
     }
 }

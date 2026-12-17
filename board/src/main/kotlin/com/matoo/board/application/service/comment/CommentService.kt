@@ -2,6 +2,7 @@ package com.matoo.board.application.service.comment
 
 import com.matoo.board.application.port.`in`.CommentUseCase
 import com.matoo.board.application.port.out.CommentCommandPort
+import com.matoo.board.application.port.out.CommentLoadPort
 import com.matoo.board.application.port.out.MemberPort
 import com.matoo.board.application.port.out.PostLoadPort
 import com.matoo.board.application.port.out.requireActive
@@ -13,6 +14,8 @@ import com.matoo.core.event.EventSerde
 import com.matoo.core.event.dto.EventEnvelope
 import com.matoo.core.event.outbox.OutboxEvent
 import com.matoo.core.event.outbox.OutboxPort
+import com.matoo.core.support.exception.DomainException
+import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.exception.orNotFound
 import com.matoo.core.support.transaction.TxExecutor
 import com.matoo.core.util.CoreUtil
@@ -29,6 +32,7 @@ import java.time.Instant
 @Service
 class CommentService(
     private val commentCommandPort: CommentCommandPort,
+    private val commentLoadPort: CommentLoadPort,
     @Qualifier("postRepositoryAdapter")
     private val repositoryPort: PostLoadPort,
     private val outboxPort: OutboxPort,
@@ -71,6 +75,20 @@ class CommentService(
                 ),
             )
             saved.commentId
+        }
+    }
+
+    override suspend fun deleteComment(
+        postId: String,
+        commentId: String,
+        userId: String,
+    ) {
+        memberPort.requireActive(userId)
+        txExecutor.tx {
+            repositoryPort.findById(postId).orNotFound()
+            val comment = commentLoadPort.findById(commentId)?.takeIf { it.postId == postId }.orNotFound()
+            comment.assertOwnedBy(userId)
+            if (!commentCommandPort.deleteById(commentId)) throw DomainException(ErrorCode.NOT_FOUND)
         }
     }
 }

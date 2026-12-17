@@ -48,7 +48,7 @@ class PostServiceCascadeDeleteTest {
 
         override fun save(data: Comment): Comment = data
 
-        override fun deleteById(id: IdType) {}
+        override fun deleteById(id: IdType): Boolean = true
 
         override fun deleteByPostId(id: IdType) {
             deletedByPostId = id

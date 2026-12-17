@@ -92,10 +92,26 @@ class PostControllerTest {
         }
 
     private val comments =
-        CommentUseCase { postId, userId, content ->
-            commentViews["c-9"] = CommentView("c-9", postId, userId, null, content, at)
-            "c-9"
+        object : CommentUseCase {
+            override suspend fun addComment(
+                postId: String,
+                userId: String,
+                content: String,
+            ): String {
+                commentViews["c-9"] = CommentView("c-9", postId, userId, null, content, at)
+                return "c-9"
+            }
+
+            override suspend fun deleteComment(
+                postId: String,
+                commentId: String,
+                userId: String,
+            ) {
+                deletedComment = listOf(postId, commentId, userId)
+            }
         }
+
+    private var deletedComment: List<String>? = null
 
     private var searchDown = false
     private var searches = 0
@@ -309,6 +325,26 @@ class PostControllerTest {
             .expectBody()
             .isEmpty
         assertEquals("p-1" to "u-1", deleted)
+    }
+
+    @Test
+    fun `a member deletes a comment with 204, nobody without a token`() {
+        val uri = "/api/v1/posts/p-1/comments/c-1"
+        client
+            .delete()
+            .uri(uri)
+            .exchange()
+            .expectStatus()
+            .isUnauthorized
+        assertNull(deletedComment)
+        client
+            .delete()
+            .uri(uri)
+            .header("X-User-Id", "u-2")
+            .exchange()
+            .expectStatus()
+            .isNoContent
+        assertEquals(listOf("p-1", "c-1", "u-2"), deletedComment)
     }
 
     @Test
