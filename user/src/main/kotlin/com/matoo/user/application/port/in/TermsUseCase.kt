@@ -1,8 +1,10 @@
 package com.matoo.user.application.port.`in`
 
-import com.matoo.user.application.model.ConsentPage
+import com.matoo.core.support.query.Page
+import com.matoo.core.support.query.PageQuery
 import com.matoo.user.application.model.Consents
 import com.matoo.user.application.model.SignUpConsents
+import com.matoo.user.domain.model.terms.ConsentRecord
 import com.matoo.user.domain.model.terms.Terms
 
 interface TermsUseCase {
@@ -23,7 +25,6 @@ interface TermsUseCase {
 
     suspend fun history(
         userId: String,
-        page: Int,
-        size: Int,
-    ): ConsentPage
+        page: PageQuery,
+    ): Page<ConsentRecord>
 }

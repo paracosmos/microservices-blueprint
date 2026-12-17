@@ -1,8 +1,13 @@
 package com.matoo.board.adapter.out.persistence.post
 
 import com.matoo.board.adapter.out.persistence.comment.CommentEntity
+import com.matoo.board.application.model.CommentSort
+import com.matoo.board.application.model.PostSort
 import com.matoo.board.infrastructure.config.QueryDslConfig
 import com.matoo.core.support.query.DateRange
+import com.matoo.core.support.query.PageQuery
+import com.matoo.core.support.query.Sort
+import com.matoo.core.support.query.SortDirection
 import jakarta.persistence.EntityManager
 import jakarta.persistence.EntityManagerFactory
 import org.hibernate.SessionFactory
@@ -14,7 +19,6 @@ import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabas
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.ActiveProfiles
 import java.time.Instant
-import java.time.LocalDate
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -46,17 +50,17 @@ class PostQueryDslAdapterTest {
 
     @Test
     fun `range keeps the UTC from day start and the whole UTC to day, excludes neighbours`() {
-        val range = DateRange(LocalDate.of(2026, 9, 17), LocalDate.of(2026, 9, 18))
+        val range = DateRange.parse("2026-09-17", "2026-09-18")
 
-        val ids = adapter.findPosts(limit = 10, offset = 0, createdAt = range).map { it.id }
+        val ids = adapter.findPosts(PageQuery.of(), range, NEWEST).map { it.id }
 
         assertEquals(listOf("p-to-last", "p-from"), ids)
     }
 
     @Test
     fun `open-ended ranges apply only the given bound`() {
-        val fromOnly = adapter.findPosts(10, 0, DateRange(LocalDate.of(2026, 9, 17), null)).map { it.id }
-        val toOnly = adapter.findPosts(10, 0, DateRange(null, LocalDate.of(2026, 9, 16))).map { it.id }
+        val fromOnly = adapter.findPosts(PageQuery.of(), DateRange.parse("2026-09-17", null), NEWEST).map { it.id }
+        val toOnly = adapter.findPosts(PageQuery.of(), DateRange.parse(null, "2026-09-16"), NEWEST).map { it.id }
 
         assertEquals(listOf("p-after", "p-to-last", "p-from"), fromOnly)
         assertEquals(listOf("p-before"), toOnly)
@@ -64,19 +68,51 @@ class PostQueryDslAdapterTest {
 
     @Test
     fun `count follows the same range as the rows`() {
-        val range = DateRange(LocalDate.of(2026, 9, 17), LocalDate.of(2026, 9, 18))
+        val range = DateRange.parse("2026-09-17", "2026-09-18")
 
         assertEquals(2L, adapter.countPosts(range))
-        assertEquals(4L, adapter.countPosts(null))
+        assertEquals(4L, adapter.countPosts(DateRange.ALL))
     }
 
     @Test
     fun `comments are oldest first, paged, and counted per post`() {
-        val page = adapter.findComments("p-to-last", limit = 2, offset = 1).map { it.id }
+        val page = adapter.findComments("p-to-last", PageQuery.of(1, 2), OLDEST).map { it.id }
 
-        assertEquals(listOf("p-to-last-c1", "p-to-last-c2"), page)
+        assertEquals(listOf("p-to-last-c2"), page)
         assertEquals(3L, adapter.countComments("p-to-last"))
         assertEquals(0L, adapter.countComments("p-after"))
+    }
+
+    @Test
+    fun `rows of the same instant page without repeats in both directions`() {
+        em.createNativeQuery("update posts set created_at = timestamp '2026-09-17 00:00:00'").executeUpdate()
+        em.createNativeQuery("update comments set created_at = timestamp '2026-09-17 00:00:00'").executeUpdate()
+        val posts = listOf("p-after", "p-before", "p-from", "p-to-last")
+        val comments = listOf("p-to-last-c0", "p-to-last-c1", "p-to-last-c2")
+
+        for (direction in SortDirection.entries) {
+            val seenPosts =
+                posts.indices.flatMap { adapter.findPosts(PageQuery.of(it, 1), DateRange.ALL, Sort(PostSort.CREATED_AT, direction)) }
+            val seenComments =
+                comments.indices.flatMap { adapter.findComments("p-to-last", PageQuery.of(it, 1), Sort(CommentSort.CREATED_AT, direction)) }
+
+            assertEquals(if (direction == SortDirection.ASC) posts else posts.reversed(), seenPosts.map { it.id })
+            assertEquals(if (direction == SortDirection.ASC) comments else comments.reversed(), seenComments.map { it.id })
+        }
+    }
+
+    @Test
+    fun `lists follow the creation time, not the id`() {
+        val oldest = adapter.findPosts(PageQuery.of(0, 1), DateRange.ALL, Sort.asc(PostSort.CREATED_AT)).map { it.id }
+
+        assertEquals(listOf("p-before"), oldest)
+
+        // The comment with the last id is the oldest.
+        em.createNativeQuery("update comments set created_at = timestamp '2026-09-17 00:00:00' where id = 'p-to-last-c2'").executeUpdate()
+        val first = adapter.findComments("p-to-last", PageQuery.of(0, 1), OLDEST).map { it.id }
+        val last = adapter.findComments("p-to-last", PageQuery.of(2, 1), Sort.desc(CommentSort.CREATED_AT)).map { it.id }
+        assertEquals(listOf("p-to-last-c2"), first)
+        assertEquals(listOf("p-to-last-c2"), last)
     }
 
     @Test
@@ -84,7 +120,7 @@ class PostQueryDslAdapterTest {
         val stats = emf.unwrap(SessionFactory::class.java).statistics
         stats.clear()
 
-        adapter.findPosts(10, 0, null)
+        adapter.findPosts(PageQuery.of(), DateRange.ALL, NEWEST)
 
         assertEquals(1, stats.prepareStatementCount)
         assertNull(adapter.findPost("nope"))
@@ -101,13 +137,13 @@ class PostQueryDslAdapterTest {
         val stats = emf.unwrap(SessionFactory::class.java).statistics
         stats.clear()
 
-        val page = adapter.findPosts(10, 0, null).associate { it.id to it.authorNickname }
+        val page = adapter.findPosts(PageQuery.of(), DateRange.ALL, NEWEST).associate { it.id to it.authorNickname }
 
         assertEquals(1, stats.prepareStatementCount)
         assertEquals("kim", page["p-from"])
         assertNull(page["p-w"], "withdrawn author")
         stats.clear()
-        val comments = adapter.findComments("p-from", 10, 0).associate { it.id to it.authorNickname }
+        val comments = adapter.findComments("p-from", PageQuery.of(), OLDEST).associate { it.id to it.authorNickname }
         assertEquals(1, stats.prepareStatementCount)
         assertEquals("kim", comments["p-from-c0"])
         assertNull(comments["c-n"], "not in the copy yet")
@@ -172,5 +208,10 @@ class PostQueryDslAdapterTest {
             .setParameter("at", Instant.parse(createdAt))
             .setParameter("id", postId)
             .executeUpdate()
+    }
+
+    private companion object {
+        val NEWEST = Sort.desc(PostSort.CREATED_AT)
+        val OLDEST = Sort.asc(CommentSort.CREATED_AT)
     }
 }

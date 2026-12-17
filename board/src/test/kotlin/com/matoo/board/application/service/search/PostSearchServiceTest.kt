@@ -1,6 +1,8 @@
 package com.matoo.board.application.service.search
 
+import com.matoo.board.application.model.CommentSort
 import com.matoo.board.application.model.CommentView
+import com.matoo.board.application.model.PostSort
 import com.matoo.board.application.model.PostView
 import com.matoo.board.application.port.out.PostReadPort
 import com.matoo.board.application.port.out.PostSearchPort
@@ -9,6 +11,9 @@ import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.query.DateRange
+import com.matoo.core.support.query.PageQuery
+import com.matoo.core.support.query.SearchText
+import com.matoo.core.support.query.Sort
 import com.matoo.core.testsupport.NoopTxExecutor
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.assertThrows
@@ -30,17 +35,17 @@ class PostSearchServiceTest {
         override fun findComment(commentId: IdType): CommentView? = null
 
         override fun findPosts(
-            limit: Int,
-            offset: Long,
-            createdAt: DateRange?,
+            page: PageQuery,
+            createdAt: DateRange,
+            sort: Sort<PostSort>,
         ): List<PostView> = posts.values.toList()
 
-        override fun countPosts(createdAt: DateRange?): Long = posts.size.toLong()
+        override fun countPosts(createdAt: DateRange): Long = posts.size.toLong()
 
         override fun findComments(
             postId: IdType,
-            limit: Int,
-            offset: Long,
+            page: PageQuery,
+            sort: Sort<CommentSort>,
         ): List<CommentView> = emptyList()
 
         override fun countComments(postId: IdType): Long = 0
@@ -62,7 +67,8 @@ class PostSearchServiceTest {
         var failBackfill = false
         var aborted: String? = null
         var finished: String? = null
-        var lastWindow: Pair<Int, Int>? = null
+        var lastWindow: PageQuery? = null
+        var lastRange: DateRange? = null
 
         private fun up() {
             if (down) throw SearchUnavailableException("down")
@@ -80,12 +86,13 @@ class PostSearchServiceTest {
         }
 
         override suspend fun search(
-            text: String,
-            from: Int,
-            size: Int,
+            text: SearchText,
+            page: PageQuery,
+            createdAt: DateRange,
         ): Pair<List<String>, Long> {
             up()
-            lastWindow = from to size
+            lastWindow = page
+            lastRange = createdAt
             return hits to hits.size.toLong()
         }
 
@@ -113,22 +120,25 @@ class PostSearchServiceTest {
         runBlocking {
             val engine = Engine(hits = listOf("p-2", "gone", "p-1", "p-2"))
             val service = PostSearchService(Db(post("p-1"), post("p-2")), engine, NoopTxExecutor())
-            val page = service.search(" hello ", 1, 10)
+            val range = DateRange.parse("2026-01-01", null)
+            val page = service.search(SearchText.parse("hello"), PageQuery.of(1, 10), range)
             assertEquals(listOf("p-2", "p-1"), page.items.map { it.id })
-            assertEquals(10 to 10, engine.lastWindow)
+            assertEquals(10L, engine.lastWindow?.offset)
+            assertEquals(range, engine.lastRange)
             assertEquals(emptyList(), engine.removed, "a query changes nothing")
         }
 
     @Test
-    fun `a bad query or a page past the window is 400 and an engine that is down is 503`() {
+    fun `a page past the window is 400 and an engine that is down is 503`() {
         val engine = Engine()
         val service = PostSearchService(Db(), engine, NoopTxExecutor())
-        for ((q, page) in listOf(" " to 0, "x".repeat(101) to 0, "x" to 50, "x" to -1)) {
-            val e = assertThrows<DomainException> { runBlocking { service.search(q, page, 20) } }
-            assertEquals(ErrorCode.BAD_REQUEST, e.errorCode)
-        }
+        val text = SearchText.parse("x")
+        runBlocking { service.search(text, PageQuery.of(49, 20), DateRange.ALL) }
+        val tooDeep = assertThrows<DomainException> { runBlocking { service.search(text, PageQuery.of(50, 20), DateRange.ALL) } }
+        assertEquals(ErrorCode.BAD_REQUEST, tooDeep.errorCode)
+        assertEquals("only the first 1000 results can be paged", tooDeep.message)
         engine.down = true
-        val e = assertThrows<DomainException> { runBlocking { service.search("x", 0, 20) } }
+        val e = assertThrows<DomainException> { runBlocking { service.search(text, PageQuery.of(), DateRange.ALL) } }
         assertEquals(ErrorCode.SERVICE_UNAVAILABLE, e.errorCode)
     }
 

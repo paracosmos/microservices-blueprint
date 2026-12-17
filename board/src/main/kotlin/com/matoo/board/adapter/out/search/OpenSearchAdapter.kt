@@ -4,6 +4,9 @@ import com.matoo.board.application.model.PostView
 import com.matoo.board.application.port.out.PostSearchPort
 import com.matoo.board.application.port.out.SearchUnavailableException
 import com.matoo.board.infrastructure.search.SearchProperties
+import com.matoo.core.support.query.DateRange
+import com.matoo.core.support.query.PageQuery
+import com.matoo.core.support.query.SearchText
 import kotlinx.coroutines.reactor.awaitSingle
 import org.slf4j.LoggerFactory
 import org.springframework.core.io.buffer.DataBufferLimitException
@@ -193,18 +196,32 @@ class OpenSearchAdapter(
     override suspend fun remove(ids: List<String>) = bulk("delete", ids.map { it to null })
 
     override suspend fun search(
-        text: String,
-        from: Int,
-        size: Int,
+        text: SearchText,
+        page: PageQuery,
+        createdAt: DateRange,
     ): Pair<List<String>, Long> {
         ensureReady()
+        val match = mapOf("query" to text.value, "fields" to listOf("title^2", "text"), "operator" to "and")
+        val created =
+            buildMap {
+                createdAt.startInclusive?.let { put("gte", it.toEpochMilli()) }
+                createdAt.endExclusive?.let { put("lt", it.toEpochMilli()) }
+            }
         val query =
             mapOf(
-                "from" to from,
-                "size" to size,
+                "from" to page.offset,
+                "size" to page.limit,
                 // Counting stops here: exact totals beyond it cost the engine.
                 "track_total_hits" to TOTAL_HITS_CAP,
-                "query" to mapOf("multi_match" to mapOf("query" to text, "fields" to listOf("title^2", "text"), "operator" to "and")),
+                "query" to
+                    mapOf(
+                        "bool" to
+                            mapOf(
+                                "must" to mapOf("multi_match" to match),
+                                // A filter does not change the score; without bounds it matches all.
+                                "filter" to mapOf("range" to mapOf("createdAt" to created)),
+                            ),
+                    ),
                 "sort" to listOf("_score", mapOf("createdAt" to "desc"), mapOf("id" to "asc")),
                 "_source" to false,
             )

@@ -2,21 +2,26 @@ package com.matoo.board.adapter.out.persistence.post
 
 import com.matoo.board.adapter.out.persistence.author.QMemberProfileEntity
 import com.matoo.board.adapter.out.persistence.comment.QCommentEntity
+import com.matoo.board.application.model.CommentSort
 import com.matoo.board.application.model.CommentView
+import com.matoo.board.application.model.PostSort
 import com.matoo.board.application.model.PostView
 import com.matoo.board.application.port.out.PostReadPort
 import com.matoo.core.constant.IdType
 import com.matoo.core.support.query.DateRange
 import com.matoo.core.support.query.DateRangePredicates
+import com.matoo.core.support.query.PageQuery
+import com.matoo.core.support.query.Sort
+import com.matoo.core.support.query.SortDirection
 import com.matoo.user.contracts.MemberStatus
 import com.querydsl.core.types.Projections
+import com.querydsl.core.types.dsl.ComparableExpressionBase
 import com.querydsl.core.types.dsl.StringPath
 import com.querydsl.jpa.impl.JPAQuery
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.aot.hint.MemberCategory
 import org.springframework.aot.hint.annotation.RegisterReflection
 import org.springframework.stereotype.Component
-import java.time.ZoneOffset
 
 /**
  * Query side: reads active posts and comments as views, joining each author's nickname from the author
@@ -75,6 +80,17 @@ class PostQueryDslAdapter(
 
     private fun authorOf(userId: StringPath) = author.userId.eq(userId).and(author.status.eq(MemberStatus.ACTIVE.value))
 
+    // The id breaks ties in the same direction, so pages never overlap.
+    private fun <T> JPAQuery<T>.sorted(
+        direction: SortDirection,
+        column: ComparableExpressionBase<*>,
+        id: StringPath,
+    ): JPAQuery<T> =
+        when (direction) {
+            SortDirection.ASC -> orderBy(column.asc(), id.asc())
+            SortDirection.DESC -> orderBy(column.desc(), id.desc())
+        }
+
     override fun findPost(postId: IdType): PostView? = posts().where(post.postId.eq(postId)).fetchOne()
 
     override fun postExists(postId: IdType): Boolean =
@@ -84,24 +100,28 @@ class PostQueryDslAdapter(
             .where(post.postId.eq(postId), post.deletedAt.isNull)
             .fetchFirst() != null
 
-    // Newest first; the id breaks ties so pages never overlap.
     override fun findPosts(
-        limit: Int,
-        offset: Long,
-        createdAt: DateRange?,
+        page: PageQuery,
+        createdAt: DateRange,
+        sort: Sort<PostSort>,
     ): List<PostView> =
         posts()
-            .where(DateRangePredicates.within(post.createdAt, createdAt, ZoneOffset.UTC))
-            .orderBy(post.createdAt.desc(), post.postId.desc())
-            .offset(offset)
-            .limit(limit.toLong())
+            .where(DateRangePredicates.within(post.createdAt, createdAt))
+            .sorted(
+                sort.direction,
+                when (sort.field) {
+                    PostSort.CREATED_AT -> post.createdAt
+                },
+                post.postId,
+            ).offset(page.offset)
+            .limit(page.limit.toLong())
             .fetch()
 
-    override fun countPosts(createdAt: DateRange?): Long =
+    override fun countPosts(createdAt: DateRange): Long =
         queryFactory
             .select(post.postId.count())
             .from(post)
-            .where(post.deletedAt.isNull, DateRangePredicates.within(post.createdAt, createdAt, ZoneOffset.UTC))
+            .where(post.deletedAt.isNull, DateRangePredicates.within(post.createdAt, createdAt))
             .fetchOne() ?: 0L
 
     // One statement: the inner join hides a comment whose post was deleted.
@@ -114,14 +134,19 @@ class PostQueryDslAdapter(
 
     override fun findComments(
         postId: IdType,
-        limit: Int,
-        offset: Long,
+        page: PageQuery,
+        sort: Sort<CommentSort>,
     ): List<CommentView> =
         comments()
             .where(comment.postId.eq(postId))
-            .orderBy(comment.createdAt.asc(), comment.commentId.asc())
-            .offset(offset)
-            .limit(limit.toLong())
+            .sorted(
+                sort.direction,
+                when (sort.field) {
+                    CommentSort.CREATED_AT -> comment.createdAt
+                },
+                comment.commentId,
+            ).offset(page.offset)
+            .limit(page.limit.toLong())
             .fetch()
 
     override fun countComments(postId: IdType): Long =

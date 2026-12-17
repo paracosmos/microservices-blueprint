@@ -3,6 +3,7 @@ package com.matoo.user.application.service
 import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
+import com.matoo.core.support.query.PageQuery
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.domain.model.terms.ConsentAction
 import com.matoo.user.domain.model.terms.Terms
@@ -91,7 +92,7 @@ class TermsApplicationServiceTest {
             assertEquals(listOf(true, false), status.items.map { it.agreed })
             assertEquals(ErrorCode.CONFLICT, code { service.answer("u-1", listOf("tos-2" to false)) })
 
-            val history = service.history("u-1", 0, 0)
+            val history = service.history("u-1", PageQuery.of())
             assertEquals(3, history.totalElements)
             assertEquals(20, history.size)
             assertEquals(listOf(ConsentAction.WITHDRAWN, ConsentAction.AGREED, ConsentAction.AGREED), history.items.map { it.action })
@@ -99,10 +100,8 @@ class TermsApplicationServiceTest {
         }
 
     @Test
-    fun `unknown members, versions out of effect and bad pages are refused`() {
+    fun `unknown members and versions out of effect are refused`() {
         assertEquals(ErrorCode.NOT_FOUND, code { service.status("nobody") })
         assertEquals(ErrorCode.BAD_REQUEST, code { service.answer("u-1", listOf("tos-1" to true)) })
-        assertEquals(ErrorCode.BAD_REQUEST, code { service.history("u-1", 0, 101) })
-        assertEquals(ErrorCode.BAD_REQUEST, code { service.history("u-1", 1001, 10) })
     }
 }

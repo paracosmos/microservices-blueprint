@@ -136,6 +136,16 @@ class TermsControllerTest {
             .isEqualTo("agreed")
             .jsonPath("$.items[0].occurredAt")
             .isEqualTo("2026-12-10T12:00:00Z")
+        client
+            .get()
+            .uri("/api/v1/users/me/consents/history?size=101")
+            .header("X-User-Id", "u-1")
+            .exchange()
+            .expectStatus()
+            .isBadRequest
+            .expectBody()
+            .jsonPath("$.detail")
+            .isEqualTo("size must be between 0 and 100")
     }
 
     @Test

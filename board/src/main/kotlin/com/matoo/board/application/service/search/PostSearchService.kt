@@ -1,6 +1,5 @@
 package com.matoo.board.application.service.search
 
-import com.matoo.board.application.model.Page
 import com.matoo.board.application.model.PostView
 import com.matoo.board.application.port.`in`.PostIndexUseCase
 import com.matoo.board.application.port.`in`.PostSearchUseCase
@@ -9,6 +8,10 @@ import com.matoo.board.application.port.out.PostSearchPort
 import com.matoo.board.application.port.out.SearchUnavailableException
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
+import com.matoo.core.support.query.DateRange
+import com.matoo.core.support.query.Page
+import com.matoo.core.support.query.PageQuery
+import com.matoo.core.support.query.SearchText
 import com.matoo.core.support.transaction.TxExecutor
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -32,24 +35,18 @@ class PostSearchService(
     private val rebuilding = AtomicBoolean(false)
 
     override suspend fun search(
-        text: String,
-        page: Int,
-        size: Int,
+        text: SearchText,
+        page: PageQuery,
+        createdAt: DateRange,
     ): Page<PostView> {
-        val query = text.trim()
-        val chars = query.codePointCount(0, query.length)
-        if (chars !in 1..MAX_QUERY_CHARS) {
-            throw DomainException(ErrorCode.BAD_REQUEST, "q must be 1 to $MAX_QUERY_CHARS characters")
-        }
-        val limit = Page.sizeFor(0, size)
-        if (page < 0 || (page.toLong() + 1) * limit > MAX_RESULT_WINDOW) {
+        if (page.offset + page.limit > MAX_RESULT_WINDOW) {
             throw DomainException(ErrorCode.BAD_REQUEST, "only the first $MAX_RESULT_WINDOW results can be paged")
         }
-        val (ids, total) = engine { searchPort.search(query, page * limit, limit) }
+        val (ids, total) = engine { searchPort.search(text, page, createdAt) }
         val found = txExecutor.readTx { postReadPort.findPostsByIds(ids) }.associateBy { it.id }
         // A document of a deleted post is skipped here; the indexer removes it.
         val items = ids.distinct().mapNotNull { found[it] }
-        return Page(items = items, page = page, size = limit, totalElements = total)
+        return Page(items, page, total)
     }
 
     override suspend fun indexPost(postId: String) {
@@ -111,9 +108,6 @@ class PostSearchService(
         }
 
     companion object {
-        /** Longest search text, in characters. */
-        const val MAX_QUERY_CHARS = 100
-
         /** Deepest result that can be paged to; deeper pages cost the engine more. */
         const val MAX_RESULT_WINDOW = 1_000L
 

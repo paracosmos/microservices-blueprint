@@ -2,9 +2,10 @@ package com.matoo.board.adapter.`in`.web
 
 import com.matoo.board.adapter.`in`.web.dto.CommentCreateRequest
 import com.matoo.board.adapter.`in`.web.dto.CommentResponse
-import com.matoo.board.adapter.`in`.web.dto.PageResponse
 import com.matoo.board.adapter.`in`.web.dto.PostCreateRequest
 import com.matoo.board.adapter.`in`.web.dto.PostResponse
+import com.matoo.board.application.model.CommentSort
+import com.matoo.board.application.model.PostSort
 import com.matoo.board.application.port.`in`.BoardQueryUseCase
 import com.matoo.board.application.port.`in`.CommentUseCase
 import com.matoo.board.application.port.`in`.PostSearchUseCase
@@ -14,11 +15,16 @@ import com.matoo.core.constant.TraceConstants
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.query.DateRange
+import com.matoo.core.support.query.PageQuery
+import com.matoo.core.support.query.PageResponse
+import com.matoo.core.support.query.SearchText
+import com.matoo.core.support.query.Sort
 import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.Parameter
+import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
-import org.springframework.format.annotation.DateTimeFormat
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.http.server.reactive.ServerHttpRequest
@@ -33,7 +39,6 @@ import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
-import java.time.LocalDate
 
 /**
  * Posts and comments: reads are public, writes need a member, and a post is deleted or edited only by its author.
@@ -53,35 +58,46 @@ class PostController(
 ) {
     @Operation(
         summary = "List posts",
-        description = "Newest first. size 0 means 20, size <= 100, page <= 1000; from/to are inclusive UTC dates.",
+        description =
+            "Sorted by createdAt: `createdAt,desc` (default) or `createdAt,asc`. " +
+                "size 0 means 20, size <= 100, page <= 1000; from/to are inclusive UTC dates.",
     )
     @GetMapping
     suspend fun list(
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "0") size: Int,
-        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) from: LocalDate?,
-        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) to: LocalDate?,
+        @Parameter(schema = Schema(type = "string", format = "date")) @RequestParam(required = false) from: String?,
+        @Parameter(schema = Schema(type = "string", format = "date")) @RequestParam(required = false) to: String?,
+        @RequestParam(required = false) sort: String?,
     ): PageResponse<PostResponse> {
-        val range = if (from == null && to == null) null else DateRange(from, to, CREATED_LABEL)
-        return PageResponse.from(boardQueryUseCase.listPosts(page, size, range), PostResponse::from)
+        val order = Sort.parse(sort, PostSort.FIELDS, default = Sort.desc(PostSort.CREATED_AT))
+        return PageResponse.from(
+            boardQueryUseCase.listPosts(PageQuery.of(page, size), DateRange.parse(from, to), order),
+            PostResponse::from,
+        )
     }
 
     @Operation(
         summary = "Search posts",
         description =
             "Best match first, over titles and bodies. q is 1 to 100 characters; size 0 means 20, size <= 100, " +
-                "only the first 1000 results can be paged. 503 when search is off or the engine is down.",
+                "only the first 1000 results can be paged; from/to are inclusive UTC dates. 503 when search is off or the engine is down.",
     )
     @GetMapping("/search")
     suspend fun search(
         request: ServerHttpRequest,
-        @RequestParam q: String,
+        @Parameter(required = true) @RequestParam(required = false) q: String?,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "0") size: Int,
+        @Parameter(schema = Schema(type = "string", format = "date")) @RequestParam(required = false) from: String?,
+        @Parameter(schema = Schema(type = "string", format = "date")) @RequestParam(required = false) to: String?,
     ): PageResponse<PostResponse> {
         // Matching decodes the path; the edge's search rate limit sees it raw, so only the plain spelling is served.
         if (request.path.value() != SEARCH_PATH) throw DomainException(ErrorCode.NOT_FOUND, "Not found")
-        return PageResponse.from(searchUseCase.search(q, page, size), PostResponse::from)
+        return PageResponse.from(
+            searchUseCase.search(SearchText.parse(q.orEmpty()), PageQuery.of(page, size), DateRange.parse(from, to)),
+            PostResponse::from,
+        )
     }
 
     @Operation(summary = "Get a post", description = "404 when the post does not exist or was deleted.")
@@ -129,13 +145,22 @@ class PostController(
         return ResponseEntity.noContent().build()
     }
 
-    @Operation(summary = "List comments", description = "Oldest first, same paging rules as posts; 404 when the post does not exist.")
+    @Operation(
+        summary = "List comments",
+        description =
+            "Sorted by createdAt: `createdAt,asc` (default) or `createdAt,desc`. " +
+                "Same paging rules as posts; 404 when the post does not exist.",
+    )
     @GetMapping("/{postId}/comments")
     suspend fun comments(
         @PathVariable postId: String,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "0") size: Int,
-    ): PageResponse<CommentResponse> = PageResponse.from(boardQueryUseCase.listComments(postId, page, size), CommentResponse::from)
+        @RequestParam(required = false) sort: String?,
+    ): PageResponse<CommentResponse> {
+        val order = Sort.parse(sort, CommentSort.FIELDS, default = Sort.asc(CommentSort.CREATED_AT))
+        return PageResponse.from(boardQueryUseCase.listComments(postId, PageQuery.of(page, size), order), CommentResponse::from)
+    }
 
     @Operation(summary = "Add a comment")
     @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
@@ -154,7 +179,6 @@ class PostController(
         userId?.takeIf { it.isNotBlank() } ?: throw DomainException(ErrorCode.UNAUTHORIZED, "Sign in required")
 
     private companion object {
-        const val CREATED_LABEL = "작성일"
         const val SEARCH_PATH = "/api/v1/posts/search"
     }
 }
