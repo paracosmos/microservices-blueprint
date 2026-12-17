@@ -30,6 +30,8 @@ class BoardQueryServiceTest {
         private val post: PostView?,
     ) : PostReadPort {
         val calls = mutableListOf<Pair<Int, Long>>()
+        var listed: Pair<DateRange, Sort<PostSort>>? = null
+        var counted: DateRange? = null
 
         override fun findPost(postId: IdType): PostView? = post
 
@@ -41,9 +43,13 @@ class BoardQueryServiceTest {
             page: PageQuery,
             createdAt: DateRange,
             sort: Sort<PostSort>,
-        ): List<PostView> = listOfNotNull(post).also { calls += page.limit to page.offset }
+        ): List<PostView> =
+            listOfNotNull(post).also {
+                calls += page.limit to page.offset
+                listed = createdAt to sort
+            }
 
-        override fun countPosts(createdAt: DateRange): Long = 41
+        override fun countPosts(createdAt: DateRange): Long = 41L.also { counted = createdAt }
 
         override fun findPostsByIds(ids: Collection<IdType>): List<PostView> = listOfNotNull(post).filter { it.id in ids }
 
@@ -64,13 +70,17 @@ class BoardQueryServiceTest {
     private val post = PostView(id = "p-1", authorId = "u-1", authorNickname = null, title = "t", content = "c", createdAt = Instant.EPOCH)
 
     @Test
-    fun `a page carries its number, its size and the total`() =
+    fun `a page carries its number, its size and the total of the same range`() =
         runBlocking {
             val reads = Reads(post)
+            val range = DateRange.parse("2026-01-01", null)
+            val sort = Sort.asc(PostSort.CREATED_AT)
 
-            val page = BoardQueryService(reads, tx).listPosts(PageQuery.of(2, 0), DateRange.ALL, Sort.desc(PostSort.CREATED_AT))
+            val page = BoardQueryService(reads, tx).listPosts(PageQuery.of(2, 0), range, sort)
 
             assertEquals(listOf(20 to 40L), reads.calls)
+            assertEquals(range to sort, reads.listed)
+            assertEquals(range, reads.counted, "the total counts the same days")
             assertEquals(2, page.page)
             assertEquals(20, page.size)
             assertEquals(41L, page.totalElements)

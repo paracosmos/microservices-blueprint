@@ -77,6 +77,8 @@ class OpenSearchAdapterTest {
             val found = index.search(SearchText.parse("거북이"), PageQuery.of(), DateRange.parse(from, to))
             assertEquals(want to want.size.toLong(), found, "$from $to")
         }
+        val second = index.search(SearchText.parse("거북이"), PageQuery.of(1, 1), DateRange.ALL)
+        assertEquals(listOf("t1") to 2L, second, "the second page starts after the first")
     }
 
     /** Runs against a real engine when TEST_OPENSEARCH_URL is set (no credentials), with the standard analyzer. */

@@ -86,7 +86,7 @@ class PostController(
     @GetMapping("/search")
     suspend fun search(
         request: ServerHttpRequest,
-        @Parameter(required = true) @RequestParam(defaultValue = "") q: String,
+        @Parameter(required = true) @RequestParam(required = false) q: String?,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "0") size: Int,
         @Parameter(schema = Schema(type = "string", format = "date")) @RequestParam(required = false) from: String?,
@@ -95,7 +95,7 @@ class PostController(
         // Matching decodes the path; the edge's search rate limit sees it raw, so only the plain spelling is served.
         if (request.path.value() != SEARCH_PATH) throw DomainException(ErrorCode.NOT_FOUND, "Not found")
         return PageResponse.from(
-            searchUseCase.search(SearchText.parse(q), PageQuery.of(page, size), DateRange.parse(from, to)),
+            searchUseCase.search(SearchText.parse(q.orEmpty()), PageQuery.of(page, size), DateRange.parse(from, to)),
             PostResponse::from,
         )
     }
