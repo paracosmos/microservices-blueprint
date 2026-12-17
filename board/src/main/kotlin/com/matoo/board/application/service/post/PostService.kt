@@ -58,7 +58,7 @@ class PostService(
     ) {
         memberPort.requireActive(userId)
         txExecutor.tx {
-            val post = postLoadPort.findById(postId).orNotFound()
+            val post = postLoadPort.lock(postId).orNotFound()
             postCommandPort.save(post.editBy(userId, title, content))
             outboxPort.postChanged(postId)
         }
@@ -72,7 +72,7 @@ class PostService(
         txExecutor.tx {
             // Make the post soft-delete and the cascading cleanup of the same postId's comments atomic in one transaction (no partial
             // commit).
-            val post = postLoadPort.findById(postId).orNotFound()
+            val post = postLoadPort.lock(postId).orNotFound()
             post.assertOwnedBy(userId)
             if (postCommandPort.deleteById(postId)) outboxPort.postChanged(postId)
             commentCommandPort.deleteByPostId(postId)

@@ -34,6 +34,8 @@ class PostServiceAuthorizationTest {
 
         override fun findById(id: IdType): Post? = stored?.takeIf { it.postId == id }
 
+        override fun lock(id: IdType): Post? = findById(id)
+
         override fun save(data: Post): Post = data.also { saved.add(it) }
 
         override fun deleteById(id: IdType): Boolean {

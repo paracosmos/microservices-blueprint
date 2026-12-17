@@ -267,7 +267,21 @@ Expected: the member, `204`, and one `member.suspend` entry with the reason. `un
 
 #### What an admin can do to posts
 
-`DELETE /api/v1/admin/posts/{id}` removes any post with its comments (204; 401 without a token, 403 unless the token's role is `admin` or when the admin withdrew or is suspended, 404 for a missing post, 503 when board cannot reach Redis). A client-sent `x-user-role` is dropped at the edge, so only the token's claim counts.
+`$POST` is a post's id.
+
+```sh
+curl -s "localhost:8080/api/v1/admin/posts?status=visible&q=sale" -H "Authorization: Bearer $ADMIN" | jq
+curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost:8080/api/v1/admin/posts/$POST/hide \
+  -H "Authorization: Bearer $ADMIN" -H 'Content-Type: application/json' -d '{"reason":"advertising"}'
+curl -s -o /dev/null -w '%{http_code}\n' localhost:8080/api/v1/posts/$POST
+curl -s "localhost:8080/api/v1/admin/audit/content?targetId=$POST" -H "Authorization: Bearer $ADMIN" | jq
+```
+
+Expected: the posts with "sale" in the title, `204`, `404`, and one `post.hide` entry with the reason. `POST …/unhide` with a reason shows the post again; `DELETE /api/v1/admin/posts/{id}` removes it with its comments for good and takes no reason, so hide it first when the reason matters.
+
+- A hidden post is missing for everyone but administrators: the lists, the search, its comments, and its author, who can neither edit nor delete it. Its images still open at their own addresses.
+- board knows an admin by the token alone (403 without the `admin` role, or when the admin withdrew or is suspended; 503 when board cannot reach Redis). A client-sent `x-user-role` is dropped at the edge, so only the token's claim counts.
+- A rollback to a release from before hiding shows hidden posts until the newer release is back; the data stays.
 
 ### 3-3. Terms and consent
 

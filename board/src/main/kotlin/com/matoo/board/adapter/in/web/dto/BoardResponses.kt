@@ -4,7 +4,7 @@ import com.matoo.board.application.model.CommentView
 import com.matoo.board.application.model.PostView
 import io.swagger.v3.oas.annotations.media.Schema
 
-private const val NICKNAME_NOTE =
+internal const val NICKNAME_NOTE =
     "The author's current nickname; null until board has the member's profile, and for withdrawn or purged members"
 
 @Schema(description = "A post; createdAt is epoch milliseconds")

@@ -24,7 +24,7 @@ import org.springframework.aot.hint.annotation.RegisterReflection
 import org.springframework.stereotype.Component
 
 /**
- * Query side: reads active posts and comments as views, joining each author's nickname from the author
+ * Query side: reads live posts and comments as views, joining each author's nickname from the author
  * copy (`member_profiles`, active members only). Dates are UTC days; projection targets are registered for
  * the native image.
  */
@@ -62,13 +62,15 @@ class PostQueryDslAdapter(
             comment.createdAt,
         )
 
+    private val isLive = post.deletedAt.isNull.and(post.hiddenAt.isNull)
+
     private fun posts(): JPAQuery<PostView> =
         queryFactory
             .select(postView)
             .from(post)
             .leftJoin(author)
             .on(authorOf(post.userId))
-            .where(post.deletedAt.isNull)
+            .where(isLive)
 
     private fun comments(): JPAQuery<CommentView> =
         queryFactory
@@ -97,7 +99,7 @@ class PostQueryDslAdapter(
         queryFactory
             .selectOne()
             .from(post)
-            .where(post.postId.eq(postId), post.deletedAt.isNull)
+            .where(post.postId.eq(postId), isLive)
             .fetchFirst() != null
 
     override fun findPosts(
@@ -121,14 +123,14 @@ class PostQueryDslAdapter(
         queryFactory
             .select(post.postId.count())
             .from(post)
-            .where(post.deletedAt.isNull, DateRangePredicates.within(post.createdAt, createdAt))
+            .where(isLive, DateRangePredicates.within(post.createdAt, createdAt))
             .fetchOne() ?: 0L
 
-    // One statement: the inner join hides a comment whose post was deleted.
+    // One statement: the inner join hides a comment whose post was deleted or hidden.
     override fun findComment(commentId: IdType): CommentView? =
         comments()
             .innerJoin(post)
-            .on(post.postId.eq(comment.postId), post.deletedAt.isNull)
+            .on(post.postId.eq(comment.postId), isLive)
             .where(comment.commentId.eq(commentId))
             .fetchOne()
 
