@@ -1,5 +1,6 @@
 package com.matoo.user.adapter.out.persistence.terms
 
+import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Query
@@ -9,6 +10,11 @@ interface TermsJpaRepository : JpaRepository<TermsEntity, String> {
     fun findAllByEffectiveAtLessThanEqualOrderByEffectiveAtDesc(now: Instant): List<TermsEntity>
 
     fun findAllByKindOrderByEffectiveAtDesc(kind: String): List<TermsEntity>
+
+    fun findAllByKind(
+        kind: String,
+        pageable: Pageable,
+    ): Page<TermsEntity>
 }
 
 interface TermsConsentJpaRepository : JpaRepository<TermsConsentEntity, String> {

@@ -8,7 +8,7 @@ import jakarta.persistence.UniqueConstraint
 import org.hibernate.annotations.Immutable
 import java.time.Instant
 
-/** A published terms version; operators insert rows with SQL and never update them. */
+/** A published terms version, inserted once by an administrator and never updated. */
 @Entity
 @Immutable
 @Table(

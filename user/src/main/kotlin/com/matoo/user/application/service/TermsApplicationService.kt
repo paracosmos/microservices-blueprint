@@ -8,13 +8,13 @@ import com.matoo.core.support.transaction.TxExecutor
 import com.matoo.user.application.model.ConsentStatus
 import com.matoo.user.application.model.Consents
 import com.matoo.user.application.model.SignUpConsents
+import com.matoo.user.application.model.termsKind
 import com.matoo.user.application.port.`in`.TermsUseCase
 import com.matoo.user.application.port.out.TermsPort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.domain.model.terms.ConsentAction
 import com.matoo.user.domain.model.terms.ConsentRecord
 import com.matoo.user.domain.model.terms.Terms
-import com.matoo.user.domain.model.terms.TermsKind
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
 import java.time.Clock
@@ -31,9 +31,7 @@ class TermsApplicationService(
     override suspend fun inEffect(): List<Terms> = txExecutor.readTx { termsPort.inEffect(now()) }
 
     override suspend fun versions(kind: String): List<Terms> {
-        val parsed =
-            TermsKind.entries.firstOrNull { it.name == kind }
-                ?: throw DomainException(ErrorCode.BAD_REQUEST, "unknown terms kind \"$kind\"")
+        val parsed = termsKind(kind)
         return txExecutor.readTx { termsPort.versions(parsed) }
     }
 
