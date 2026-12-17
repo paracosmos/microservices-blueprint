@@ -4,8 +4,8 @@
 #   <prefix>-board private (Flycast), stops when idle
 #   <prefix>-edge  public, Envoy: routing, JWT check, CORS
 #
-# Needs: Docker, .env.fly (see .env.fly.sample; the same keys as the Rust
-# repository) and a fly account: FLY_API_TOKEN in .env.fly, or else
+# Needs: Docker, .env.prod (.env.prod.sample with deploy/fly/env.sample; the
+# same keys as the Rust repository) and a fly account: FLY_API_TOKEN in .env.prod, or else
 # `fly auth login`. The script turns the keys into each service's
 # environment, with the Rust names (env_user, env_board). Images are built for linux/amd64, pushed to
 # fly's registry and deployed as built (`fly deploy --image`), so the image
@@ -25,7 +25,7 @@
 #   jvm     Spring Boot jar on a JRE, 512 MB machines (the JVM dies of OOM in
 #           256 MB). Switch here or with the workflow input; nothing else changes.
 #
-# Telemetry (FLY_TELEMETRY in .env.fly), as in the Rust repository:
+# Telemetry (FLY_TELEMETRY in .env.prod), as in the Rust repository:
 #   sidecar (default)  Grafana Alloy runs next to user and board in the same
 #                      Machine (fly multi-container Machines, experimental);
 #                      the service sends OTLP to 127.0.0.1:4318
@@ -35,11 +35,11 @@ set -eu
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root"
-[ -f .env.fly ] || { echo ".env.fly not found; copy .env.fly.sample" >&2; exit 1; }
+[ -f .env.prod ] || { echo ".env.prod not found: cat .env.prod.sample deploy/fly/env.sample > .env.prod, and fill it in. An env file from before the rename: docs/runbook.md" >&2; exit 1; }
 
-prefix=${FLY_APP_PREFIX:-$(grep -E '^FLY_APP_PREFIX=' .env.fly | cut -d= -f2-)}
+prefix=${FLY_APP_PREFIX:-$(grep -E '^FLY_APP_PREFIX=' .env.prod | cut -d= -f2-)}
 prefix=${prefix:-matoo}
-mode=${FLY_IMAGE_MODE:-$(grep -E '^FLY_IMAGE_MODE=' .env.fly | cut -d= -f2-)}
+mode=${FLY_IMAGE_MODE:-$(grep -E '^FLY_IMAGE_MODE=' .env.prod | cut -d= -f2-)}
 mode=${mode:-native}
 case "$mode" in
   # board stops when idle; the request that wakes it waits for its start.
@@ -47,15 +47,15 @@ case "$mode" in
   jvm) vm_memory=512 board_timeout=60s ;;
   *) echo "FLY_IMAGE_MODE must be native or jvm" >&2; exit 1 ;;
 esac
-org=$(grep -E '^FLY_ORG=' .env.fly | cut -d= -f2-)
+org=$(grep -E '^FLY_ORG=' .env.prod | cut -d= -f2-)
 org=${org:-personal}
-# Deploy with this repository's own fly account when .env.fly has a token
+# Deploy with this repository's own fly account when .env.prod has a token
 # (`fly tokens create org`); otherwise the account `fly auth login` chose.
 # The token has a space ("FlyV1 ..."); quotes around it are allowed, so the
 # Rust repository's script can source the same file.
-token=$(grep -E '^FLY_API_TOKEN=' .env.fly | cut -d= -f2- | sed 's/^"\(.*\)"$/\1/' || true)
+token=$(grep -E '^FLY_API_TOKEN=' .env.prod | cut -d= -f2- | sed 's/^"\(.*\)"$/\1/' || true)
 if [ -n "$token" ]; then export FLY_API_TOKEN="$token"; fi
-envfile=.env.fly
+envfile=.env.prod
 only=${1:-all}
 tag=${TAG:-$(git rev-parse --short HEAD)-$mode}
 registry=registry.fly.io
@@ -66,6 +66,7 @@ ensure_app() {
 }
 
 . "$root/scripts/lib/spring-env.sh"
+check_env_file "$envfile" fly
 provider=$(events_provider)
 
 telemetry=${FLY_TELEMETRY:-$(val FLY_TELEMETRY)}

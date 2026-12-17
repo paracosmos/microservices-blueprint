@@ -12,11 +12,20 @@ set -eu
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root"
-[ -f .env.k8s ] || { echo ".env.k8s not found; copy .env.k8s.sample" >&2; exit 1; }
+[ -f .env.k8s ] || { echo ".env.k8s not found: cat .env.prod.sample deploy/minikube/env.sample > .env.k8s, and fill it in" >&2; exit 1; }
 
 tag=${1:-$(git rev-parse --short HEAD)}
 registry=${REGISTRY:-localhost:5000}
 ns=${NAMESPACE:-matoo}
+
+# .env.k8s has the Rust repository's keys; spring-env.sh turns them into each
+# service's environment with the Rust services' names, like the fly deploy.
+# OTLP goes direct: there is no sidecar here.
+telemetry=direct
+envfile=.env.k8s
+prefix=matoo
+. "$root/scripts/lib/spring-env.sh"
+check_env_file "$envfile" minikube
 
 kubectl get gatewayclass eg >/dev/null 2>&1 || {
   echo "GatewayClass 'eg' not found: install Envoy Gateway first (docs/deploy-k8s.md)" >&2
@@ -46,13 +55,6 @@ apply_secret() {
   rm -f "$file"
 }
 
-# .env.k8s has the Rust repository's keys; spring-env.sh turns them into each
-# service's environment with the Rust services' names, like the fly deploy.
-# OTLP goes direct: there is no sidecar here.
-telemetry=direct
-envfile=.env.k8s
-prefix=matoo
-. "$root/scripts/lib/spring-env.sh"
 provider=$(events_provider)
 env_user | apply_secret user-secrets
 env_board | apply_secret board-secrets

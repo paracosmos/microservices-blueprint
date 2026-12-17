@@ -23,7 +23,7 @@
 | Why | GraalVM is used for one reason: the services fit 256MB fly machines (the JVM dies of OOM in 256MB). A native build needs about 10.5GB and 10 to 15 minutes, too heavy for every local build |
 | How the gap is covered | The fly workflow tests the native images it built (`scripts/e2e/images.sh`, 256MB limit, behind Envoy) and deploys exactly those images. A native-only fault (a missing reflection hint) fails there, before the deploy |
 
-`FLY_IMAGE_MODE` switches fly to the JVM in one place: the repository variable or the workflow input (`.env.fly` for a local deploy). It sets the Dockerfile target and the machine memory together:
+`FLY_IMAGE_MODE` switches fly to the JVM in one place: the repository variable or the workflow input (`.env.prod` for a local deploy). It sets the Dockerfile target and the machine memory together:
 
 | `FLY_IMAGE_MODE` | Image | Machine memory | Telemetry |
 |---|---|---|---|
@@ -59,21 +59,21 @@ Workflow `.github/workflows/fly.yml` (Actions > fly > Run workflow):
 
 1. build: user and board in parallel, `linux/amd64`, the image mode's Dockerfile target. Native: about 10 to 15 minutes each; JVM: about 3 minutes
 2. test: `scripts/e2e/images.sh` runs both images with the memory fly gives them (native 256m: user 83MiB, board 55MiB), behind Envoy, and runs the smoke test
-3. deploy (unless turned off): writes `.env.fly` from the `ENV_FLY` secret and runs `scripts/fly/deploy.sh` with `SKIP_BUILD=1`, then the smoke test against `https://<prefix>-edge.fly.dev` (with mail on, it needs the optional secret `SMOKE_EMAIL`, runbook 3-5c)
+3. deploy (unless turned off): writes `.env.prod` from the `ENV_PROD` secret and runs `scripts/fly/deploy.sh` with `SKIP_BUILD=1`, then the smoke test against `https://<prefix>-edge.fly.dev` (with mail on, it needs the optional secret `SMOKE_EMAIL`, runbook 3-5c)
 
 The images are kept as run artifacts for 7 days. To deploy them from your own machine instead: `scripts/fly/load-images.sh <run-id>`, then `TAG=<tag> SKIP_BUILD=1 scripts/fly/deploy.sh`.
 
 ## Prerequisites
 
-1. `brew install flyctl`, then `fly auth login`. To deploy to a fly account other than the Rust services' account, put that account's `fly tokens create org` value in `FLY_API_TOKEN` in `.env.fly`, quoted. The script uses that token instead of the signed-in account (since 2026-12-10 the Rust and Kotlin repositories use separate fly accounts, because of the trial's three-machine limit)
+1. `brew install flyctl`, then `fly auth login`. To deploy to a fly account other than the Rust services' account, put that account's `fly tokens create org` value in `FLY_API_TOKEN` in `.env.prod`, quoted. The script uses that token instead of the signed-in account (since 2026-12-10 the Rust and Kotlin repositories use separate fly accounts, because of the trial's three-machine limit)
 2. Two Supabase projects (user, board) in the Tokyo region. Session pooler (5432) connection details.
 3. A free Redis Cloud database (Tokyo recommended). It holds sessions, sign-in counts, and recovery and password reset codes.
 4. A free CloudAMQP instance (Seoul or Tokyo). Its AMQP URL (`AMQP_URL`) is the event broker.
-5. Copy `.env.fly.sample` to `.env.fly` and fill it in. `.env.fly` and `.keys/` are not committed.
+5. `cat .env.prod.sample deploy/fly/env.sample > .env.prod`, then fill it in. `.env.prod` and `.keys/` are not committed.
 
-`.env.fly` has the same keys, in the same order, as the Rust repository's; only `FLY_APP_PREFIX` differs. `scripts/fly/deploy.sh` turns them into each service's environment, with the Rust services' names (`scripts/lib/spring-env.sh`), and puts them in fly secrets.
+The shared settings are listed once, in `.env.prod.sample`, the same file in the Rust repository; `deploy/fly/env.sample` adds what only fly.io needs. Only the value of `FLY_APP_PREFIX` differs. `scripts/fly/deploy.sh` turns them into each service's environment, with the Rust services' names (`scripts/lib/spring-env.sh`), and puts them in fly secrets.
 
-| `.env.fly` (same as Rust) | What the service receives |
+| `.env.prod` (same as Rust) | What the service receives |
 |---|---|
 | `USER_DATABASE_URL`, `BOARD_DATABASE_URL` (`postgres://`) | `APP__DATABASE__URL`, with `currentSchema=<prefix>_user` or `<prefix>_board` added |
 | `REDIS_URL` | `APP__EVENTS__REDIS__URL` |
@@ -109,17 +109,17 @@ TAG=<tag> SKIP_BUILD=1 scripts/fly/deploy.sh   # deploy prebuilt images as built
 What the script does:
 
 1. `fly apps create` if the app does not exist. Images are pushed as `registry.fly.io/<app>:<tag>` and deployed with `fly deploy --image`
-2. Converts the `.env.fly` keys as in the table above and runs `fly secrets import --stage` per service (applied on the next deploy). Empty values are skipped
+2. Converts the `.env.prod` keys as in the table above and runs `fly secrets import --stage` per service (applied on the next deploy). Empty values are skipped
 3. user and board get private addresses only, with `--no-public-ips --flycast`, and the machine memory of the image mode (`--vm-memory`). Flyway runs the database migrations when each service starts
 4. With `FLY_TELEMETRY=sidecar` (the default when `OTLP_ENDPOINT` is set), user and board run as multi-container Machines with Grafana Alloy (`deploy/fly/alloy/config.alloy`); see Observability
 5. The edge renders its Envoy config with `scripts/envoy/render.sh`. The upstreams are `<prefix>-user.flycast` and `<prefix>-board.flycast`, CORS comes from `CORS_ALLOWED_ORIGINS`. The config is baked into the image and deployed. COMPROMISE: with `EDGE_CLIENT_SECRET` set (per-user rate limits behind a front end, [runbook](runbook.md)), that secret is plain text in the edge image, since a static Envoy config cannot read the environment; only the fly organization can pull the image. user publishes the public key as JWKS, so the edge holds no signing key
 
 ## Scheduled purge
 
-fly.io has no CronJob, so `.github/workflows/purge-withdrawn.yml` deletes members past the withdrawal retention every day (runbook 3-5). It uses the same `ENV_FLY` secret as the image workflow, with `FLY_API_TOKEN` and `APP__ADMIN__JOB_TOKEN` set:
+fly.io has no CronJob, so `.github/workflows/purge-withdrawn.yml` deletes members past the withdrawal retention every day (runbook 3-5). It uses the same `ENV_PROD` secret as the image workflow, with `FLY_API_TOKEN` and `APP__ADMIN__JOB_TOKEN` set:
 
 ```sh
-gh secret set ENV_FLY < .env.fly
+gh secret set ENV_PROD < .env.prod
 ```
 
 COMPROMISE: one secret carries every fly setting, so the repository's settings stay one file. A tighter setup keeps only an app-scoped token (`fly tokens create deploy -a <prefix>-user`) and the job token as separate secrets.
@@ -144,7 +144,7 @@ fly logs -a matoo-user
 
 ## Observability
 
-The same telemetry modes as the Rust repository (`FLY_TELEMETRY` in `.env.fly`):
+The same telemetry modes as the Rust repository (`FLY_TELEMETRY` in `.env.prod`):
 
 - `sidecar` (default, JVM mode only): Grafana Alloy runs in the same Machine as user and board (fly multi-container Machines, experimental). The service sends OTLP to `127.0.0.1:4318`; Alloy batches, retries and forwards to Grafana Cloud, and only Alloy holds the Grafana credentials. Alloy takes about 95 seconds to accept OTLP after a cold start; telemetry sent before that is dropped (stdout logs stay in `fly logs`).
 - `direct`: the service sends to Grafana Cloud itself.

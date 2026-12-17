@@ -1,8 +1,8 @@
 # Builds the user and board images for fly.io (linux/amd64), tests them, then
 # deploys them as tested (scripts/fly/deploy.sh, `fly deploy --image`).
 #
-# Works in a fork with one repository secret, ENV_FLY: the whole .env.fly
-# (.env.fly.sample), FLY_API_TOKEN included. A separate FLY_API_TOKEN secret
+# Works in a fork with one repository secret, ENV_PROD: the whole .env.prod
+# (.env.prod.sample with deploy/fly/env.sample), FLY_API_TOKEN included. A separate FLY_API_TOKEN secret
 # is also accepted. Run it from the Actions tab (docs/runbook.md, "fly.io").
 #
 # Image mode: GraalVM native is used only so user and board fit 256 MB fly
@@ -84,18 +84,18 @@ jobs:
       - uses: superfly/flyctl-actions/setup-flyctl@master
       # The action installs flyctl; the scripts call it by its short name.
       - run: sudo ln -sf "$(command -v flyctl)" /usr/local/bin/fly
-      - name: Write .env.fly
+      - name: Write .env.prod
         env:
-          ENV_FLY: ${{ secrets.ENV_FLY }}
+          ENV_PROD: ${{ secrets.ENV_PROD }}
         run: |
-          [ -n "$ENV_FLY" ] || { echo "::error::Add the repository secret ENV_FLY (docs/runbook.md)"; exit 1; }
-          printf '%s\n' "$ENV_FLY" > .env.fly
+          [ -n "$ENV_PROD" ] || { echo "::error::Add the repository secret ENV_PROD (docs/runbook.md)"; exit 1; }
+          printf '%s\n' "$ENV_PROD" > .env.prod
       - name: Deploy
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: |
           tag=$(git rev-parse --short HEAD)-$MODE
-          prefix=$(grep -E '^FLY_APP_PREFIX=' .env.fly | cut -d= -f2-)
+          prefix=$(grep -E '^FLY_APP_PREFIX=' .env.prod | cut -d= -f2-)
           prefix=${prefix:-matoo}
           for f in image-*/image-*.tar.gz; do gunzip -c "$f" | docker load; done
           services=$(scripts/services.sh)

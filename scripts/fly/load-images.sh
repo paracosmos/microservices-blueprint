@@ -8,7 +8,7 @@ set -eu
 
 run=${1:?usage: load-images.sh <run-id>}
 root=$(cd "$(dirname "$0")/../.." && pwd)
-prefix=$(grep -E '^FLY_APP_PREFIX=' "$root/.env.fly" 2>/dev/null | cut -d= -f2- || true)
+prefix=$(grep -E '^FLY_APP_PREFIX=' "$root/.env.prod" 2>/dev/null | cut -d= -f2- || true)
 prefix=${prefix:-matoo}
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
