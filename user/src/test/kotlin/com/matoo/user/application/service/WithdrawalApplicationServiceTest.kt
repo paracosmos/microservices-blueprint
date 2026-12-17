@@ -46,8 +46,14 @@ class WithdrawalApplicationServiceTest {
         ): Boolean = false
 
         val batches = mutableListOf<Int>()
+        val suspended = mutableSetOf<IdType>()
 
-        override fun findById(id: IdType): User? = null
+        override fun findById(id: IdType): User? =
+            if (id in withdrawnAt) {
+                null
+            } else {
+                User.retrieve(id, "$id@example.com", null, id, Instant.EPOCH, emptySet(), suspended = id in suspended)
+            }
 
         override fun findByIdentity(
             provider: com.matoo.user.domain.model.provider.ProviderKey,
@@ -245,6 +251,11 @@ class WithdrawalApplicationServiceTest {
                 service(Users(deleteFails = IllegalStateException("database down")), down).withdraw("u-3")
             }
             assertEquals(setOf("u-3"), down.revoked, "a failed reinstate leaves the entry to expire")
+
+            val suspended = Sessions()
+            val users = Users(deleteFails = IllegalStateException("database down")).apply { this.suspended += "u-5" }
+            assertFailsWith<IllegalStateException> { service(users, suspended).withdraw("u-5") }
+            assertEquals(setOf("u-5"), suspended.revoked, "an admin suspended the member just before")
 
             val refused = Sessions()
             assertFailsWith<DomainException> {

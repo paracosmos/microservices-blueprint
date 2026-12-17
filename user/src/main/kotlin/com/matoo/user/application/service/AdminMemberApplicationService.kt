@@ -23,6 +23,8 @@ import com.matoo.user.application.port.out.AdminMemberPort
 import com.matoo.user.application.port.out.SessionPort
 import com.matoo.user.application.port.out.UserCommandPort
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 
@@ -34,6 +36,8 @@ class AdminMemberApplicationService(
     private val sessionPort: SessionPort,
     private val changes: MemberChangeLock,
     private val txExecutor: TxExecutor,
+    // Application-lifetime scope (BackgroundTasks).
+    private val scope: CoroutineScope,
 ) : AdminMemberUseCase {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -73,14 +77,27 @@ class AdminMemberApplicationService(
         actorId: IdType,
         id: IdType,
         reason: Reason,
-    ) = changes.oneChangeAtATime(id) {
+    ) = change(id) {
         val change = MemberChange.UNSUSPEND
-        val before = pending(actorId, id, change) ?: return@oneChangeAtATime
+        val before = pending(actorId, id, change)
+        if (before == null) {
+            // An earlier call may have lifted the suspension and failed to reinstate.
+            changes.reinstateIfActive(id, "member not suspended") { isActive(id) }
+            return@change
+        }
         // Sessions the suspension failed to end must not come back.
         changes.orUnavailable("sessions could not be ended") { sessionPort.endAll(id) }
         apply(actorId, id, change, reason)
         if (before.withdrawnAt == null) changes.reinstateQuietly(id, "suspension lifted")
     }
+
+    /** Its own job: a request dropped midway must not skip the steps after the change. */
+    private suspend fun change(
+        id: IdType,
+        steps: suspend () -> Unit,
+    ) = scope.async { changes.oneChangeAtATime(id, steps) }.await()
+
+    private suspend fun isActive(id: IdType): Boolean = txExecutor.readTx { members.find(id) }?.status == MemberStatus.ACTIVE
 
     /** Access goes first, so a failure never leaves a changed member whose tokens still work. */
     private suspend fun shutOut(
@@ -88,8 +105,8 @@ class AdminMemberApplicationService(
         id: IdType,
         change: MemberChange,
         reason: Reason,
-    ) = changes.oneChangeAtATime(id) {
-        pending(actorId, id, change) ?: return@oneChangeAtATime
+    ) = change(id) {
+        pending(actorId, id, change) ?: return@change
         changes.orUnavailable("access could not be revoked") { sessionPort.revokeAccess(id) }
         applyOrReinstate(actorId, id, change, reason)
         // Refresh already refuses the member.
@@ -119,11 +136,7 @@ class AdminMemberApplicationService(
         } catch (e: CancellationException) {
             throw e
         } catch (e: RuntimeException) {
-            changes.quietly("member not changed; its state could not be read") {
-                // Read again: a commit can succeed and only its reply be lost.
-                val active = txExecutor.readTx { members.find(id) }?.status == MemberStatus.ACTIVE
-                if (active) changes.reinstateQuietly(id, "member not changed")
-            }
+            changes.reinstateIfActive(id, "member not changed") { isActive(id) }
             throw e
         }
     }

@@ -65,6 +65,16 @@ class MemberChangeLock(
         what: String,
     ) = quietly("$what; writes refused until the revocation expires") { sessionPort.reinstateAccess(userId) }
 
+    /**
+     * After a change that failed: reinstates [userId] only while [isActive]. Read again, because a commit can
+     * succeed and only its reply be lost, or the member was shut out before this change.
+     */
+    suspend fun reinstateIfActive(
+        userId: IdType,
+        what: String,
+        isActive: suspend () -> Boolean,
+    ) = quietly("$what; its state could not be read") { if (isActive()) reinstateQuietly(userId, what) }
+
     /** Runs a [call] that must not fail the change already made; a failure is logged as [warning]. */
     @Suppress("TooGenericExceptionCaught")
     suspend fun quietly(
