@@ -136,6 +136,9 @@ Transaction boundaries live in the **application service**, never in adapters/re
 
 ## Repo conventions
 
-- Changes reach `main` only through a pull request: work on a branch, open a PR, and merge it (rebase) once CI passes. `main` is protected: a PR is required, the `build` check must pass, and force-pushes are refused, for admins too.
+- Trunk-based development: `main` is the trunk. CI (`ci.yml`) runs on every push to `main` and on every pull request; a red `main` is fixed or reverted before anything else lands. Deploys run only by hand (`fly.yml`).
+  - Push straight to `main`: docs, comments, CI and tooling settings, and other small changes.
+  - Use a short-lived branch and pull request (merged within a day, rebase, after review-gate and green CI): larger features, database migrations, and changes meant to be deployed.
+  - `main` is protected against force-pushes and deletion, for admins too. It requires no pull request and no status check, so the rules above are a convention, not a GitHub gate.
 - Do **not** add the `Co-Authored-By: Claude ...` footer to commit messages (per `.local/rule.md`).
 - Each service has a `*.md` file (`user/user.md`, `board/board.md`, `user/auth/auth.md`) containing an up-to-date package tree — a quick reference for where a given class lives.
