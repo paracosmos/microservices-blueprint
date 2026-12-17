@@ -10,15 +10,18 @@ import java.time.Instant
 interface FileJpaRepository : JpaRepository<FileEntity, IdType> {
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
-        """
-        update FileEntity f
-           set f.deletedAt = :now               
-         where f.fileId = :id
-           and f.deletedAt is null
+        nativeQuery = true,
+        value = """
+        update {h-schema}files
+           set deleted_at = :now,
+               status = case when created_at > :uploadableSince then 'PENDING' else status end
+         where id = :id
+           and deleted_at is null
         """,
     )
     fun softDeleteById(
         @Param("id") id: IdType,
+        @Param("uploadableSince") uploadableSince: Instant,
         @Param("now") now: Instant = Instant.now(),
     ): Int
 

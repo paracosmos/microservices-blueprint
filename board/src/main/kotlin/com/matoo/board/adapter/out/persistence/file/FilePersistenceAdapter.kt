@@ -20,9 +20,10 @@ class FilePersistenceAdapter(
         return fileMapper.toDomain(saved)
     }
 
-    override fun deleteById(id: IdType) {
-        fileJpaRepository.softDeleteById(id)
-    }
+    override fun deleteById(
+        id: IdType,
+        uploadableSince: Instant,
+    ): Boolean = fileJpaRepository.softDeleteById(id, uploadableSince) > 0
 
     override fun claimPending(id: IdType): Boolean =
         fileJpaRepository.softDeletePendingById(id) > 0 || fileJpaRepository.countPendingIncludingDeleted(id) > 0

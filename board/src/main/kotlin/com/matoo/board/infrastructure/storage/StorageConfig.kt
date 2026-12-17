@@ -3,6 +3,7 @@ package com.matoo.board.infrastructure.storage
 import com.matoo.board.adapter.out.client.S3StorageClient
 import com.matoo.board.adapter.out.client.SupabaseStorageClient
 import com.matoo.board.adapter.out.client.dto.SignedUploadResponse
+import com.matoo.board.adapter.out.storage.GuardedFileStorage
 import com.matoo.board.adapter.out.storage.S3StorageAdapter
 import com.matoo.board.adapter.out.storage.SupabaseStorageAdapter
 import com.matoo.board.application.port.out.file.FileStoragePort
@@ -42,11 +43,18 @@ class StorageConfig : DisposableBean {
     ): FileStoragePort {
         val missing = props.missing()
         check(!props.enabled || missing.isEmpty()) { "File storage is on (APP__STORAGE__ENABLED) but needs ${missing.joinToString()}" }
-        return when (props.provider) {
+        val store = store(props, webClientBuilder)
+        return GuardedFileStorage(store, props.enabled)
+    }
+
+    private fun store(
+        props: StorageProperties,
+        webClientBuilder: WebClient.Builder,
+    ): FileStoragePort =
+        when (props.provider) {
             StorageProvider.SUPABASE -> SupabaseStorageAdapter(supabaseClient(props, webClientBuilder))
             StorageProvider.S3 -> S3StorageAdapter(s3Client(props))
         }
-    }
 
     override fun destroy() = closeables.forEach { it.close() }
 

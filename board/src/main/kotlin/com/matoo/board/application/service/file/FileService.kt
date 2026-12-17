@@ -21,7 +21,6 @@ import kotlinx.coroutines.CancellationException
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
-import java.time.Duration
 import java.time.Instant
 
 /** Every request checks the member first, so a withdrawn one learns nothing about files; the sweep acts for no member. */
@@ -48,7 +47,7 @@ class FileService(
         // If the storage delete fails, the request fails with an exception and nothing is committed, so a retry is safe.
         // If the database delete fails after that, the row remains for a retry, and the storage delete on retry is an idempotent no-op.
         storagePort.delete(file.storageKey)
-        txExecutor.tx { fileCommandPort.deleteById(fileId) }
+        txExecutor.tx { fileCommandPort.deleteById(fileId, File.uploadableSince(Instant.now())) }
         return true
     }
 
@@ -117,7 +116,7 @@ class FileService(
     }
 
     override suspend fun sweepStalePending(now: Instant): Int {
-        val stale = txExecutor.readTx { fileQueryPort.findStalePending(now.minus(PENDING_TTL), SWEEP_BATCH) }
+        val stale = txExecutor.readTx { fileQueryPort.findStalePending(File.uploadableSince(now), SWEEP_BATCH) }
         return stale.count { sweep(it) }
     }
 
@@ -194,8 +193,5 @@ class FileService(
         val logger: Logger = LoggerFactory.getLogger(FileService::class.java)
         const val MAX_NAME_LENGTH = 255
         const val SWEEP_BATCH = 100
-
-        // Longer than the longest signed upload URL (2 hours), so no upload can land after the sweep.
-        val PENDING_TTL: Duration = Duration.ofHours(3)
     }
 }

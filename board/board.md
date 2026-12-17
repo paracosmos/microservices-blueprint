@@ -17,11 +17,13 @@ com.matoo.board
 │   │   └─ web
 │   │       ├─ AdminCommentController.kt
 │   │       ├─ AdminContentAuditController.kt
+│   │       ├─ AdminFileController.kt
 │   │       ├─ AdminPostController.kt
 │   │       ├─ BoardFileController.kt
 │   │       ├─ PostController.kt
 │   │       └─ dto
 │   │           ├─ AdminCommentResponse.kt
+│   │           ├─ AdminFileResponse.kt
 │   │           ├─ AdminPostResponses.kt
 │   │           ├─ BoardResponses.kt
 │   │           ├─ CommentCreateRequest.kt
@@ -46,6 +48,7 @@ com.matoo.board
 │       │   │   ├─ CommentMapper.kt
 │       │   │   └─ CommentPersistenceAdapter.kt
 │       │   ├─ file
+│       │   │   ├─ AdminFilePersistenceAdapter.kt
 │       │   │   ├─ FileEntity.kt
 │       │   │   ├─ FileJpaRepository.kt
 │       │   │   ├─ FileMapper.kt
@@ -64,12 +67,14 @@ com.matoo.board
 │       │   ├─ DisabledPostSearch.kt
 │       │   └─ OpenSearchAdapter.kt
 │       └─ storage
+│           ├─ GuardedFileStorage.kt
 │           ├─ S3StorageAdapter.kt
 │           └─ SupabaseStorageAdapter.kt
 │
 ├─ application
 │   ├─ model
 │   │   ├─ AdminComment.kt
+│   │   ├─ AdminFile.kt
 │   │   ├─ AdminPost.kt
 │   │   ├─ AuthorSnapshot.kt
 │   │   ├─ FileInfo.kt
@@ -83,6 +88,7 @@ com.matoo.board
 │   ├─ port
 │   │   ├─ in
 │   │   │   ├─ AdminCommentUseCase.kt
+│   │   │   ├─ AdminFileUseCase.kt
 │   │   │   ├─ AdminPostUseCase.kt
 │   │   │   ├─ AuthorUseCase.kt
 │   │   │   ├─ BoardQueryUseCase.kt
@@ -104,6 +110,7 @@ com.matoo.board
 │   │       ├─ PostReadPort.kt
 │   │       ├─ PostSearchPort.kt
 │   │       └─ file
+│   │           ├─ AdminFilePort.kt
 │   │           ├─ FileCommandPort.kt
 │   │           ├─ FileQueryPort.kt
 │   │           └─ FileStoragePort.kt
@@ -115,6 +122,7 @@ com.matoo.board
 │       │   └─ AdminCommentService.kt
 │       │   └─ CommentService.kt
 │       ├─ file
+│       │   └─ AdminFileService.kt
 │       │   └─ FileService.kt
 │       ├─ outbox
 │       ├─ post

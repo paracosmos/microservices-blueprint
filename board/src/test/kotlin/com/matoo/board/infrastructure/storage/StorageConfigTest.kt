@@ -1,7 +1,5 @@
 package com.matoo.board.infrastructure.storage
 
-import com.matoo.board.adapter.out.storage.S3StorageAdapter
-import com.matoo.board.adapter.out.storage.SupabaseStorageAdapter
 import com.matoo.board.domain.model.StorageProvider
 import kotlinx.coroutines.runBlocking
 import org.springframework.http.HttpHeaders
@@ -13,7 +11,6 @@ import reactor.core.publisher.Mono
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class StorageConfigTest {
@@ -35,14 +32,15 @@ class StorageConfigTest {
     @Test
     fun `the provider setting picks the adapter`() {
         StorageConfig().use { config ->
-            assertIs<SupabaseStorageAdapter>(config.fileStoragePort(supabase("eyJ.service_role"), builder))
+            assertEquals(StorageProvider.SUPABASE, config.fileStoragePort(supabase("eyJ.service_role"), builder).provider())
             val s3 =
                 StorageProperties(
                     provider = StorageProvider.S3,
                     bucket = "files",
                     s3 = StorageProperties.S3(endpoint = "http://localhost:4566"),
                 )
-            assertIs<S3StorageAdapter>(config.fileStoragePort(s3, builder))
+            val off = config.fileStoragePort(s3, builder)
+            assertEquals(StorageProvider.S3 to false, off.provider() to off.enabled)
         }
     }
 

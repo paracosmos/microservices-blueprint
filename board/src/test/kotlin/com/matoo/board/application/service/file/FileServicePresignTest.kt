@@ -58,9 +58,10 @@ class FileServicePresignTest {
 
         override fun save(data: File): File = data.also { saved += it }
 
-        override fun deleteById(id: IdType) {
-            deletedIds += id
-        }
+        override fun deleteById(
+            id: IdType,
+            uploadableSince: Instant,
+        ): Boolean = deletedIds.add(id)
 
         override fun claimPending(id: IdType) = true
 
