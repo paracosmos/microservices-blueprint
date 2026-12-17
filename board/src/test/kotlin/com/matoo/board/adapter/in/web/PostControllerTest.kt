@@ -105,8 +105,10 @@ class PostControllerTest {
             override suspend fun search(
                 text: SearchText,
                 page: PageQuery,
+                createdAt: DateRange,
             ): Page<PostView> {
                 searches++
+                lastRange = createdAt
                 if (searchDown) throw DomainException(ErrorCode.SERVICE_UNAVAILABLE, "search is unavailable")
                 return Page(listOf(post.copy(title = text.value)), page, 1)
             }
@@ -357,6 +359,18 @@ class PostControllerTest {
     }
 
     @Test
+    fun `search takes the same dates as the list`() {
+        client
+            .get()
+            .uri("/api/v1/posts/search?q=x&from=2026-01-01&to=2026-01-31")
+            .exchange()
+            .expectStatus()
+            .isOk
+        assertEquals(Instant.parse("2026-01-01T00:00:00Z"), lastRange?.startInclusive)
+        assertEquals(Instant.parse("2026-02-01T00:00:00Z"), lastRange?.endExclusive)
+    }
+
+    @Test
     fun `an encoded spelling of the search path is not served`() {
         client
             .get()
@@ -370,6 +384,7 @@ class PostControllerTest {
     fun `search without q is 400 and with the engine down is 503`() {
         refused("/api/v1/posts/search", "q must be 1 to 100 characters")
         refused("/api/v1/posts/search?q= ", "q must be 1 to 100 characters")
+        refused("/api/v1/posts/search?q=x&to=2026-13-01", "dates use YYYY-MM-DD")
         assertEquals(0, searches)
         searchDown = true
         client

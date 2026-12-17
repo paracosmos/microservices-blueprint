@@ -8,6 +8,7 @@ import com.matoo.board.application.port.out.PostSearchPort
 import com.matoo.board.application.port.out.SearchUnavailableException
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
+import com.matoo.core.support.query.DateRange
 import com.matoo.core.support.query.Page
 import com.matoo.core.support.query.PageQuery
 import com.matoo.core.support.query.SearchText
@@ -36,11 +37,12 @@ class PostSearchService(
     override suspend fun search(
         text: SearchText,
         page: PageQuery,
+        createdAt: DateRange,
     ): Page<PostView> {
         if (page.offset + page.limit > MAX_RESULT_WINDOW) {
             throw DomainException(ErrorCode.BAD_REQUEST, "only the first $MAX_RESULT_WINDOW results can be paged")
         }
-        val (ids, total) = engine { searchPort.search(text, page) }
+        val (ids, total) = engine { searchPort.search(text, page, createdAt) }
         val found = txExecutor.readTx { postReadPort.findPostsByIds(ids) }.associateBy { it.id }
         // A document of a deleted post is skipped here; the indexer removes it.
         val items = ids.distinct().mapNotNull { found[it] }
