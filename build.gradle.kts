@@ -27,6 +27,10 @@ subprojects {
 
     tasks.withType<Test> {
         useJUnitPlatform()
+        // Tests skipped without their server must not count as up to date once it is there. Only whether it is set: URLs hold passwords.
+        for (name in listOf("TEST_DATABASE_URL", "TEST_REDIS_URL", "TEST_AMQP_URL", "TEST_OPENSEARCH_URL")) {
+            inputs.property(name, providers.environmentVariable(name).isPresent)
+        }
         finalizedBy("jacocoTestReport")
     }
 

@@ -6,7 +6,6 @@ import com.matoo.core.support.exception.requireStatus
 import com.matoo.core.util.CoreUtil
 import com.matoo.user.domain.model.terms.Terms
 import com.matoo.user.domain.model.terms.TermsKind
-import java.net.URI
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
@@ -59,6 +58,9 @@ data class TermsDraft(
         /** MySQL's TIMESTAMP, in the Rust services, ends later that month. */
         private val LATEST = Instant.parse("2038-01-01T00:00:00Z")
 
+        // Not java.net.URI, which refuses an internationalized host.
+        private val HTTPS = Regex("https://[^\\s/?#@\\\\:][^\\s/?#@\\\\]*([/?#]\\S*)?", RegexOption.IGNORE_CASE)
+
         private fun text(
             name: String,
             raw: String,
@@ -70,9 +72,7 @@ data class TermsDraft(
         }
 
         // It becomes a link on a public page, so javascript: and the like are refused.
-        private fun isHttps(url: String): Boolean =
-            url.length() <= MAX_URL &&
-                runCatching { URI(url) }.getOrNull()?.let { it.scheme.equals("https", ignoreCase = true) && it.host != null } == true
+        private fun isHttps(url: String): Boolean = url.length() <= MAX_URL && HTTPS.matches(url)
 
         private fun String.length(): Int = codePointCount(0, length)
     }

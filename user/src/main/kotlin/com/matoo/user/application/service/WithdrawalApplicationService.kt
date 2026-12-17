@@ -39,14 +39,16 @@ class WithdrawalApplicationService(
         changes.quietly("member withdrew; sessions not ended") { sessionPort.endAll(userId) }
     }
 
-    /** Withdraws in the database; an infrastructure failure takes the member off the revocation list again. */
+    /** Withdraws in the database; an infrastructure failure takes a member still active off the revocation list again. */
     private suspend fun deleteOrReinstate(userId: IdType): Boolean {
         val result = runCatching { txExecutor.tx { userCommandPort.deleteById(userId) } }
         val failure = result.exceptionOrNull()
         // Only an infrastructure failure undoes the revocation: after a cancellation the commit may have
         // gone through, and a domain refusal keeps the member revoked.
         if (failure is RuntimeException && failure !is CancellationException && failure !is DomainException) {
-            changes.reinstateQuietly(userId, "withdrawal failed")
+            changes.reinstateIfActive(userId, "withdrawal failed") {
+                txExecutor.readTx { userQueryPort.findById(userId) }?.suspended == false
+            }
         }
         return result.getOrThrow()
     }

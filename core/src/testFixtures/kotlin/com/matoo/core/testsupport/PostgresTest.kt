@@ -15,7 +15,7 @@ import java.util.UUID
 /**
  * The whole service on PostgreSQL with its Flyway migrations, for what H2 cannot show: triggers,
  * row locks, partial indexes and native SQL. Skipped unless TEST_DATABASE_URL
- * (`postgres://user:password@host:port/db`) is set; CI always sets it.
+ * (`postgres://user:password@host:port/db`) is set, as the CI workflow does.
  */
 @Target(AnnotationTarget.CLASS)
 @SpringBootTest

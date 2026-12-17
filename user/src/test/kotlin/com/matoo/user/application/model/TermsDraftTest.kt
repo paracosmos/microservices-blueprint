@@ -17,6 +17,15 @@ class TermsDraftTest {
         assertEquals(listOf("2", second, second), listOf(checked.terms.version, checked.terms.effectiveAt, checked.createdAt))
         val longest = draft.copy(content = "가".repeat(50_000), contentUrl = "https://example.com/terms", effectiveAt = second)
         assertEquals("https://example.com/terms", longest.check(now).terms.contentUrl)
+        for (url in listOf("https://예시.한국/약관", "https://my_host.example.com:8443?v=2", "HTTPS://example.com")) {
+            assertEquals(
+                url,
+                draft
+                    .copy(contentUrl = url)
+                    .check(now)
+                    .terms.contentUrl,
+            )
+        }
     }
 
     @Test
@@ -30,6 +39,9 @@ class TermsDraftTest {
             draft.copy(effectiveAt = second.minusSeconds(1)) to "effectiveAt must not be in the past",
             draft.copy(effectiveAt = Instant.parse("2038-01-01T00:00:00Z")) to "effectiveAt must be before 2038",
             draft.copy(contentUrl = "http://example.com") to url,
+            draft.copy(contentUrl = "https://") to url,
+            draft.copy(contentUrl = "https:///terms") to url,
+            draft.copy(contentUrl = "https://example.com/a b") to url,
             draft.copy(contentUrl = "javascript:alert(1)") to url,
             draft.copy(contentUrl = "https://example.com/" + "a".repeat(481)) to url,
         )) {

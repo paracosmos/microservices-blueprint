@@ -19,6 +19,7 @@ import com.matoo.user.application.model.MemberStatus
 import com.matoo.user.application.model.OAuthSigninCommand
 import com.matoo.user.application.port.`in`.UserUseCase
 import com.matoo.user.application.port.out.AdminMemberPort
+import com.matoo.user.application.port.out.SessionPort
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.application.service.AdminMemberApplicationService
@@ -27,9 +28,15 @@ import com.matoo.user.domain.model.provider.ProviderKey
 import com.matoo.user.domain.model.user.LinkOutcome
 import com.matoo.user.domain.model.user.User
 import com.matoo.user.support.RecordingSessions
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -93,10 +100,10 @@ class AdminMemberTest {
     }
 
     private fun service(
-        sessions: RecordingSessions = RecordingSessions(),
+        sessions: SessionPort = RecordingSessions(),
         audit: AuditPort = this.audit,
         tx: TxExecutor = this.tx,
-    ) = AdminMemberApplicationService(port, commands, audit, sessions, MemberChangeLock(sessions), tx)
+    ) = AdminMemberApplicationService(port, commands, audit, sessions, MemberChangeLock(sessions), tx, CoroutineScope(Dispatchers.Default))
 
     private suspend fun status(id: String) = tx.readTx { port.find(id) }?.status
 
@@ -149,7 +156,7 @@ class AdminMemberTest {
             sessions.calls.clear()
             service.unsuspend("root", "kim", reason)
             service.unsuspend("root", "kim", reason)
-            assertEquals(listOf("end", "reinstate"), sessions.calls)
+            assertEquals(listOf("end", "reinstate", "reinstate"), sessions.calls, "a retry repairs a failed reinstate")
             assertEquals("kim", users.signinLocal(signIn)?.userId)
             assertEquals(listOf("root" to "member.unsuspend", "root" to "member.suspend"), actions("kim"))
         }
@@ -247,6 +254,34 @@ class AdminMemberTest {
             assertFailsWith<IllegalStateException> { service(sessions, tx = lossy).suspend("root", "kim", reason) }
             assertEquals(listOf("revoke"), sessions.calls)
             assertEquals(MemberStatus.SUSPENDED, status("kim"))
+        }
+
+    @Test
+    fun `a request dropped during the change still gets its last steps`() =
+        runBlocking {
+            service().suspend("root", "kim", reason)
+            val committed = CompletableDeferred<Unit>()
+            val goOn = CompletableDeferred<Unit>()
+            val slow =
+                object : TxExecutor by tx {
+                    override suspend fun <T> tx(block: () -> T): T =
+                        this@AdminMemberTest.tx.tx(block).also {
+                            committed.complete(Unit)
+                            goOn.await()
+                        }
+                }
+            val reinstated = CompletableDeferred<Unit>()
+            val sessions =
+                object : SessionPort by RecordingSessions() {
+                    override suspend fun reinstateAccess(memberId: String) {
+                        reinstated.complete(Unit)
+                    }
+                }
+            val request = launch { service(sessions, tx = slow).unsuspend("root", "kim", reason) }
+            committed.await()
+            request.cancelAndJoin()
+            goOn.complete(Unit)
+            withTimeout(5_000) { reinstated.await() }
         }
 
     @Test
