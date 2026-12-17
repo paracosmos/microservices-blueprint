@@ -40,6 +40,23 @@ package tree in its own `*.md` (`user/auth/auth.md`, `user/user.md`, `board/boar
 | [docs/deploy-fly.md](docs/deploy-fly.md) | fly.io layout and compromises |
 | [docs/deploy-k8s.md](docs/deploy-k8s.md) | Helm chart and local Kubernetes |
 
+## Choose a deploy target
+
+The settings are the same everywhere, so pick the target that fits you. The
+shared settings are listed once in `.env.prod.sample`; each target adds only
+its own in `deploy/<target>/`. fly.io runs native images by default, the
+others JVM images.
+
+| Target | Cost | You need | Difficulty | Verified end to end |
+| --- | --- | --- | --- | --- |
+| [minikube](docs/deploy-k8s.md) | Free, on your machine | Docker, minikube, kubectl, helm | Medium | Yes |
+| [fly.io](docs/deploy-fly.md) | $1 trial credit for 7 days without a card, $5 a month with one; one machine is $2.19 a month[^fly] | fly.io account, hosted PostgreSQL, Redis and RabbitMQ (free plans) | Easy: fork, one repository secret, one workflow | Yes |
+| [Oracle Cloud, k3s](https://github.com/paracosmos/microservices-blueprint-rust/blob/main/docs/deploy-micro.md) | Free within Always Free[^oracle]: two 1 GB machines and one 10 Mbps load balancer | Oracle account with a card for verification, machines with k3s, a load balancer, a domain | Hard: the machines and the network are set up by hand | Not here: the Rust services run there; the JVM needs more memory than these machines have |
+| AWS | Not worked out | - | - | No: a candidate for later, nothing here supports it yet |
+
+[^fly]: [Free plan](https://docs.fly.io/about/free-plan.md), [pricing](https://docs.fly.io/about/pricing.md) (checked 2026-12-17). Details: [deploy-fly.md](docs/deploy-fly.md).
+[^oracle]: [Always Free resources](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm) (checked 2026-12-17). Oracle may reclaim idle machines.
+
 ## Tech stack
 
 - Java 21, Kotlin 2.5, Spring Boot 4.2 (no Spring Cloud)

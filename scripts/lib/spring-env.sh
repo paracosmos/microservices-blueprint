@@ -1,10 +1,12 @@
 # shellcheck shell=sh
-# Turns the deploy env file (.env.fly or .env.k8s; the same keys as the Rust
+# Turns the deploy env file (.env.prod or .env.k8s; the same keys as the Rust
 # repository) into each service's environment, one KEY=VALUE line each: the
 # Rust services' names (APP__*), plus the keys of features only this
 # repository has (mail, web push, file storage, post search).
 # Sourced by scripts/fly/deploy.sh and scripts/k8s/deploy.sh, which set
 # envfile, prefix (schema names <prefix>_user, <prefix>_board) and root.
+# Which service gets which key unchanged is in .env.prod.sample.
+. "${root:-.}/scripts/lib/env-list.sh"
 
 # Value of key $1 in $envfile (empty if missing), with one pair of
 # surrounding quotes removed as a shell `. .env` would (KEY="v" or KEY='v').
@@ -75,11 +77,11 @@ shared_env() {
   echo "APP__TELEMETRY__SENTRY__DSN=$(val SENTRY_DSN)"
 }
 
-# Copies the keys of $envfile that match $1 (a grep -E pattern), values unquoted.
+# KEY=VALUE lines of the keys of service $1, from $envfile, values unquoted.
 pass() {
-  grep -E "^($1)=" "$envfile" | while IFS= read -r line; do
-    printf '%s=%s\n' "${line%%=*}" "$(printf '%s\n' "${line#*=}" | unquote)"
-  done || true
+  for key in $(env_keys_for "$1"); do
+    printf '%s=%s\n' "$key" "$(val "$key")"
+  done
 }
 
 env_user() {
@@ -92,15 +94,11 @@ env_user() {
   APP__AUTH__JWT__PRIVATE_KEY_PEM=$(val APP__AUTH__JWT__PRIVATE_KEY_PEM)
   [ -n "$APP__AUTH__JWT__PRIVATE_KEY_PEM" ] || eval "$("$root/scripts/gen-jwt-keys.sh" "$root/.keys")"
   printf '%s\n' "APP__AUTH__JWT__PRIVATE_KEY_PEM=$APP__AUTH__JWT__PRIVATE_KEY_PEM"
-  pass 'APP__AUTH__(OAUTH|MFA)__[A-Z_]+'
-  pass 'APP__ADMIN__[A-Z_]+'
-  pass 'APP__(MAIL|RECOVERY|NOTIFICATION)__[A-Z_]+|RESEND_API_KEY|GMAIL_[A-Z_]+|SES_FROM|AWS_SES_[A-Z_]+'
-  pass 'APP__PUSH__(ENABLED|SUBJECT)|VAPID_[A-Z_]+'
+  pass user
 }
 
 env_board() {
   shared_env
   echo "APP__DATABASE__URL=$(with_schema "$(val BOARD_DATABASE_URL)" "${prefix}_board")"
-  pass 'APP__(STORAGE|SEARCH)__[A-Z_]+'
-  pass 'APP__ADMIN__JOB_TOKEN'
+  pass board
 }
