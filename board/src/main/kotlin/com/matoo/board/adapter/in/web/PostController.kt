@@ -81,7 +81,7 @@ class PostController(
         summary = "Search posts",
         description =
             "Best match first, over titles and bodies. q is 1 to 100 characters; size 0 means 20, size <= 100, " +
-                "only the first 1000 results can be paged. 503 when search is off or the engine is down.",
+                "only the first 1000 results can be paged; from/to are inclusive UTC dates. 503 when search is off or the engine is down.",
     )
     @GetMapping("/search")
     suspend fun search(
@@ -89,10 +89,15 @@ class PostController(
         @Parameter(required = true) @RequestParam(defaultValue = "") q: String,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "0") size: Int,
+        @Parameter(schema = Schema(type = "string", format = "date")) @RequestParam(required = false) from: String?,
+        @Parameter(schema = Schema(type = "string", format = "date")) @RequestParam(required = false) to: String?,
     ): PageResponse<PostResponse> {
         // Matching decodes the path; the edge's search rate limit sees it raw, so only the plain spelling is served.
         if (request.path.value() != SEARCH_PATH) throw DomainException(ErrorCode.NOT_FOUND, "Not found")
-        return PageResponse.from(searchUseCase.search(SearchText.parse(q), PageQuery.of(page, size)), PostResponse::from)
+        return PageResponse.from(
+            searchUseCase.search(SearchText.parse(q), PageQuery.of(page, size), DateRange.parse(from, to)),
+            PostResponse::from,
+        )
     }
 
     @Operation(summary = "Get a post", description = "404 when the post does not exist or was deleted.")

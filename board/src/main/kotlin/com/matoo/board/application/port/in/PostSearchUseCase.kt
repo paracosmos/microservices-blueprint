@@ -1,6 +1,7 @@
 package com.matoo.board.application.port.`in`
 
 import com.matoo.board.application.model.PostView
+import com.matoo.core.support.query.DateRange
 import com.matoo.core.support.query.Page
 import com.matoo.core.support.query.PageQuery
 import com.matoo.core.support.query.SearchText
@@ -11,9 +12,10 @@ import com.matoo.core.support.query.SearchText
  * the index.
  */
 fun interface PostSearchUseCase {
-    /** Posts matching [text], best match first; 400 for a page too deep, 503 when search is off or down. */
+    /** Posts created within [createdAt] that match [text], best match first; 400 for a page too deep, 503 when search is off or down. */
     suspend fun search(
         text: SearchText,
         page: PageQuery,
+        createdAt: DateRange,
     ): Page<PostView>
 }

@@ -3,6 +3,7 @@ package com.matoo.board.adapter.out.search
 import com.matoo.board.application.model.PostView
 import com.matoo.board.infrastructure.search.SearchConfig
 import com.matoo.board.infrastructure.search.SearchProperties
+import com.matoo.core.support.query.DateRange
 import com.matoo.core.support.query.PageQuery
 import com.matoo.core.support.query.SearchText
 import kotlinx.coroutines.reactor.awaitSingle
@@ -45,14 +46,38 @@ class OpenSearchAdapterTest {
         id: String,
         title: String,
         content: String,
+        createdAt: String = "2023-11-14T22:13:20Z",
     ) = PostView(
         id = id,
         authorId = "a",
         authorNickname = null,
         title = title,
         content = content,
-        createdAt = Instant.ofEpochMilli(1_700_000_000_000),
+        createdAt = Instant.parse(createdAt),
     )
+
+    /** Two posts on the edges of 14 November 2023 (UTC). */
+    private suspend fun keepsTheDates(
+        index: OpenSearchAdapter,
+        refresh: suspend () -> Unit,
+    ) {
+        index.upsert(
+            listOf(
+                post("t1", "거북이", "느린 거북이", "2023-11-14T00:00:00Z"),
+                post("t2", "거북이", "느린 거북이", "2023-11-15T00:00:00Z"),
+            ),
+        )
+        refresh()
+        for ((from, to, want) in listOf(
+            Triple("2023-11-14", "2023-11-14", listOf("t1")),
+            Triple("2023-11-15", null, listOf("t2")),
+            Triple(null, "2023-11-13", emptyList()),
+            Triple(null, null, listOf("t2", "t1")),
+        )) {
+            val found = index.search(SearchText.parse("거북이"), PageQuery.of(), DateRange.parse(from, to))
+            assertEquals(want to want.size.toLong(), found, "$from $to")
+        }
+    }
 
     /** Runs against a real engine when TEST_OPENSEARCH_URL is set (no credentials), with the standard analyzer. */
     @Test
@@ -88,8 +113,14 @@ class OpenSearchAdapterTest {
             index.upsert(listOf(post("p1", "고양이 사진", "우리 집 고양이 ![사진](https://cdn.example.com/cat.png)"), post("p2", "강아지", "산책")))
             refresh()
             // then
-            assertEquals(listOf("p1") to 1L, index.search(SearchText.parse("고양이"), PageQuery.of()))
-            assertEquals(0L, index.search(SearchText.parse("example"), PageQuery.of()).second, "link targets are not searched")
+            assertEquals(listOf("p1") to 1L, index.search(SearchText.parse("고양이"), PageQuery.of(), DateRange.ALL))
+            assertEquals(
+                0L,
+                index.search(SearchText.parse("example"), PageQuery.of(), DateRange.ALL).second,
+                "link targets are not searched",
+            )
+
+            keepsTheDates(index) { refresh() }
 
             // when: a rebuild keeps a write made while it runs
             val new = index.beginRebuild()
@@ -99,10 +130,10 @@ class OpenSearchAdapterTest {
             index.remove(listOf("p2", "missing"))
             refresh()
             // then
-            val (hits, total) = index.search(SearchText.parse("고양이"), PageQuery.of())
+            val (hits, total) = index.search(SearchText.parse("고양이"), PageQuery.of(), DateRange.ALL)
             assertEquals(2L, total)
             assertTrue("p3" in hits)
-            assertEquals(0L, index.search(SearchText.parse("강아지"), PageQuery.of()).second)
+            assertEquals(0L, index.search(SearchText.parse("강아지"), PageQuery.of(), DateRange.ALL).second)
             assertTrue("\"$new\"" in get("_alias/$name") && "\"$new\"" in get("_alias/$name-write"))
             assertFalse("\"$name-1\"" in get("_cat/indices/$name-*?format=json"), "the old index is deleted")
 
