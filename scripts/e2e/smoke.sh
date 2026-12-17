@@ -152,6 +152,7 @@ if [ -n "${SMOKE_ADMIN_EMAIL:-}" ] && [ -n "${SMOKE_ADMIN_PASSWORD:-}" ]; then
   check "admin shows it again" 204 "$(admin_status -X POST "$posts/$post_id/unhide" -d '{"reason":"smoke"}')"
   check "the post is back" 200 "$(status "$edge/api/v1/posts/$post_id")"
   check "admin removes it" 204 "$(admin_status -X DELETE "$posts/$post_id")"
+  check "admin lists files" 200 "$(admin_status "$edge/api/v1/admin/files")"
   check "the removal is in the content audit log" "$sub" \
     "$(as_admin "$edge/api/v1/admin/audit/content?action=post.delete&targetId=$post_id" | jq -r '.items[0].detail.authorId' 2>/dev/null)"
 else

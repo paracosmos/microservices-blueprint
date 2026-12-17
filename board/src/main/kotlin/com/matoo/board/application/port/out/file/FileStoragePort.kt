@@ -6,6 +6,9 @@ import com.matoo.board.domain.model.StorageProvider
 
 /** Object storage for uploaded files; the client uploads the bytes itself with [signUpload]. */
 interface FileStoragePort {
+    /** False while file storage is off; every call to the store then fails. */
+    val enabled: Boolean get() = true
+
     fun provider(): StorageProvider
 
     /** Removes the object; removing a missing object is not an error. */
