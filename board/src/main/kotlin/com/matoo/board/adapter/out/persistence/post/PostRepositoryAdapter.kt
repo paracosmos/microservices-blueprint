@@ -4,7 +4,6 @@ import com.matoo.board.application.port.out.PostCommandPort
 import com.matoo.board.application.port.out.PostLoadPort
 import com.matoo.board.domain.model.Post
 import com.matoo.core.constant.IdType
-import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Component
 
 @Component("postRepositoryAdapter")
@@ -19,7 +18,9 @@ class PostRepositoryAdapter(
         return postMapper.toDomain(saved)
     }
 
-    override fun findById(id: IdType): Post? = postJpaRepository.findByIdOrNull(id)?.let { postMapper.toDomain(it) }
+    override fun findById(id: IdType): Post? = postJpaRepository.findByPostIdAndHiddenAtIsNull(id)?.let { postMapper.toDomain(it) }
+
+    override fun lock(id: IdType): Post? = postJpaRepository.lockVisible(id)?.let { postMapper.toDomain(it) }
 
     // Soft-deletes the post only; the services remove its comments in the same transaction.
     override fun deleteById(id: IdType): Boolean = postJpaRepository.softDeleteById(id) > 0

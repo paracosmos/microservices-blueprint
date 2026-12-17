@@ -11,12 +11,12 @@ import com.matoo.core.support.query.Sort
 
 /**
  * Query side: views for the post and comment pages and for search, each with its author's current
- * nickname from the author copy. Deleted rows are never returned, and a deleted post hides its comments.
+ * nickname from the author copy. Deleted rows and hidden posts are never returned, and neither are their comments.
  */
 interface PostReadPort {
     fun findPost(postId: IdType): PostView?
 
-    /** Whether the post exists and is not deleted. */
+    /** Whether the post is live: neither deleted nor hidden. */
     fun postExists(postId: IdType): Boolean
 
     fun findPosts(

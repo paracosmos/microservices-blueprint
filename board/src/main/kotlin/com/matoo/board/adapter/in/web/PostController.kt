@@ -100,7 +100,7 @@ class PostController(
         )
     }
 
-    @Operation(summary = "Get a post", description = "404 when the post does not exist or was deleted.")
+    @Operation(summary = "Get a post", description = "404 when the post does not exist, was deleted or is hidden.")
     @GetMapping("/{postId}")
     suspend fun get(
         @PathVariable postId: String,

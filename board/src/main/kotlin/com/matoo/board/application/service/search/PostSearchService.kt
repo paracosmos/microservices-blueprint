@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Post search: the engine decides which posts match and in what order; the posts are read from the
- * database, so a stale document never shows a deleted post. The indexer reads the current state for
+ * database, so a stale document never shows a deleted or hidden post. The indexer reads the current state for
  * every event, so a redelivered one writes the current state.
  */
 @Service
@@ -44,7 +44,7 @@ class PostSearchService(
         }
         val (ids, total) = engine { searchPort.search(text, page, createdAt) }
         val found = txExecutor.readTx { postReadPort.findPostsByIds(ids) }.associateBy { it.id }
-        // A document of a deleted post is skipped here; the indexer removes it.
+        // A document of a deleted or hidden post is skipped here; the indexer removes it.
         val items = ids.distinct().mapNotNull { found[it] }
         return Page(items, page, total)
     }

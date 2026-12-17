@@ -48,6 +48,8 @@ class CommentServiceOutboxTest {
     private fun posts(post: Post?) =
         object : PostLoadPort {
             override fun findById(id: IdType): Post? = post
+
+            override fun lock(id: IdType): Post? = post
         }
 
     @Test

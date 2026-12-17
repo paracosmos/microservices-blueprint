@@ -1,10 +1,49 @@
 package com.matoo.board.application.port.`in`
 
-/** Command side: moderation by administrators; callers must have checked the admin role, a withdrawn admin is refused here. */
-fun interface AdminPostUseCase {
-    /** Removes any post with its comments; returns its author's id for the audit log. 404 when missing. */
-    suspend fun remove(
-        postId: String,
+import com.matoo.board.application.model.AdminPost
+import com.matoo.board.application.model.AdminPostSummary
+import com.matoo.board.application.model.PostFilter
+import com.matoo.board.application.model.PostSort
+import com.matoo.core.audit.Reason
+import com.matoo.core.support.query.Page
+import com.matoo.core.support.query.PageQuery
+import com.matoo.core.support.query.Sort
+
+/**
+ * Moderation of posts. Callers must have checked the admin role; a withdrawn or suspended admin is
+ * refused here. Each change is written with its audit entry; 404 for a missing or deleted post.
+ */
+interface AdminPostUseCase {
+    suspend fun search(
         adminId: String,
-    ): String
+        filter: PostFilter,
+        page: PageQuery,
+        sort: Sort<PostSort>,
+    ): Page<AdminPostSummary>
+
+    /** Deleted posts included. */
+    suspend fun get(
+        adminId: String,
+        postId: String,
+    ): AdminPost
+
+    /** Takes the post off every public page and the search index. Nothing changes when it is hidden already. */
+    suspend fun hide(
+        adminId: String,
+        postId: String,
+        reason: Reason,
+    )
+
+    /** Undoes [hide]. Nothing changes when the post is visible. */
+    suspend fun unhide(
+        adminId: String,
+        postId: String,
+        reason: Reason,
+    )
+
+    /** Removes the post with its comments. */
+    suspend fun remove(
+        adminId: String,
+        postId: String,
+    )
 }

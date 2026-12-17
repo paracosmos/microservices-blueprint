@@ -30,6 +30,9 @@ open class PostEntity(
     var updatedAt: Instant? = null,
     @Column(name = "deleted_at")
     var deletedAt: Instant? = null,
+    /** Set only by [AdminPostPersistenceAdapter], so saving a stale entity cannot show a hidden post. */
+    @Column(name = "hidden_at", insertable = false, updatable = false)
+    var hiddenAt: Instant? = null,
 ) {
     @PrePersist
     fun onCreate() {

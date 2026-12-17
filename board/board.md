@@ -15,10 +15,12 @@ com.matoo.board
 │   │   ├─ scheduler
 │   │   │   └─ PendingFileSweepRunner.kt
 │   │   └─ web
+│   │       ├─ AdminContentAuditController.kt
 │   │       ├─ AdminPostController.kt
 │   │       ├─ BoardFileController.kt
 │   │       ├─ PostController.kt
 │   │       └─ dto
+│   │           ├─ AdminPostResponses.kt
 │   │           ├─ BoardResponses.kt
 │   │           ├─ CommentCreateRequest.kt
 │   │           └─ PostCreateRequest.kt
@@ -47,6 +49,7 @@ com.matoo.board
 │       │   │   └─ FilePersistenceAdapter.kt
 │       │   ├─ outbox
 │       │   └─ post
+│       │       ├─ AdminPostPersistenceAdapter.kt
 │       │       ├─ PostEntity.kt
 │       │       ├─ PostJpaRepository.kt
 │       │       ├─ PostMapper.kt
@@ -63,6 +66,7 @@ com.matoo.board
 │
 ├─ application
 │   ├─ model
+│   │   ├─ AdminPost.kt
 │   │   ├─ AuthorSnapshot.kt
 │   │   ├─ FileInfo.kt
 │   │   ├─ InvalidSnapshotException.kt
@@ -78,11 +82,13 @@ com.matoo.board
 │   │   │   ├─ AuthorUseCase.kt
 │   │   │   ├─ BoardQueryUseCase.kt
 │   │   │   ├─ CommentUseCase.kt
+│   │   │   ├─ ContentAuditUseCase.kt
 │   │   │   ├─ FileUseCase.kt
 │   │   │   ├─ PostIndexUseCase.kt
 │   │   │   ├─ PostSearchUseCase.kt
 │   │   │   └─ PostUseCase.kt
 │   │   └─ out
+│   │       ├─ AdminPostPort.kt
 │   │       ├─ AuthorProfilePort.kt
 │   │       ├─ CommentCommandPort.kt
 │   │       ├─ MemberPort.kt
@@ -97,6 +103,7 @@ com.matoo.board
 │   └─ service
 │       ├─ AuthorService.kt
 │       ├─ BoardQueryService.kt
+│       ├─ ContentAuditService.kt
 │       ├─ comment
 │       │   └─ CommentService.kt
 │       ├─ file
