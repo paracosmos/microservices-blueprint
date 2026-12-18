@@ -53,6 +53,14 @@ class BoardQueryServiceTest {
 
         override fun findPostsByIds(ids: Collection<IdType>): List<PostView> = listOfNotNull(post).filter { it.id in ids }
 
+        var likedAsked: Collection<IdType>? = null
+
+        // Liked posts are those whose id starts with p.
+        override fun findLikedPostIds(
+            userId: IdType,
+            postIds: Collection<IdType>,
+        ): List<IdType> = postIds.filter { it.startsWith("p") }.reversed().also { likedAsked = postIds.toList() }
+
         override fun findPostsAfter(
             after: IdType?,
             limit: Int,
@@ -67,7 +75,8 @@ class BoardQueryServiceTest {
         override fun countComments(postId: IdType): Long = 3
     }
 
-    private val post = PostView(id = "p-1", authorId = "u-1", authorNickname = null, title = "t", content = "c", createdAt = Instant.EPOCH)
+    private val post =
+        PostView(id = "p-1", authorId = "u-1", authorNickname = null, title = "t", content = "c", createdAt = Instant.EPOCH, likeCount = 0)
 
     @Test
     fun `a page carries its number, its size and the total of the same range`() =
@@ -105,6 +114,24 @@ class BoardQueryServiceTest {
 
             assertEquals(5, page.size)
             assertEquals(3L, page.totalElements)
+        }
+
+    @Test
+    fun `liked posts keep the asked order, each once, and the query is bounded`() =
+        runBlocking {
+            val reads = Reads(post)
+            val service = BoardQueryService(reads, tx)
+
+            assertEquals(listOf("p2", "p1"), service.likedPosts("u", listOf("p2", "x", "", "p1", "p2")))
+            assertEquals(listOf("p2", "x", "p1"), reads.likedAsked, "duplicates and empty ids are not asked")
+            for (empty in listOf(emptyList(), listOf(""), listOf("", ""))) {
+                val refused = assertThrows<DomainException> { runBlocking { service.likedPosts("u", empty) } }
+                assertEquals(ErrorCode.BAD_REQUEST, refused.errorCode, empty.toString())
+            }
+            val fifty = (1..50).map { "p$it" }
+            assertEquals(50, service.likedPosts("u", fifty + fifty).size, "50 different ids, each twice")
+            val refused = assertThrows<DomainException> { runBlocking { service.likedPosts("u", fifty + "p51") } }
+            assertEquals(ErrorCode.BAD_REQUEST to "postIds may name at most 50 posts", refused.errorCode to refused.message)
         }
 
     private companion object {

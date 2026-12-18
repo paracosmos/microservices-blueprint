@@ -31,7 +31,8 @@ import kotlin.test.assertNull
 /** HTTP shape of the posts API: status codes, JSON field names and epoch-ms times. */
 class PostControllerTest {
     private val at = Instant.ofEpochMilli(1_700_000_000_000)
-    private val post = PostView(id = "p-1", authorId = "u-1", authorNickname = "kim", title = "t", content = "c", createdAt = at)
+    private val post =
+        PostView(id = "p-1", authorId = "u-1", authorNickname = "kim", title = "t", content = "c", createdAt = at, likeCount = 3)
 
     // What the query side returns; the fake commands write here, as the shared database would.
     private val views = mutableMapOf(post.id to post)
@@ -56,6 +57,11 @@ class PostControllerTest {
             override suspend fun getPost(postId: String): PostView = views.getValue(postId)
 
             override suspend fun getComment(commentId: String): CommentView = commentViews.getValue(commentId)
+
+            override suspend fun likedPosts(
+                userId: String,
+                postIds: List<String>,
+            ): List<String> = emptyList()
 
             override suspend fun listComments(
                 postId: String,
@@ -173,6 +179,8 @@ class PostControllerTest {
         views[post.id] = post.copy(authorNickname = "lee")
         val after = read("/api/v1/posts/p-1", member = false).first.eTag
         assertNotEquals(before, after, "a new nickname is a new representation")
+        views[post.id] = post.copy(authorNickname = "lee", likeCount = 4)
+        assertNotEquals(after, read("/api/v1/posts/p-1", member = false).first.eTag, "a new like count is a new representation")
     }
 
     @Test
@@ -192,6 +200,8 @@ class PostControllerTest {
             .isEqualTo("kim")
             .jsonPath("$.items[0].createdAt")
             .isEqualTo(1_700_000_000_000)
+            .jsonPath("$.items[0].likeCount")
+            .isEqualTo(3)
             .jsonPath("$.page")
             .isEqualTo(0)
             .jsonPath("$.size")
@@ -284,6 +294,8 @@ class PostControllerTest {
             .expectBody()
             .jsonPath("$.title")
             .isEqualTo("t")
+            .jsonPath("$.likeCount")
+            .isEqualTo(3)
         client
             .get()
             .uri("/api/v1/posts/p-1/comments")
@@ -429,6 +441,8 @@ class PostControllerTest {
             .isEqualTo("hello")
             .jsonPath("$.items[0].authorNickname")
             .isEqualTo("kim")
+            .jsonPath("$.items[0].likeCount")
+            .isEqualTo(3)
             .jsonPath("$.size")
             .isEqualTo(5)
     }

@@ -18,8 +18,9 @@ import java.security.MessageDigest
 import java.util.Base64
 
 /**
- * Caching headers and 304 for the public post reads (RFC 9111, RFC 9110 conditional requests), as the Rust services.
- * Anonymous answers are public for a short while, members' are private and revalidated; the body never depends on the caller.
+ * Caching headers and 304 for the public post reads and a member's likes (RFC 9111, RFC 9110 conditional requests), as the
+ * Rust services. Anonymous answers are public for a short while, members' are private and revalidated; a post read's body
+ * never depends on the caller.
  */
 @Component
 class PostCacheFilter : WebFilter {
@@ -86,10 +87,11 @@ class PostCacheFilter : WebFilter {
 
         private const val VARY = "Authorization"
         private const val POSTS = "/api/v1/posts"
+        private const val ME_LIKES = "/api/v1/me/likes"
         private const val ETAG_BYTES = 16
         private val READ = Regex("""^$POSTS(/[^/]+(/comments)?)?$""")
 
-        private fun isPostRead(path: String) = path != "$POSTS/search" && READ.matches(path)
+        private fun isPostRead(path: String) = path == ME_LIKES || (path != "$POSTS/search" && READ.matches(path))
 
         // Weak, since equal content does not promise equal bytes (RFC 9110 8.8.1).
         private fun etag(body: DataBuffer): String {

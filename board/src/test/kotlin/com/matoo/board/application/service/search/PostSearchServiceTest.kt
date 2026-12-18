@@ -59,6 +59,11 @@ class PostSearchServiceTest {
 
         override fun findPostsByIds(ids: Collection<IdType>): List<PostView> = ids.mapNotNull { posts[it] }
 
+        override fun findLikedPostIds(
+            userId: IdType,
+            postIds: Collection<IdType>,
+        ): List<IdType> = emptyList()
+
         override fun findPostsAfter(
             after: IdType?,
             limit: Int,
@@ -122,7 +127,7 @@ class PostSearchServiceTest {
     }
 
     private fun post(id: String) =
-        PostView(id = id, authorId = "u-1", authorNickname = null, title = "t $id", content = "c", createdAt = Instant.EPOCH)
+        PostView(id = id, authorId = "u-1", authorNickname = null, title = "t $id", content = "c", createdAt = Instant.EPOCH, likeCount = 0)
 
     @Test
     fun `results come from the database in engine order and a gone post is skipped, not removed`() =

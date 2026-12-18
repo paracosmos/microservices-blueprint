@@ -4,6 +4,7 @@ import com.matoo.board.application.model.AuthorSnapshot
 import com.matoo.board.application.model.InvalidSnapshotException
 import com.matoo.board.application.port.`in`.AuthorUseCase
 import com.matoo.board.application.port.out.AuthorProfilePort
+import com.matoo.board.application.port.out.PostLikePort
 import com.matoo.core.support.transaction.TxExecutor
 import com.matoo.user.contracts.MemberStatus
 import org.springframework.stereotype.Service
@@ -11,6 +12,7 @@ import org.springframework.stereotype.Service
 @Service
 class AuthorService(
     private val authorProfilePort: AuthorProfilePort,
+    private val postLikePort: PostLikePort,
     private val txExecutor: TxExecutor,
 ) : AuthorUseCase {
     companion object {
@@ -20,7 +22,20 @@ class AuthorService(
 
     override suspend fun apply(snapshot: AuthorSnapshot): Boolean {
         invalidReason(snapshot)?.let { throw InvalidSnapshotException(it) }
-        return txExecutor.tx { authorProfilePort.apply(snapshot) }
+        val stored = txExecutor.tx { authorProfilePort.apply(snapshot) }
+        // On every delivery, not only the first: a failed cleanup is retried with the same event.
+        if (snapshot.status == MemberStatus.DELETED) forgetLikes(snapshot.userId)
+        return stored
+    }
+
+    /**
+     * One short transaction per like, in post id order so two cleanups lock posts in the same order. A like already
+     * gone is not uncounted again, so a repeated cleanup is harmless.
+     */
+    private suspend fun forgetLikes(userId: String) {
+        for (postId in txExecutor.readTx { postLikePort.likedBy(userId) }) {
+            txExecutor.tx { if (postLikePort.remove(postId, userId)) postLikePort.countDown(postId) }
+        }
     }
 
     private fun invalidReason(snapshot: AuthorSnapshot): String? {

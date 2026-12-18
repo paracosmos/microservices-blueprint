@@ -16,10 +16,20 @@ data class PostResponse(
     val title: String,
     val content: String,
     val createdAt: Long,
+    @field:Schema(description = "Members who like the post; guests may see a value up to about a minute old (shared cache)")
+    val likeCount: Long,
 ) {
     companion object {
         fun from(post: PostView) =
-            PostResponse(post.id, post.authorId, post.authorNickname, post.title, post.content, post.createdAt.toEpochMilli())
+            PostResponse(
+                post.id,
+                post.authorId,
+                post.authorNickname,
+                post.title,
+                post.content,
+                post.createdAt.toEpochMilli(),
+                post.likeCount,
+            )
     }
 }
 
@@ -37,3 +47,9 @@ data class CommentResponse(
             CommentResponse(comment.id, comment.authorId, comment.authorNickname, comment.body, comment.createdAt.toEpochMilli())
     }
 }
+
+@Schema(description = "The asked posts the member likes")
+data class LikedPostsResponse(
+    @field:Schema(description = "In the order asked; missing, hidden and deleted posts are left out")
+    val postIds: List<String>,
+)

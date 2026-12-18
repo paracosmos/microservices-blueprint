@@ -474,7 +474,22 @@ curl -s "localhost:8080/api/v1/posts/search?q=고양이" | jq '.totalElements, .
 
 ### 3-9. Post caching (HTTP)
 
-`GET /api/v1/posts`, `GET /api/v1/posts/{id}` and `GET /api/v1/posts/{id}/comments` answer `200` with a weak `ETag` (`W/"<first 16 bytes of the body's SHA-256, base64url>"`) and `Vary: Authorization`; a request whose `If-None-Match` matches (or is `*`) gets `304` without a body (`PostCacheFilter`, the same rules as the Rust services). Anonymous reads are `Cache-Control: public, max-age=30, stale-while-revalidate=30`, so a shared cache may keep them; a member's (with `x-user-id`) are `private, no-cache` and revalidated on every use, so members read their own writes. The body never depends on the caller. An anonymous reader can see a post, comment, nickname or an admin's hide or removal up to 60 seconds late (bounded staleness). Search, admin reads, `HEAD`, errors, writes and answers of unknown size or over 8 MiB carry no caching headers. There is no server-side cache until the load is measured.
+`GET /api/v1/posts`, `GET /api/v1/posts/{id}` and `GET /api/v1/posts/{id}/comments` answer `200` with a weak `ETag` (`W/"<first 16 bytes of the body's SHA-256, base64url>"`) and `Vary: Authorization`; a request whose `If-None-Match` matches (or is `*`) gets `304` without a body (`PostCacheFilter`, the same rules as the Rust services). Anonymous reads are `Cache-Control: public, max-age=30, stale-while-revalidate=30`, so a shared cache may keep them; a member's (with `x-user-id`) are `private, no-cache` and revalidated on every use, so members read their own writes. The body never depends on the caller. `GET /api/v1/me/likes` gets the member's headers too (3-10). An anonymous reader can see a post, comment, nickname or an admin's hide or removal up to 60 seconds late (bounded staleness). Search, admin reads, `HEAD`, errors, writes and answers of unknown size or over 8 MiB carry no caching headers. There is no server-side cache until the load is measured.
+
+### 3-10. Post likes
+
+A member likes a post with `PUT /api/v1/posts/{id}/like` and takes it back with `DELETE`; both answer `204` and repeating one changes nothing. Posts, the list and search results carry `likeCount`; `GET /api/v1/me/likes?postIds=<id>,<id>` (at most 50) answers which of them the member likes, in the order asked, privately (`Cache-Control: private, no-cache`). The API is the same as the Rust services'.
+
+```sh
+curl -si -X PUT "localhost:8080/api/v1/posts/$POST/like" -H "Authorization: Bearer $AT" | head -1   # 204
+curl -s "localhost:8080/api/v1/me/likes?postIds=$POST" -H "Authorization: Bearer $AT"              # {"postIds":["..."]}
+curl -s "localhost:8080/api/v1/posts/$POST" | jq .likeCount
+```
+
+- **Storage**: a row per like in `post_likes` (deleted when taken back) and the count in `posts.like_count`, changed in the same transaction by `like_count = like_count + 1` (or `- 1`) only when a row was added (or removed). A like is not a post change: no event, no new `updated_at`, no reindexing. `PostEntity` maps the count read-only, so saving a post never writes it.
+- **Busy posts** (hot row): every like of a post updates the same row. A like waits at most 500 ms for that row's lock (`SET LOCAL lock_timeout`), then answers `503` with `Retry-After: 1` and adds 1 to `board_like_lock_timeouts_total` on `/actuator/prometheus`. A `503` without `Retry-After` means the member check (Redis) did not answer. The edge limits likes to 30 a minute per client (`services.board.routes.like.perMinute` on Kubernetes), each Envoy replica on its own.
+- **Compromise**: a guest can see a count up to 60 seconds old (3-9).
+- **Purged members**: when board receives a member's `deleted` event (3-7), it removes that member's likes and lowers the counts, one post at a time; a redelivered event removes nothing twice. A withdrawn member who can still restore keeps them.
 
 ## 4. Images
 

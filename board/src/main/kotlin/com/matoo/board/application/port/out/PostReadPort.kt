@@ -40,6 +40,12 @@ interface PostReadPort {
     /** The live posts among [ids], in any order. */
     fun findPostsByIds(ids: Collection<IdType>): List<PostView>
 
+    /** The live posts among [postIds] that [userId] likes, in any order. */
+    fun findLikedPostIds(
+        userId: IdType,
+        postIds: Collection<IdType>,
+    ): List<IdType>
+
     /** Live posts with an id after [after], in id order (keyset paging for the search index). */
     fun findPostsAfter(
         after: IdType?,

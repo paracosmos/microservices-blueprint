@@ -20,6 +20,7 @@ com.matoo.board
 │   │       ├─ AdminFileController.kt
 │   │       ├─ AdminPostController.kt
 │   │       ├─ BoardFileController.kt
+│   │       ├─ LikeController.kt
 │   │       ├─ PostCacheFilter.kt
 │   │       ├─ PostController.kt
 │   │       └─ dto
@@ -54,6 +55,10 @@ com.matoo.board
 │       │   │   ├─ FileJpaRepository.kt
 │       │   │   ├─ FileMapper.kt
 │       │   │   └─ FilePersistenceAdapter.kt
+│       │   ├─ like
+│       │   │   ├─ PostLikeEntity.kt
+│       │   │   ├─ PostLikeJpaRepository.kt
+│       │   │   └─ PostLikePersistenceAdapter.kt
 │       │   ├─ outbox
 │       │   └─ post
 │       │       ├─ AdminPostPersistenceAdapter.kt
@@ -97,6 +102,7 @@ com.matoo.board
 │   │   │   ├─ ContentAuditUseCase.kt
 │   │   │   ├─ FileUseCase.kt
 │   │   │   ├─ PostIndexUseCase.kt
+│   │   │   ├─ PostLikeUseCase.kt
 │   │   │   ├─ PostSearchUseCase.kt
 │   │   │   └─ PostUseCase.kt
 │   │   └─ out
@@ -107,6 +113,7 @@ com.matoo.board
 │   │       ├─ CommentLoadPort.kt
 │   │       ├─ MemberPort.kt
 │   │       ├─ PostCommandPort.kt
+│   │       ├─ PostLikePort.kt
 │   │       ├─ PostLoadPort.kt
 │   │       ├─ PostReadPort.kt
 │   │       ├─ PostSearchPort.kt
@@ -129,6 +136,7 @@ com.matoo.board
 │       ├─ post
 │       │   ├─ AdminPostService.kt
 │       │   ├─ PostEvents.kt
+│       │   ├─ PostLikeService.kt
 │       │   └─ PostService.kt
 │       └─ search
 │           └─ PostSearchService.kt
