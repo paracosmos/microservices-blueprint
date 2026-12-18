@@ -52,6 +52,7 @@ Paths are relative to the repository root. Source paths are shortened: `board/â€
 | Idempotent consumer[^msio-idem] | Author copy: `AuthorProfilePort.apply` (implemented in `AuthorProfilePersistenceAdapter`) stores a snapshot only if its `version` is newer. Notifications: `CommentNotificationApplicationService` claims each comment once through `NotificationDedupPort` before sending | Two techniques: a version check, and a claimed key |
 | Event-carried state transfer[^fowler-ed] | `MemberChangedEvent` carries the whole public snapshot; board keeps a copy | Eventually consistent |
 | Event notification[^fowler-ed] | `PostChangedEvent` carries only the post id; the reader loads the current state | |
+| Circuit breaker[^breaker] | `board/â€¦/infrastructure/search/SearchBreaker.kt` (resilience4j), used by `OpenSearchAdapter` for searches only | Count-based. A refused search answers 503 with `Retry-After` without calling the engine; the metric names match the Rust repository's own breaker (`crates/core/src/breaker.rs`). Only search has one; the reason is in [runbook.md](runbook.md) ("Circuit breaker") |
 
 ## 4. Design patterns
 
@@ -118,7 +119,7 @@ Each item gives the standard, why the code differs, what it does, and what to ta
 
 These are left out on purpose. Add one when a feature needs it, not to demonstrate it.
 
-Separately, the `Idempotency-Key` header for HTTP, feature flags and the search circuit breaker exist only in the Rust repository (`crates/core/src/idempotency.rs`, `crates/core/src/flags.rs`, `crates/core/src/breaker.rs`).
+Separately, the `Idempotency-Key` header for HTTP and feature flags exist only in the Rust repository (`crates/core/src/idempotency.rs`, `crates/core/src/flags.rs`).
 
 [^evans]: Eric Evans, *Domain-Driven Design: Tackling Complexity in the Heart of Software*, Addison-Wesley, 2003. Part II (building blocks), Part IV (strategic design).
 [^vernon]: Vaughn Vernon, *Implementing Domain-Driven Design*, Addison-Wesley, 2013. Chapters 5 (entities), 8 (domain events), 10 (aggregates).
@@ -129,5 +130,6 @@ Separately, the `Idempotency-Key` header for HTTP, feature flags and the search 
 [^cqrs]: Martin Fowler, "CQRS", 2011. <https://martinfowler.com/bliki/CQRS.html>
 [^msio-outbox]: Chris Richardson, "Pattern: Transactional outbox", microservices.io. <https://microservices.io/patterns/data/transactional-outbox.html>
 [^msio-idem]: Chris Richardson, "Pattern: Idempotent Consumer", microservices.io. <https://microservices.io/patterns/communication-style/idempotent-consumer.html>
+[^breaker]: Martin Fowler, "CircuitBreaker", 2014. <https://martinfowler.com/bliki/CircuitBreaker.html>; Michael Nygard, *Release It!*, Pragmatic Bookshelf, 2007.
 [^guru]: Refactoring.Guru, "Design Patterns" (Adapter, Strategy, Decorator). <https://refactoring.guru/design-patterns>
 [^factory]: Refactoring.Guru, "Factory Comparison" (simple factory, creation method, static creation method, Factory Method). <https://refactoring.guru/design-patterns/factory-comparison>
