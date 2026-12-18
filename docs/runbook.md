@@ -471,6 +471,10 @@ curl -s "localhost:8080/api/v1/posts/search?q=고양이" | jq '.totalElements, .
 - **Analyzer** (`APP__SEARCH__ANALYZER`): `nori` splits Korean into morphemes (the `analysis-nori` plugin; the compose image installs it, Amazon OpenSearch Service includes it). `icu` splits on word boundaries (the `analysis-icu` plugin) for hosts without nori, such as Aiven's free plan; a compromise: particles stay attached, so `고양이를` does not match `고양이`. `standard` needs no plugin and matches overlapping two-character pieces of Korean text. Changing it needs a rebuild.
 - **Hosting**: any OpenSearch 2 or 3, or Elasticsearch 7.10 or later, reached with `https://user:password@host:port`. Amazon OpenSearch Service works with fine-grained access control (a master user, basic auth); IAM request signing would be another adapter behind the same port (`PostSearchPort`). Aiven's free plan: copy the Service URI into `APP__SEARCH__URL` and use `icu`; limits are 4 GB RAM, 20 GB disk, 50 connections and 2 shards, and a service without activity is powered off after a notice mail (power it on in the console, then rebuild).
 
+### 3-9. Post caching (HTTP)
+
+`GET /api/v1/posts`, `GET /api/v1/posts/{id}` and `GET /api/v1/posts/{id}/comments` answer `200` with a weak `ETag` (`W/"<first 16 bytes of the body's SHA-256, base64url>"`) and `Vary: Authorization`; a request whose `If-None-Match` matches (or is `*`) gets `304` without a body (`PostCacheFilter`, the same rules as the Rust services). Anonymous reads are `Cache-Control: public, max-age=30, stale-while-revalidate=30`, so a shared cache may keep them; a member's (with `x-user-id`) are `private, no-cache` and revalidated on every use, so members read their own writes. The body never depends on the caller. An anonymous reader can see a post, comment, nickname or an admin's hide or removal up to 60 seconds late (bounded staleness). Search, admin reads, `HEAD`, errors, writes and answers of unknown size or over 8 MiB carry no caching headers. There is no server-side cache until the load is measured.
+
 ## 4. Images
 
 ```sh
