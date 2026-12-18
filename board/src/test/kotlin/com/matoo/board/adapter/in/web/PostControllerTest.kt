@@ -17,11 +17,14 @@ import com.matoo.core.support.query.Page
 import com.matoo.core.support.query.PageQuery
 import com.matoo.core.support.query.SearchText
 import com.matoo.core.support.query.Sort
+import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.test.web.reactive.server.WebTestClient
 import java.time.Instant
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 
 /** HTTP shape of the posts API: status codes, JSON field names and epoch-ms times. */
@@ -134,7 +137,40 @@ class PostControllerTest {
         WebTestClient
             .bindToController(PostController(queries, posts, comments, search))
             .controllerAdvice(GlobalExceptionHandler())
+            .webFilter<WebTestClient.ControllerSpec>(PostCacheFilter())
             .build()
+
+    private fun read(
+        uri: String,
+        member: Boolean,
+    ): Pair<HttpHeaders, ByteArray?> {
+        val request = client.get().uri(uri)
+        if (member) request.header(TraceConstants.HEADER_USER_ID, "u-9")
+        val result =
+            request
+                .exchange()
+                .expectStatus()
+                .isOk
+                .expectBody()
+                .returnResult()
+        return result.responseHeaders to result.responseBody
+    }
+
+    @Test
+    fun `reads answer members and guests alike and a new nickname changes the etag`() {
+        for (uri in listOf("/api/v1/posts", "/api/v1/posts/p-1", "/api/v1/posts/p-1/comments")) {
+            val (guest, guestBody) = read(uri, member = false)
+            val (member, memberBody) = read(uri, member = true)
+            assertContentEquals(guestBody, memberBody, "$uri: the body never depends on the caller")
+            assertEquals(guest.eTag, member.eTag, uri)
+            assertEquals(PostCacheFilter.ANONYMOUS, guest.cacheControl, uri)
+            assertEquals(PostCacheFilter.MEMBER, member.cacheControl, uri)
+        }
+        val before = read("/api/v1/posts/p-1", member = false).first.eTag
+        views[post.id] = post.copy(authorNickname = "lee")
+        val after = read("/api/v1/posts/p-1", member = false).first.eTag
+        assertNotEquals(before, after, "a new nickname is a new representation")
+    }
 
     @Test
     fun `list is a page of posts with author and epoch-ms time`() {

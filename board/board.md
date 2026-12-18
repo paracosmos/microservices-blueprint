@@ -20,6 +20,7 @@ com.matoo.board
 │   │       ├─ AdminFileController.kt
 │   │       ├─ AdminPostController.kt
 │   │       ├─ BoardFileController.kt
+│   │       ├─ PostCacheFilter.kt
 │   │       ├─ PostController.kt
 │   │       └─ dto
 │   │           ├─ AdminCommentResponse.kt
