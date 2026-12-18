@@ -1,0 +1,32 @@
+# Unit tests of the chart's SLO alerts (scripts/ci/check-slo-rules.sh).
+rule_files: [slo-rules.yaml]
+evaluation_interval: 1m
+tests:
+  # user: 10% of API requests fail. board: 1% fail. /actuator is not counted.
+  - interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_count{job="user",uri="/api/v1/posts",status="200"}'
+        values: '0+90x120'
+      - series: 'http_server_requests_seconds_count{job="user",uri="/api/v1/posts",status="500"}'
+        values: '0+10x120'
+      - series: 'http_server_requests_seconds_count{job="board",uri="/actuator/prometheus",status="500"}'
+        values: '0+1000x120'
+      - series: 'http_server_requests_seconds_count{job="board",uri="/api/v1/posts",status="200"}'
+        values: '0+99x120'
+      - series: 'http_server_requests_seconds_count{job="board",uri="/api/v1/posts",status="500"}'
+        values: '0+1x120'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: MatooAvailabilityBudgetBurnFast
+        exp_alerts:
+          - exp_labels: { severity: page, job: user }
+            exp_annotations:
+              summary: Availability error budget of user burns 14.4 times too fast
+              description: More than 7.2% of API requests over 1h and 5m failed.
+      - eval_time: 70m
+        alertname: MatooAvailabilityBudgetBurnSlow
+        exp_alerts:
+          - exp_labels: { severity: ticket, job: user }
+            exp_annotations:
+              summary: Availability error budget of user burns 6 times too fast
+              description: More than 3% of API requests over 6h and 30m failed.

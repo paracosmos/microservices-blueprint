@@ -100,6 +100,9 @@ jobs:
       - name: Lint the chart
         run: helm lint --strict deploy/helm/matoo
 
+      - name: Check the SLO alerts
+        run: scripts/ci/check-slo-rules.sh
+
       - name: Render the values for small nodes
         run: |
           render() {
