@@ -100,12 +100,19 @@ class AuthMemberAdapter(
 
     override suspend fun active(memberId: String): Member? = userUseCase.findActive(memberId)?.toMember()
 
+    override suspend fun passwordMatches(
+        memberId: String,
+        current: String,
+    ): PasswordChangeResult? = userUseCase.checkPassword(memberId, current)?.toResult()
+
     override suspend fun changePassword(
         memberId: String,
         current: String,
         new: String,
-    ): PasswordChangeResult =
-        when (userUseCase.changePassword(memberId, current, new)) {
+    ): PasswordChangeResult = userUseCase.changePassword(memberId, current, new).toResult()
+
+    private fun PasswordChange.toResult(): PasswordChangeResult =
+        when (this) {
             PasswordChange.CHANGED -> PasswordChangeResult.CHANGED
             PasswordChange.WRONG_PASSWORD -> PasswordChangeResult.WRONG_PASSWORD
             PasswordChange.NO_PASSWORD -> PasswordChangeResult.NO_PASSWORD

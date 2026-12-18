@@ -63,7 +63,7 @@ The auth API is the same as in the Rust repository, so one front end works with 
 | `POST /api/v1/auth/signin` | `{email, password}` | 200 tokens; the same 401 for an unknown email and a wrong password |
 | `POST /api/v1/auth/refresh` | `{refreshToken}` | 200 new tokens; 401 for a spent, revoked or unknown token |
 | `POST /api/v1/auth/signout` | `{refreshToken}` | 204 |
-| `POST /api/v1/auth/password` (token) | `{currentPassword, newPassword}` | 204 and every refresh session ends; 403 wrong current password, 400 new password outside 15 to 128 characters, 409 OAuth-only account, 429 after more than 5 failures in 15 minutes per member, 503 changed but other sessions not ended (sign out elsewhere) |
+| `POST /api/v1/auth/password` (token) | `{currentPassword, newPassword}`, `X-MFA-Code` with TOTP on | 204 and every refresh session ends; 403 wrong current password (type `urn:blueprint:problem:wrong-password`) or a missing or wrong one-time code (`urn:blueprint:problem:mfa-code-required`, `urn:blueprint:problem:mfa-code-wrong`; checked after the current password, 3-1b), 400 new password outside 15 to 128 characters, 409 OAuth-only account, 429 after more than 5 failures in 15 minutes per member, 503 changed but other sessions not ended (sign out elsewhere) |
 | `GET` / `DELETE /api/v1/users/me` | | profile / 204 (withdraw, 3-5) |
 | `PATCH /api/v1/users/me` (token) | `{nickname}` | 200 profile with the new nickname; 400 for an invalid one (3-7) |
 | `POST /api/v1/users/me/restore` (token) | | 204 within the retention; 404 otherwise (3-5) |
@@ -127,6 +127,18 @@ curl -s -X DELETE localhost:8080/api/v1/auth/identities/github -H "Authorization
 # 204; 409 when it is the last way to sign in (no password, no other provider)
 ```
 
+- A member who signed up with a provider adds an email and password sign-in (the `local` identity) the same way: a code mailed to the account address proves the mailbox (`pwlink:` keys, the recovery code settings), then the password is set. The member row is locked, the `local` identity row written and the password stored in one transaction; the email counts as verified, sessions stay and a notice mail follows. A member with TOTP on also sends `X-MFA-Code`, checked after the mailed code so a typo spends no one-time code.
+
+```sh
+curl -s -X POST localhost:8080/api/v1/auth/identities/local/code -H "Authorization: Bearer $AT"
+# 202; 409 when a password exists, 429 with Retry-After while the last code is under a minute old, 503 when the mail failed
+curl -s -X POST localhost:8080/api/v1/auth/identities/local -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' \
+  -d '{"code":"<code from the mail>","password":"a-brand-new-passphrase"}'
+# 204; 400 for a wrong or expired code or a password outside 15 to 128 characters,
+# 423 right after a password reset, 409 when a password exists
+```
+
+  `GET /api/v1/auth/identities` keeps reporting it as `password: true`; `local` is no provider, so it never shows in `providers` and cannot be unlinked.
 - Linking while signed in may use a provider account with another email; it verifies the account email only when the emails match.
 - Someone who registered another person's email with a password first loses that account once the owner resets the password by mail (3-5b): the reset unlinks every provider of an account whose email was never verified.
 - Upgrading removes Apple identities (migration V12), since Sign in with Apple is gone; those members use email and password or another provider.
@@ -176,8 +188,8 @@ How it works, and the choices behind it:
 - **Checking a code**: the steps just before and after the current one are accepted for clock drift (RFC 6238 section 5.2), and the comparison runs in constant time. An accepted step is written to `totp_last_used_step` with one conditional `UPDATE` (only if it is later than the stored step), so a code works once even with several user instances, and a code of an earlier step is refused too (RFC 6238 section 5.2: a verifier must not accept the second attempt of the same code[^totp]; NIST SP 800-63B[^nist]). One consequence: after a code is used, the next one is accepted from the following 30-second step. Every attempt is counted before the check, per member, with the sign-in limits (`auth.sign-in`: 5 in 15 minutes, then 429 with `Retry-After`); NIST SP 800-63B requires such a limit[^nist]. The edge also limits `/api/v1/auth` per client address.
 - **Recovery codes**: turning TOTP on returns 10 single-use codes once (OWASP[^owasp]); `POST /api/v1/auth/mfa/recovery-codes` replaces them (with a fresh code). Each is 24 Crockford Base32 symbols (120 random bits) shown as `XXXX-XXXX-XXXX-XXXX-XXXX-XXXX`; case, spaces and hyphens do not matter. Table `mfa_recovery_codes` (`MfaRecoveryCodeEntity`) keeps only the SHA-256 of each code and `used_at`: a secret of 112 bits or more may be stored with a plain approved hash, while a shorter one would need a salted password hash (NIST SP 800-63B, look-up secrets[^nist]). `GET /api/v1/auth/identities` returns `recoveryCodesLeft`. Turning TOTP off deletes them.
 - **Sign-in**: when the password (or the provider) is right and the member has TOTP on, the answer is 403 `application/problem+json` with `mfaToken` (32 random bytes; Redis keeps only its SHA-256, 5 minutes, `auth.mfa.challenge-secs`) instead of tokens. `POST /api/v1/auth/mfa/verify` trades it with a right code for the usual token pair; the token works once. A `linkToken` sent with the password is applied only after the code, so a password alone links nothing.
-- **Step-up**: unlinking a provider, turning TOTP off and new recovery codes ask a member with TOTP on for a fresh code (or a recovery code) in `X-MFA-Code` (OWASP: ask for the second factor again before sensitive changes[^owasp]). A header and not a body, because content in a DELETE request has no defined meaning (RFC 9110 section 9.3.5). Members without TOTP are not asked; the client shows a confirmation instead. Changing the nickname is not guarded (low risk).
-- **Status**: `GET /api/v1/auth/identities` also returns `totpAvailable` (the server offers TOTP), `totpEnabled` (this member has it on) and `recoveryCodesLeft`.
+- **Step-up**: changing the password, adding an email and password sign-in, unlinking a provider, turning TOTP off and new recovery codes ask a member with TOTP on for a fresh code (or a recovery code) in `X-MFA-Code` (OWASP: ask for the second factor again before sensitive changes[^owasp]). A header and not a body, because content in a DELETE request has no defined meaning (RFC 9110 section 9.3.5). A missing code answers 403 with problem type `urn:blueprint:problem:mfa-code-required`, a wrong or used one `urn:blueprint:problem:mfa-code-wrong`. Members without TOTP are not asked; the client shows a confirmation instead. Changing the nickname is not guarded (low risk).
+- **Status**: `GET /api/v1/auth/identities` also returns `totpAvailable` (the server offers TOTP), `totpEnabled` (this member has it on), `recoveryCodesLeft` and `adminTotpRequired` (an admin whose tokens wait for TOTP, 3-2).
 - **Keys**: `APP__AUTH__MFA__ENCRYPTION_KEY` (32 bytes in Base64) is the current key and `APP__AUTH__MFA__KEY_VERSION` (default 1) its version, written to `totp_key_version` with every secret it seals. `APP__AUTH__MFA__PREVIOUS_KEYS` lists retired keys as `<version>:<key>`, comma-separated, that still open older secrets. Each secret opens with the key of its recorded version. Enabled without a current key, or with a malformed version, a key of another length or a repeated version, user stops at startup.
 - **Rotating the key**: NIST SP 800-57 Part 1 asks for a limited cryptoperiod per key; a retired key may still decrypt during the transition, and then should be destroyed once nothing depends on it[^keymgmt]. Rotate on a schedule (for example yearly) and at once if a key may have leaked:
 
@@ -209,7 +221,7 @@ How it works, and the choices behind it:
 
 ### 3-2. Admin accounts
 
-There is no default admin account and no API that grants the role. Pick one of three ways; the member signs in again (or refreshes) and the access token gets `"role":"admin"`.
+There is no default admin account and no API that grants the role. Pick one of three ways; the member signs in again (or refreshes) and the access token gets `"role":"admin"`. While MFA is on (`APP__AUTH__MFA__ENABLED`, 3-1b), the token carries the role only once the admin has turned TOTP on: until then the admin signs in as an ordinary member and `GET /api/v1/auth/identities` answers `adminTotpRequired: true`. With TOTP on, every sign-in asks for a code before the role is given (OWASP: MFA for administrative accounts). Each refresh decides again, so an admin who turns TOTP off loses the role at the next refresh. With MFA off server-wide the role is carried as before.
 
 1. Promote a member who has signed up (the usual way, any environment). The script reads the user database URL from `APP__DATABASE__URL` and uses `psql` or `mysql`, or the database's Docker image when the client is not installed.
 

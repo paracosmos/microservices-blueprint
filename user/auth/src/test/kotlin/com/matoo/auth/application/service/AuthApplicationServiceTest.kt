@@ -5,6 +5,7 @@ import com.matoo.auth.application.model.OAuthRequestModel
 import com.matoo.auth.application.model.OAuthSigninRequest
 import com.matoo.auth.application.port.out.ExternalSignIn
 import com.matoo.auth.application.port.out.LinkResult
+import com.matoo.auth.application.port.out.LocalSignInPort
 import com.matoo.auth.application.port.out.MemberPort
 import com.matoo.auth.application.port.out.MfaAccount
 import com.matoo.auth.application.port.out.MfaChallenge
@@ -156,14 +157,21 @@ class AuthApplicationServiceTest {
 
         val passwords = mutableMapOf("m-1" to "long-enough-passphrase")
 
+        override suspend fun passwordMatches(
+            memberId: String,
+            current: String,
+        ): PasswordChangeResult? {
+            if (memberId !in byId) return PasswordChangeResult.NOT_FOUND
+            val stored = passwords[memberId] ?: return PasswordChangeResult.NO_PASSWORD
+            return PasswordChangeResult.WRONG_PASSWORD.takeIf { stored != current }
+        }
+
         override suspend fun changePassword(
             memberId: String,
             current: String,
             new: String,
         ): PasswordChangeResult {
-            if (memberId !in byId) return PasswordChangeResult.NOT_FOUND
-            val stored = passwords[memberId] ?: return PasswordChangeResult.NO_PASSWORD
-            if (stored != current) return PasswordChangeResult.WRONG_PASSWORD
+            passwordMatches(memberId, current)?.let { return it }
             passwords[memberId] = new
             return PasswordChangeResult.CHANGED
         }
@@ -276,7 +284,11 @@ class AuthApplicationServiceTest {
     @Test
     fun `sign-in issues an access token with the role and a refresh token`() =
         runBlocking {
-            val session = service.signInTokens("admin@example.com", "long-enough-passphrase")
+            val off = AuthProperties()
+            val offGuard = MfaGuard(off, members, store, AesGcmSecretSealer(off), store)
+            val offService =
+                AuthApplicationService(AuthDomainService(), tokens, members, oauthClient, store, store, store, offGuard, store, methodGuard)
+            val session = offService.signInTokens("admin@example.com", "long-enough-passphrase")
             assertEquals("access:admin-1:admin", session.access.token)
             assertEquals(900, session.access.expiresIn)
             assertEquals("admin-1", store.live[session.refresh.token])
@@ -447,18 +459,18 @@ class AuthApplicationServiceTest {
 
     private var recoveryCodes: List<String> = emptyList()
 
-    /** Turns TOTP on for m-1 through the use cases; returns the raw secret and keeps the recovery codes. */
-    private suspend fun turnOn(): ByteArray {
-        val setup = mfa.setup("m-1")
-        assertTrue(setup.otpauthUri.startsWith("otpauth://totp/Blueprint:m-1%40example.com?secret=${setup.secret}&"))
-        val secret = checkNotNull(sealer.open("m-1", StoredTotp(store.enrollments.getValue("m-1"), 1)))
+    /** Turns TOTP on for [memberId] through the use cases; returns the raw secret and keeps the recovery codes. */
+    private suspend fun turnOn(memberId: String = "m-1"): ByteArray {
+        val setup = mfa.setup(memberId)
+        assertTrue(setup.otpauthUri.startsWith("otpauth://totp/Blueprint:$memberId%40example.com?secret=${setup.secret}&"))
+        val secret = checkNotNull(sealer.open(memberId, StoredTotp(store.enrollments.getValue(memberId), 1)))
         assertEquals(setup.secret, Totp.base32(secret))
-        recoveryCodes = mfa.activate("m-1", Totp.codeAt(secret, now()))
+        recoveryCodes = mfa.activate(memberId, Totp.codeAt(secret, now()))
         assertEquals(10, recoveryCodes.size)
-        val stored = members.totp.getValue("m-1")
+        val stored = members.totp.getValue(memberId)
         assertEquals(64, stored.sealed.length)
         assertEquals(1, stored.keyVersion.toInt())
-        assertNull(store.enrollments["m-1"])
+        assertNull(store.enrollments[memberId])
         return secret
     }
 
@@ -593,5 +605,99 @@ class AuthApplicationServiceTest {
             val offMfa = MfaApplicationService(off, offGuard, members, store, AesGcmSecretSealer(off), methodGuard)
             assertEquals(ErrorCode.NOT_FOUND, assertFailsWith<DomainException> { offMfa.setup("m-1") }.errorCode)
             assertEquals(ErrorCode.NOT_FOUND, assertFailsWith<DomainException> { offService.verifyMfa("t", "123456") }.errorCode)
+        }
+
+    @Test
+    fun `while MFA is on an admin gets the role only with TOTP on, decided again at each refresh`() =
+        runBlocking {
+            val session = service.signInTokens("admin@example.com", "long-enough-passphrase")
+            assertEquals("access:admin-1:null", session.access.token)
+            assertEquals("access:admin-1:null", service.refresh(session.refresh.token).access.token, "refresh decides again")
+            assertTrue(service.signInMethods("admin-1").adminTotpRequired)
+            assertEquals(false, service.signInMethods("m-1").adminTotpRequired, "not an admin")
+
+            val secret = turnOn("admin-1")
+            assertEquals(false, service.signInMethods("admin-1").adminTotpRequired)
+            val pending = assertIs<SignInOutcome.MfaRequired>(service.signIn("admin@example.com", "long-enough-passphrase")).required
+            val signedIn = service.verifyMfa(pending.mfaToken, Totp.codeAt(secret, now() + 30))
+            assertEquals("access:admin-1:admin", signedIn.access.token)
+            assertEquals("access:admin-1:admin", service.refresh(signedIn.refresh.token).access.token)
+        }
+
+    @Test
+    fun `with TOTP on a password change checks the password first, then a fresh code`() =
+        runBlocking {
+            turnOn()
+            val missing =
+                assertFailsWith<DomainException> { service.changePassword("m-1", "long-enough-passphrase", "another-long-passphrase") }
+            assertEquals(ErrorCode.FORBIDDEN, missing.errorCode)
+            assertEquals(MfaGuard.CODE_REQUIRED_TYPE, missing.type)
+
+            val typo =
+                assertFailsWith<DomainException> { service.changePassword("m-1", "wrong", "another-long-passphrase", recoveryCodes[0]) }
+            assertEquals(AuthApplicationService.WRONG_PASSWORD_TYPE, typo.type)
+            assertEquals(10, service.signInMethods("m-1").recoveryCodesLeft, "a typo spends no recovery code")
+
+            val wrong = assertFailsWith<DomainException> { service.changePassword("m-1", "long-enough-passphrase", "x", "ZZZZ-ZZZZ") }
+            assertEquals(MfaGuard.CODE_WRONG_TYPE, wrong.type)
+            assertEquals("long-enough-passphrase", members.passwords["m-1"])
+
+            store.attempts.clear()
+            service.changePassword("m-1", "long-enough-passphrase", "another-long-passphrase", recoveryCodes[0])
+            assertEquals("another-long-passphrase", members.passwords["m-1"])
+        }
+
+    /** The mailed code is "ABCD2345"; records the calls in order. */
+    private class FakeLocal : LocalSignInPort {
+        val calls = mutableListOf<String>()
+
+        override suspend fun sendCode(memberId: String) {
+            calls += "send"
+        }
+
+        override suspend fun checkCode(
+            memberId: String,
+            code: String,
+        ) {
+            calls += "check"
+            if (code != "ABCD2345") throw DomainException(ErrorCode.BAD_REQUEST, "the code is wrong or expired; ask for a new one")
+        }
+
+        override suspend fun hash(password: String): String = "hash:$password".also { calls += "hash" }
+
+        override suspend fun link(
+            memberId: String,
+            code: String,
+            hash: String,
+        ) {
+            calls += "link:$hash"
+        }
+    }
+
+    @Test
+    fun `a local link checks the mailed code, then the step-up, then the hold, and writes last`() =
+        runBlocking {
+            turnOn()
+            val port = FakeLocal()
+            val local = LocalSignInApplicationService(port, guard, methodGuard)
+            val password = "a-long-enough-password"
+
+            assertEquals(
+                ErrorCode.BAD_REQUEST,
+                assertFailsWith<DomainException> { local.link("m-1", "WRONG", password, recoveryCodes[0]) }.errorCode,
+            )
+            assertEquals(10, service.signInMethods("m-1").recoveryCodesLeft, "a wrong mail code spends no recovery code")
+            val missing = assertFailsWith<DomainException> { local.link("m-1", "ABCD2345", password, null) }
+            assertEquals(MfaGuard.CODE_REQUIRED_TYPE, missing.type)
+            hold = 61
+            assertEquals(61, assertFailsWith<LockedException> { local.link("m-1", "ABCD2345", password, recoveryCodes[0]) }.retryAfterSecs)
+            assertEquals(listOf("check", "check", "check", "hash"), port.calls, "nothing written while held")
+
+            hold = null
+            port.calls.clear()
+            local.link("m-1", "ABCD2345", password, recoveryCodes[1])
+            assertEquals(listOf("check", "hash", "link:hash:$password"), port.calls)
+            local.sendCode("m-1")
+            assertEquals("send", port.calls.last())
         }
 }

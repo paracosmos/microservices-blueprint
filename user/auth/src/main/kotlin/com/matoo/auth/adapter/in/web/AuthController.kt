@@ -135,7 +135,12 @@ class AuthController(
         return ResponseEntity.noContent().build()
     }
 
-    @Operation(summary = "Sign-in methods", description = "The member's ways to sign in: a password, linked providers, TOTP.")
+    @Operation(
+        summary = "Sign-in methods",
+        description =
+            "The member's ways to sign in: email and password (password), linked providers, TOTP. adminTotpRequired: " +
+                "the account holds the admin role, but its tokens leave the role out until TOTP is on.",
+    )
     @GetMapping("/identities")
     suspend fun identities(
         @RequestHeader(TraceConstants.HEADER_USER_ID) memberId: String,
@@ -148,6 +153,7 @@ class AuthController(
             methods.totpAvailable,
             methods.totpEnabled,
             methods.recoveryCodesLeft,
+            methods.adminTotpRequired,
         )
     }
 
@@ -170,16 +176,20 @@ class AuthController(
     @Operation(
         summary = "Change password",
         description =
-            "Changes the password of a local account and ends every refresh session of the member. " +
-                "204 on success, 403 for a wrong current password, 409 for an account without a password, " +
-                "429 after too many failures, 503 when the sessions could not be ended.",
+            "Changes the password of a local account and ends every refresh session of the member. A member with " +
+                "TOTP on sends a fresh code in X-MFA-Code, checked after the current password. 204 on success; 403 " +
+                "for a wrong current password (type urn:blueprint:problem:wrong-password), a missing one-time code " +
+                "(urn:blueprint:problem:mfa-code-required) or a wrong or used one " +
+                "(urn:blueprint:problem:mfa-code-wrong); 409 for an account without a password, 429 after too many " +
+                "wrong passwords or one-time codes, 503 when the sessions could not be ended.",
     )
     @PostMapping("/password")
     suspend fun changePassword(
         @RequestHeader(TraceConstants.HEADER_USER_ID) memberId: String,
         @Valid @RequestBody request: PasswordChangeRequest,
+        @RequestHeader(MfaController.CODE_HEADER, required = false) code: String?,
     ): ResponseEntity<Unit> {
-        authUseCase.changePassword(memberId, request.currentPassword, request.newPassword.value)
+        authUseCase.changePassword(memberId, request.currentPassword, request.newPassword.value, code)
         return ResponseEntity.noContent().build()
     }
 

@@ -215,6 +215,16 @@ class UserApplicationServiceSigninLocalTest {
     }
 
     @Test
+    fun `a password check changes nothing`() =
+        runBlocking {
+            assertEquals(null, service.checkPassword("u-1", "long-enough-passphrase"))
+            assertEquals(PasswordChange.WRONG_PASSWORD, service.checkPassword("u-1", "wrong"))
+            assertEquals(PasswordChange.NO_PASSWORD, service.checkPassword("u-2", "x"))
+            assertEquals(PasswordChange.NOT_FOUND, service.checkPassword("u-9", "x"))
+            assertEquals(emptyList(), commands.passwordUpdates)
+        }
+
+    @Test
     fun `password change replaces only the hash it checked`() =
         runBlocking {
             assertEquals(PasswordChange.CHANGED, service.changePassword("u-1", "long-enough-passphrase", "another-long-passphrase"))

@@ -14,6 +14,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 import org.springframework.web.server.MissingRequestValueException
 import org.springframework.web.server.ResponseStatusException
 import org.springframework.web.server.ServerWebInputException
+import java.net.URI
 
 @ControllerAdvice
 class GlobalExceptionHandler {
@@ -87,6 +88,8 @@ class GlobalExceptionHandler {
     @ExceptionHandler(DomainException::class)
     fun handleDomainException(e: DomainException): ProblemDetail {
         val status = HttpStatus.valueOf(e.errorCode.status)
-        return ProblemDetail.forStatusAndDetail(status, e.message ?: status.toString())
+        return ProblemDetail.forStatusAndDetail(status, e.message ?: status.toString()).apply {
+            e.type?.let { type = URI.create(it) }
+        }
     }
 }
