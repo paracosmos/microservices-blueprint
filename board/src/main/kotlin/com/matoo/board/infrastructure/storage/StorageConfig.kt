@@ -8,6 +8,7 @@ import com.matoo.board.adapter.out.storage.S3StorageAdapter
 import com.matoo.board.adapter.out.storage.SupabaseStorageAdapter
 import com.matoo.board.application.port.out.file.FileStoragePort
 import com.matoo.board.domain.model.StorageProvider
+import io.netty.channel.ChannelOption
 import org.springframework.aot.hint.annotation.RegisterReflectionForBinding
 import org.springframework.beans.factory.DisposableBean
 import org.springframework.beans.factory.annotation.Qualifier
@@ -15,16 +16,20 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.http.HttpHeaders
+import org.springframework.http.client.reactive.ReactorClientHttpConnector
 import org.springframework.web.reactive.function.client.WebClient
+import reactor.netty.http.client.HttpClient
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider
+import software.amazon.awssdk.http.apache.ApacheHttpClient
 import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.s3.S3Client
 import software.amazon.awssdk.services.s3.S3Configuration
 import software.amazon.awssdk.services.s3.presigner.S3Presigner
 import java.net.URI
+import java.time.Duration
 
 /**
  * Builds the one storage adapter that APP__STORAGE__PROVIDER names.
@@ -67,6 +72,7 @@ class StorageConfig : DisposableBean {
         val webClient =
             webClientBuilder
                 .clone()
+                .clientConnector(ReactorClientHttpConnector(storageHttpClient()))
                 .baseUrl(props.supabase.url.trimEnd('/'))
                 .defaultHeader("apikey", key)
                 .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer $key")
@@ -80,13 +86,7 @@ class StorageConfig : DisposableBean {
         val region = Region.of(s3.region.ifBlank { DEFAULT_REGION })
         val endpoint = s3.endpoint.takeIf { it.isNotBlank() }?.let(URI::create)
         val credentials = credentials(s3)
-        val client =
-            S3Client
-                .builder()
-                .region(region)
-                .credentialsProvider(credentials)
-                .apply { endpoint?.let { endpointOverride(it).forcePathStyle(true) } }
-                .build()
+        val client = s3ApiClient(region, credentials, endpoint)
         val presigner =
             S3Presigner
                 .builder()
@@ -103,6 +103,26 @@ class StorageConfig : DisposableBean {
         return S3StorageClient(client, presigner, props.bucket, props.publicBase())
     }
 
+    internal fun storageHttpClient(): HttpClient =
+        HttpClient
+            .create()
+            .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, CONNECT_TIMEOUT.toMillis().toInt())
+            .responseTimeout(CALL_TIMEOUT)
+
+    internal fun s3ApiClient(
+        region: Region,
+        credentials: AwsCredentialsProvider,
+        endpoint: URI?,
+    ): S3Client =
+        S3Client
+            .builder()
+            .region(region)
+            .credentialsProvider(credentials)
+            .httpClientBuilder(ApacheHttpClient.builder().connectionTimeout(CONNECT_TIMEOUT))
+            .overrideConfiguration { it.apiCallTimeout(CALL_TIMEOUT).apiCallAttemptTimeout(CALL_TIMEOUT) }
+            .apply { endpoint?.let { endpointOverride(it).forcePathStyle(true) } }
+            .build()
+
     private fun credentials(s3: StorageProperties.S3): AwsCredentialsProvider =
         if (s3.accessKeyId.isBlank() || s3.secretAccessKey.isBlank()) {
             DefaultCredentialsProvider.builder().build().also { closeables += it }
@@ -112,5 +132,9 @@ class StorageConfig : DisposableBean {
 
     private companion object {
         const val DEFAULT_REGION = "ap-northeast-2"
+
+        // A storage call gives up after this, connecting included.
+        val CALL_TIMEOUT: Duration = Duration.ofSeconds(10)
+        val CONNECT_TIMEOUT: Duration = Duration.ofSeconds(3)
     }
 }
