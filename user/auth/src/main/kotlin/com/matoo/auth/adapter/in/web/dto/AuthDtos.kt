@@ -43,6 +43,19 @@ data class PasswordChangeRequest(
     override fun toString(): String = "PasswordChangeRequest(masked)"
 }
 
+/** Body of POST /api/v1/auth/identities/local. */
+data class LocalLinkRequest(
+    @field:NotBlank
+    @field:Size(max = 64)
+    @field:Schema(description = "From the mail of POST /api/v1/auth/identities/local/code")
+    val code: String,
+    @field:Valid
+    @field:Schema(description = "15 to 128 characters")
+    val password: PasswordType,
+) {
+    override fun toString(): String = "LocalLinkRequest(masked)"
+}
+
 @Schema(description = "Token response (RFC 6749 section 5.1 field meanings, camelCase names).")
 @JsonInclude(JsonInclude.Include.NON_NULL)
 data class TokenResponse(
@@ -81,6 +94,8 @@ data class SignInMethodsResponse(
     val totpEnabled: Boolean,
     @field:Schema(description = "Unused recovery codes; 0 while TOTP is off")
     val recoveryCodesLeft: Int,
+    @field:Schema(description = "The account holds the admin role, but its tokens leave the role out until TOTP is on")
+    val adminTotpRequired: Boolean,
 )
 
 /** Body of POST /api/v1/auth/mfa/verify. */

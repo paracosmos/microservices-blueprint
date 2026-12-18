@@ -64,6 +64,11 @@ class OpsControllerTest {
             nickname: String,
         ): MemberView = error("unused")
 
+        override suspend fun checkPassword(
+            userId: IdType,
+            current: String,
+        ): PasswordChange? = error("unused")
+
         override suspend fun changePassword(
             userId: IdType,
             current: String,

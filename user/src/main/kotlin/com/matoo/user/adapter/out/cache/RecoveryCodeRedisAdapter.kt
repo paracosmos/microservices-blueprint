@@ -79,6 +79,7 @@ class RecoveryCodeRedisAdapter(
     companion object {
         const val RECOVERY_PREFIX = "recovery:"
         const val RESET_PREFIX = "pwreset:"
+        const val LOCAL_LINK_PREFIX = "pwlink:"
 
         private val ISSUE =
             RedisScript.of(

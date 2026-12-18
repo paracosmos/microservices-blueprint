@@ -54,7 +54,7 @@ class MfaApplicationService(
         guard.countAttempt(memberId)
         val step =
             Totp.matchingStep(secret, code, Instant.now().epochSecond)
-                ?: throw DomainException(ErrorCode.FORBIDDEN, MfaGuard.WRONG_CODE)
+                ?: throw MfaGuard.wrongCode(ErrorCode.FORBIDDEN)
         guard.resetAttempts(memberId)
         val issued = RecoveryCodes.issue()
         // Last, so a reset since the setup is seen.

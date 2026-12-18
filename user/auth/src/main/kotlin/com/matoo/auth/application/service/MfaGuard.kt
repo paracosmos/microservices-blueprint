@@ -101,16 +101,25 @@ class MfaGuard(
         if (!enabled) return
         val account = memberPort.mfaAccount(memberId) ?: throw DomainException(ErrorCode.UNAUTHORIZED)
         val stored = account.totp ?: return
-        val detail =
+        val problem =
             when {
-                code == null -> "this change needs a one-time code in X-MFA-Code"
-                !check(memberId, stored, code) -> WRONG_CODE
+                code == null -> DomainException(ErrorCode.FORBIDDEN, CODE_REQUIRED, type = CODE_REQUIRED_TYPE)
+                !check(memberId, stored, code) -> wrongCode(ErrorCode.FORBIDDEN)
                 else -> return
             }
-        throw DomainException(ErrorCode.FORBIDDEN, detail)
+        throw problem
     }
 
     companion object {
         const val WRONG_CODE = "the one-time code is wrong or was already used"
+        const val CODE_REQUIRED = "this change needs a one-time code in X-MFA-Code"
+
+        /** Problem `type` of a step-up that sent no code. */
+        const val CODE_REQUIRED_TYPE = "urn:blueprint:problem:mfa-code-required"
+
+        /** Problem `type` of a wrong or used one-time code. */
+        const val CODE_WRONG_TYPE = "urn:blueprint:problem:mfa-code-wrong"
+
+        fun wrongCode(status: ErrorCode) = DomainException(status, WRONG_CODE, type = CODE_WRONG_TYPE)
     }
 }

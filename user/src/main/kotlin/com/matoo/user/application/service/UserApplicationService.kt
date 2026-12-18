@@ -275,19 +275,21 @@ class UserApplicationService(
         return batches
     }
 
+    override suspend fun checkPassword(
+        userId: IdType,
+        current: String,
+    ): PasswordChange? = (verifiedPassword(userId, current) as? Verified.Refused)?.outcome
+
     override suspend fun changePassword(
         userId: IdType,
         current: String,
         new: String,
     ): PasswordChange {
         val stored =
-            when (val user = txExecutor.readTx { userQueryPort.findById(userId) }) {
-                null -> return PasswordChange.NOT_FOUND
-                else -> user.encodedPassword() ?: return PasswordChange.NO_PASSWORD
+            when (val verified = verifiedPassword(userId, current)) {
+                is Verified.Refused -> return verified.outcome
+                is Verified.Right -> verified.hash
             }
-        if (!withContext(hashing) { passwordEncoder.matches(current, stored) }) {
-            return PasswordChange.WRONG_PASSWORD
-        }
         val encoded = checkNotNull(withContext(hashing) { passwordEncoder.encode(new) })
         // Conditional on the hash just checked: a parallel change or a withdrawal wins.
         val changed =
@@ -300,6 +302,27 @@ class UserApplicationService(
                 )
             }
         return if (changed) PasswordChange.CHANGED else PasswordChange.WRONG_PASSWORD
+    }
+
+    private sealed interface Verified {
+        class Right(
+            val hash: String,
+        ) : Verified
+
+        class Refused(
+            val outcome: PasswordChange,
+        ) : Verified
+    }
+
+    /** The stored hash once [current] matches it, else why not. */
+    private suspend fun verifiedPassword(
+        userId: IdType,
+        current: String,
+    ): Verified {
+        val user = txExecutor.readTx { userQueryPort.findById(userId) } ?: return Verified.Refused(PasswordChange.NOT_FOUND)
+        val stored = user.encodedPassword() ?: return Verified.Refused(PasswordChange.NO_PASSWORD)
+        if (!withContext(hashing) { passwordEncoder.matches(current, stored) }) return Verified.Refused(PasswordChange.WRONG_PASSWORD)
+        return Verified.Right(stored)
     }
 
     private suspend fun readExistsByEmail(email: String): Boolean = txExecutor.readTx { userQueryPort.existsByEmail(email) }
