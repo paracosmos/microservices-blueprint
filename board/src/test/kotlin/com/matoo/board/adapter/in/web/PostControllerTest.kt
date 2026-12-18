@@ -12,16 +12,20 @@ import com.matoo.core.constant.TraceConstants
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.exception.GlobalExceptionHandler
+import com.matoo.core.support.exception.ServiceUnavailableException
 import com.matoo.core.support.query.DateRange
 import com.matoo.core.support.query.Page
 import com.matoo.core.support.query.PageQuery
 import com.matoo.core.support.query.SearchText
 import com.matoo.core.support.query.Sort
+import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.test.web.reactive.server.WebTestClient
 import java.time.Instant
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 
 /** HTTP shape of the posts API: status codes, JSON field names and epoch-ms times. */
@@ -114,6 +118,7 @@ class PostControllerTest {
     private var deletedComment: List<String>? = null
 
     private var searchDown = false
+    private var searchRefused = false
     private var searches = 0
 
     private val search =
@@ -126,6 +131,7 @@ class PostControllerTest {
                 searches++
                 lastRange = createdAt
                 if (searchDown) throw DomainException(ErrorCode.SERVICE_UNAVAILABLE, "search is unavailable")
+                if (searchRefused) throw ServiceUnavailableException(30, "search is unavailable")
                 return Page(listOf(post.copy(title = text.value)), page, 1)
             }
         }
@@ -134,7 +140,40 @@ class PostControllerTest {
         WebTestClient
             .bindToController(PostController(queries, posts, comments, search))
             .controllerAdvice(GlobalExceptionHandler())
+            .webFilter<WebTestClient.ControllerSpec>(PostCacheFilter())
             .build()
+
+    private fun read(
+        uri: String,
+        member: Boolean,
+    ): Pair<HttpHeaders, ByteArray?> {
+        val request = client.get().uri(uri)
+        if (member) request.header(TraceConstants.HEADER_USER_ID, "u-9")
+        val result =
+            request
+                .exchange()
+                .expectStatus()
+                .isOk
+                .expectBody()
+                .returnResult()
+        return result.responseHeaders to result.responseBody
+    }
+
+    @Test
+    fun `reads answer members and guests alike and a new nickname changes the etag`() {
+        for (uri in listOf("/api/v1/posts", "/api/v1/posts/p-1", "/api/v1/posts/p-1/comments")) {
+            val (guest, guestBody) = read(uri, member = false)
+            val (member, memberBody) = read(uri, member = true)
+            assertContentEquals(guestBody, memberBody, "$uri: the body never depends on the caller")
+            assertEquals(guest.eTag, member.eTag, uri)
+            assertEquals(PostCacheFilter.ANONYMOUS, guest.cacheControl, uri)
+            assertEquals(PostCacheFilter.MEMBER, member.cacheControl, uri)
+        }
+        val before = read("/api/v1/posts/p-1", member = false).first.eTag
+        views[post.id] = post.copy(authorNickname = "lee")
+        val after = read("/api/v1/posts/p-1", member = false).first.eTag
+        assertNotEquals(before, after, "a new nickname is a new representation")
+    }
 
     @Test
     fun `list is a page of posts with author and epoch-ms time`() {
@@ -429,5 +468,27 @@ class PostControllerTest {
             .exchange()
             .expectStatus()
             .isEqualTo(503)
+            .expectHeader()
+            .doesNotExist(HttpHeaders.RETRY_AFTER)
+    }
+
+    @Test
+    fun `a refusal of the open search circuit is the same 503 problem with Retry-After`() {
+        searchRefused = true
+        client
+            .get()
+            .uri("/api/v1/posts/search?q=x")
+            .exchange()
+            .expectStatus()
+            .isEqualTo(503)
+            .expectHeader()
+            .valueEquals(HttpHeaders.RETRY_AFTER, "30")
+            .expectBody()
+            .jsonPath("$.status")
+            .isEqualTo(503)
+            .jsonPath("$.title")
+            .isEqualTo("Service Unavailable")
+            .jsonPath("$.detail")
+            .isEqualTo("search is unavailable")
     }
 }

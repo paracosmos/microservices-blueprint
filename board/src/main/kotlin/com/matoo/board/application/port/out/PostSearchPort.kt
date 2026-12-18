@@ -4,6 +4,7 @@ import com.matoo.board.application.model.PostView
 import com.matoo.core.support.query.DateRange
 import com.matoo.core.support.query.PageQuery
 import com.matoo.core.support.query.SearchText
+import java.time.Duration
 
 /**
  * The search engine. Writes go to the index searches read from, except during a rebuild, when they
@@ -36,8 +37,13 @@ interface PostSearchPort {
     suspend fun abortRebuild(index: String)
 }
 
-/** The search engine is off or did not answer. */
+/**
+ * The search engine is off or did not answer; [failure]: a timeout, a connection error, a 5xx or a 429.
+ * [retryAfter] is set only when the circuit refused the call: how long it keeps refusing.
+ */
 class SearchUnavailableException(
     message: String,
+    val failure: Boolean,
     cause: Throwable? = null,
+    val retryAfter: Duration? = null,
 ) : RuntimeException(message, cause)

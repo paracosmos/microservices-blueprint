@@ -68,6 +68,10 @@ class GlobalExceptionHandler {
     @ExceptionHandler(LockedException::class)
     fun handleLocked(e: LockedException): ResponseEntity<ProblemDetail> = retryLater(HttpStatus.LOCKED, e.message, e.retryAfterSecs)
 
+    @ExceptionHandler(ServiceUnavailableException::class)
+    fun handleServiceUnavailable(e: ServiceUnavailableException): ResponseEntity<ProblemDetail> =
+        retryLater(HttpStatus.SERVICE_UNAVAILABLE, e.message, e.retryAfterSecs)
+
     private fun retryLater(
         status: HttpStatus,
         detail: String?,

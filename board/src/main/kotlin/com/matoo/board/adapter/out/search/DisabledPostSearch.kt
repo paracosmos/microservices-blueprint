@@ -9,7 +9,7 @@ import com.matoo.core.support.query.SearchText
 
 /** The search engine while search is off (APP__SEARCH__ENABLED=false): every call is unavailable. */
 class DisabledPostSearch : PostSearchPort {
-    private fun off(): Nothing = throw SearchUnavailableException("search is off")
+    private fun off(): Nothing = throw SearchUnavailableException("search is off", failure = false)
 
     override suspend fun upsert(posts: List<PostView>) = off()
 

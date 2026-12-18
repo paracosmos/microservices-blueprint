@@ -54,6 +54,10 @@ dependencies {
     implementation("software.amazon.awssdk:s3")
     implementation("software.amazon.awssdk:apache-client")
 
+    // resilience4j: circuit breaker on the search engine calls, state exported through Micrometer
+    implementation("io.github.resilience4j:resilience4j-circuitbreaker")
+    implementation("io.github.resilience4j:resilience4j-micrometer")
+
     // observability: Prometheus scrape endpoint (registry autoconfigured at runtime)
     runtimeOnly(libs.micrometer.registry.prometheus)
     runtimeOnly("com.h2database:h2")
@@ -64,6 +68,7 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-starter-data-jpa-test")
 
     testImplementation(libs.bundles.test)
+    testImplementation(libs.micrometer.registry.prometheus)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
