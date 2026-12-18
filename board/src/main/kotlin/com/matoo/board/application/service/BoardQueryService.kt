@@ -5,6 +5,7 @@ import com.matoo.board.application.model.CommentView
 import com.matoo.board.application.model.PostSort
 import com.matoo.board.application.model.PostView
 import com.matoo.board.application.port.`in`.BoardQueryUseCase
+import com.matoo.board.application.port.`in`.MAX_LIKED_QUERY
 import com.matoo.board.application.port.out.PostReadPort
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
@@ -31,6 +32,23 @@ class BoardQueryService(
     override suspend fun getPost(postId: String): PostView = txExecutor.readTx { postReadPort.findPost(postId) }.orNotFound()
 
     override suspend fun getComment(commentId: String): CommentView = txExecutor.readTx { postReadPort.findComment(commentId) }.orNotFound()
+
+    override suspend fun likedPosts(
+        userId: String,
+        postIds: List<String>,
+    ): List<String> {
+        val asked = LinkedHashSet<String>()
+        for (id in postIds) {
+            if (id.isEmpty() || id in asked) continue
+            if (asked.size == MAX_LIKED_QUERY) {
+                throw DomainException(ErrorCode.BAD_REQUEST, "postIds may name at most $MAX_LIKED_QUERY posts")
+            }
+            asked += id
+        }
+        if (asked.isEmpty()) throw DomainException(ErrorCode.BAD_REQUEST, "postIds must name at least one post")
+        val liked = txExecutor.readTx { postReadPort.findLikedPostIds(userId, asked) }.toSet()
+        return asked.filter { it in liked }
+    }
 
     override suspend fun listComments(
         postId: String,

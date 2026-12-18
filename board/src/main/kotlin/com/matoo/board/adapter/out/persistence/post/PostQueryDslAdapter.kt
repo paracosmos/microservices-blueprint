@@ -2,6 +2,7 @@ package com.matoo.board.adapter.out.persistence.post
 
 import com.matoo.board.adapter.out.persistence.author.QMemberProfileEntity
 import com.matoo.board.adapter.out.persistence.comment.QCommentEntity
+import com.matoo.board.adapter.out.persistence.like.QPostLikeEntity
 import com.matoo.board.application.model.CommentSort
 import com.matoo.board.application.model.CommentView
 import com.matoo.board.application.model.PostSort
@@ -39,6 +40,7 @@ class PostQueryDslAdapter(
     private val post = QPostEntity.postEntity
     private val comment = QCommentEntity.commentEntity
     private val author = QMemberProfileEntity.memberProfileEntity
+    private val like = QPostLikeEntity.postLikeEntity
 
     private val postView =
         Projections.constructor(
@@ -49,6 +51,7 @@ class PostQueryDslAdapter(
             post.title,
             post.content,
             post.createdAt,
+            post.likeCount,
         )
 
     private val commentView =
@@ -160,6 +163,22 @@ class PostQueryDslAdapter(
 
     override fun findPostsByIds(ids: Collection<IdType>): List<PostView> =
         if (ids.isEmpty()) emptyList() else posts().where(post.postId.`in`(ids)).fetch()
+
+    override fun findLikedPostIds(
+        userId: IdType,
+        postIds: Collection<IdType>,
+    ): List<IdType> =
+        if (postIds.isEmpty()) {
+            emptyList()
+        } else {
+            queryFactory
+                .select(like.postId)
+                .from(like)
+                .innerJoin(post)
+                .on(post.postId.eq(like.postId), isLive)
+                .where(like.userId.eq(userId), like.postId.`in`(postIds))
+                .fetch()
+        }
 
     override fun findPostsAfter(
         after: IdType?,

@@ -54,6 +54,7 @@ class OpenSearchAdapterTest {
         title = title,
         content = content,
         createdAt = Instant.parse(createdAt),
+        likeCount = 0,
     )
 
     /** Two posts on the edges of 14 November 2023 (UTC). */

@@ -12,6 +12,8 @@ import java.time.Instant
 interface PostJpaRepository : JpaRepository<PostEntity, IdType> {
     fun findByPostIdAndHiddenAtIsNull(id: IdType): PostEntity?
 
+    fun existsByPostIdAndHiddenAtIsNull(id: IdType): Boolean
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from PostEntity p where p.postId = :id and p.hiddenAt is null")
     fun lockVisible(

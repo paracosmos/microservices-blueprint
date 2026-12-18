@@ -7,6 +7,7 @@ import jakarta.persistence.Id
 import jakarta.persistence.PrePersist
 import jakarta.persistence.PreUpdate
 import jakarta.persistence.Table
+import org.hibernate.annotations.ColumnDefault
 import org.hibernate.annotations.SQLRestriction
 import java.time.Instant
 
@@ -33,6 +34,10 @@ open class PostEntity(
     /** Set only by [AdminPostPersistenceAdapter], so saving a stale entity cannot show a hidden post. */
     @Column(name = "hidden_at", insertable = false, updatable = false)
     var hiddenAt: Instant? = null,
+    /** Set only by the like statements of PostLikeJpaRepository, so saving a stale entity cannot undo a like. */
+    @ColumnDefault("0")
+    @Column(name = "like_count", nullable = false, insertable = false, updatable = false)
+    val likeCount: Long = 0,
 ) {
     @PrePersist
     fun onCreate() {

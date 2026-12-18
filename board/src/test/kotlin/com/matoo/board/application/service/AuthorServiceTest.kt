@@ -3,21 +3,26 @@ package com.matoo.board.application.service
 import com.matoo.board.application.model.AuthorSnapshot
 import com.matoo.board.application.model.InvalidSnapshotException
 import com.matoo.board.application.port.out.AuthorProfilePort
+import com.matoo.board.testsupport.FakePostLikePort
 import com.matoo.core.testsupport.NoopTxExecutor
 import com.matoo.user.contracts.MemberStatus
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class AuthorServiceTest {
     private val stored = mutableListOf<AuthorSnapshot>()
+
+    private val likes = FakePostLikePort(visible = setOf("p1", "p2", "p3"))
 
     private val service =
         AuthorService(
             object : AuthorProfilePort {
                 override fun apply(snapshot: AuthorSnapshot): Boolean = stored.add(snapshot)
             },
+            likes,
             NoopTxExecutor(),
         )
 
@@ -32,5 +37,21 @@ class AuthorServiceTest {
             ).forEach { assertThrows<InvalidSnapshotException>(it.toString()) { service.apply(it) } }
             assertTrue(stored.isEmpty())
             assertTrue(service.apply(AuthorSnapshot("u", null, MemberStatus.DELETED, 2)))
+        }
+
+    @Test
+    fun `a purged member's likes go once, also on a redelivery, and a withdrawn member keeps them`(): Unit =
+        runBlocking {
+            for ((post, member) in listOf("p2" to "gone", "p1" to "gone", "p1" to "stays", "p3" to "away")) {
+                likes.add(post, member)
+                likes.countUp(post)
+            }
+
+            service.apply(AuthorSnapshot("away", "lee", MemberStatus.WITHDRAWN, 2))
+            service.apply(AuthorSnapshot("gone", null, MemberStatus.DELETED, 3))
+            service.apply(AuthorSnapshot("gone", null, MemberStatus.DELETED, 3))
+
+            assertEquals(listOf("p1" to "stays", "p3" to "away"), likes.rows.toList())
+            assertEquals(mapOf("p1" to 1L, "p2" to 0L, "p3" to 1L), likes.counts.toMap())
         }
 }

@@ -14,6 +14,8 @@ data class PostView(
     /** The post as written (Markdown). */
     val content: String,
     val createdAt: Instant,
+    /** Members who like the post. */
+    val likeCount: Long,
 )
 
 /** Query side: a comment as shown to readers; [authorNickname] as in [PostView]. */
