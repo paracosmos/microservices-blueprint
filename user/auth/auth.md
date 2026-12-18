@@ -4,6 +4,7 @@ com.matoo.auth
 │   │   └─ web
 │   │       ├─ AuthController.kt          signin, refresh, signout, oauth/{google,github}
 │   │       ├─ JwksController.kt
+│   │       ├─ LocalSignInController.kt   identities/local{,/code}: email and password sign-in for a provider account
 │   │       └─ dto
 │   │           ├─ AuthDtos.kt
 │   │           └─ OAuthRequest.kt
@@ -29,8 +30,10 @@ com.matoo.auth
 │   │   └─ OAuthSigninRequest.kt
 │   ├─ port
 │   │   ├─ in
-│   │   │   └─ AuthUseCase.kt
+│   │   │   ├─ AuthUseCase.kt
+│   │   │   └─ LocalSignInUseCase.kt
 │   │   └─ out
+│   │       ├─ LocalSignInPort.kt
 │   │       ├─ MemberPort.kt
 │   │       ├─ OAuthClientPort.kt
 │   │       ├─ OAuthStrategyPort.kt
@@ -40,6 +43,7 @@ com.matoo.auth
 │   │       └─ TokenProviderPort.kt
 │   └─ service
 │       ├─ AuthApplicationService.kt
+│       ├─ LocalSignInApplicationService.kt
 │       └─ SignInMethodGuard.kt
 │
 ├─ domain

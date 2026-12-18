@@ -21,4 +21,10 @@ class RecoveryConfig {
         redisTemplate: ReactiveRedisTemplate<String, String>,
         properties: RecoveryProperties,
     ): RecoveryCodeStorePort = RecoveryCodeRedisAdapter(redisTemplate, properties, RecoveryCodeRedisAdapter.RESET_PREFIX)
+
+    @Bean("localLinkCodeStore")
+    fun localLinkCodeStore(
+        redisTemplate: ReactiveRedisTemplate<String, String>,
+        properties: RecoveryProperties,
+    ): RecoveryCodeStorePort = RecoveryCodeRedisAdapter(redisTemplate, properties, RecoveryCodeRedisAdapter.LOCAL_LINK_PREFIX)
 }

@@ -45,10 +45,11 @@ interface AuthUseCase {
         code: String? = null,
     )
 
-    /** Changes the password and ends every refresh session of the member. */
+    /** Changes the password and ends every refresh session of the member. A member with TOTP on sends a fresh [code]. */
     suspend fun changePassword(
         memberId: String,
         current: String,
         new: String,
+        code: String? = null,
     )
 }

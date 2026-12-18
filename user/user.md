@@ -4,6 +4,7 @@ com.matoo.user
 ├─ adapter
 │   ├─ in
 │   │   ├─ auth
+│   │   │   ├─ AuthLocalSignInAdapter.kt
 │   │   │   └─ AuthMemberAdapter.kt
 │   │   ├─ cli
 │   │   │   └─ Command.kt  (purge-withdrawn command)
@@ -72,6 +73,7 @@ com.matoo.user
 │       │   │   └─ TermsPersistenceAdapter.kt
 │       │   └─ user
 │       │       ├─ AdminMemberPersistenceAdapter.kt
+│       │       ├─ LocalPasswordPersistenceAdapter.kt
 │       │       ├─ UserEntity.kt
 │       │       ├─ UserJpaRepository.kt
 │       │       ├─ UserMapper.kt
@@ -105,6 +107,7 @@ com.matoo.user
 │   │   │   ├─ CommentNotificationUseCase.kt
 │   │   │   ├─ EmailUseCase.kt
 │   │   │   ├─ EmailVerificationUseCase.kt
+│   │   │   ├─ LocalLinkUseCase.kt
 │   │   │   ├─ PasswordResetUseCase.kt
 │   │   │   ├─ PushUseCase.kt
 │   │   │   ├─ TermsUseCase.kt
@@ -113,6 +116,7 @@ com.matoo.user
 │   │   └─ out
 │   │       ├─ AdminMemberPort.kt
 │   │       ├─ EmailSenderPort.kt
+│   │       ├─ LocalPasswordPort.kt
 │   │       ├─ NotificationDedupPort.kt
 │   │       ├─ PushSubscriptionCommandPort.kt
 │   │       ├─ PushSubscriptionQueryPort.kt
@@ -133,6 +137,7 @@ com.matoo.user
 │       ├─ CommentNotificationApplicationService.kt
 │       ├─ EmailApplicationService.kt
 │       ├─ EmailVerificationApplicationService.kt
+│       ├─ LocalLinkApplicationService.kt
 │       ├─ MemberChangeLock.kt  (one change to a member at a time)
 │       ├─ PasswordResetApplicationService.kt
 │       ├─ PushApplicationService.kt

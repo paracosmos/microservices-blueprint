@@ -25,6 +25,15 @@ interface EmailUseCase {
     /** Tells the member that a mailed code changed the password. */
     suspend fun sendPasswordChangedMail(to: String)
 
+    /** Mails the code that links an email and password sign-in. */
+    suspend fun sendLocalLinkCodeMail(
+        to: String,
+        code: String,
+    )
+
+    /** Tells the member that an email and password sign-in was added. */
+    suspend fun sendLocalLinkedMail(to: String)
+
     /** Mails the [link] that verifies the address. */
     suspend fun sendEmailVerificationMail(
         to: String,

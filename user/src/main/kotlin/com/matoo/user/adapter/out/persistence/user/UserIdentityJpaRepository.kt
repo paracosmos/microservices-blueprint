@@ -38,6 +38,21 @@ interface UserIdentityJpaRepository : JpaRepository<ProviderEntity, String> {
         @Param("at") at: Instant,
     ): Int
 
+    /** Sets the password of an active, unsuspended member without one and marks the email verified; returns the rows updated. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+        value =
+            "update users set password_hash = :hash, password_changed_at = :at, updated_at = :at, " +
+                "email_verified_at = coalesce(email_verified_at, :at) " +
+                "where id = :userId and password_hash is null and deleted_at is null and suspended_at is null",
+        nativeQuery = true,
+    )
+    fun setFirstPassword(
+        @Param("userId") userId: String,
+        @Param("hash") hash: String,
+        @Param("at") at: Instant,
+    ): Int
+
     /** Marks an active member's email verified and keeps the first time; returns the rows updated. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(

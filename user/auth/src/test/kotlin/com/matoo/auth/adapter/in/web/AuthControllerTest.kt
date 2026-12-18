@@ -2,9 +2,12 @@ package com.matoo.auth.adapter.`in`.web
 
 import com.matoo.auth.application.model.OAuthRequestModel
 import com.matoo.auth.application.port.`in`.AuthUseCase
+import com.matoo.auth.application.port.`in`.LocalSignInUseCase
 import com.matoo.auth.application.port.`in`.MfaUseCase
 import com.matoo.auth.application.port.`in`.TotpSetup
 import com.matoo.auth.application.port.out.SignInMethods
+import com.matoo.auth.application.service.AuthApplicationService
+import com.matoo.auth.application.service.MfaGuard
 import com.matoo.auth.domain.model.IssuedToken
 import com.matoo.auth.domain.model.MfaPending
 import com.matoo.auth.domain.model.OAuthOutcome
@@ -76,7 +79,7 @@ class AuthControllerTest {
         }
 
         override suspend fun signInMethods(memberId: String): SignInMethods =
-            SignInMethods(password = true, emailVerified = true, providers = listOf("github"))
+            SignInMethods(password = true, emailVerified = true, providers = listOf("github"), adminTotpRequired = memberId == "root")
 
         var unlinkCode: String? = null
 
@@ -90,14 +93,27 @@ class AuthControllerTest {
         }
 
         var changed: Triple<String, String, String>? = null
+        var changeCode: String? = null
 
         override suspend fun changePassword(
             memberId: String,
             current: String,
             new: String,
+            code: String?,
         ) {
-            if (current == "wrong") throw DomainException(ErrorCode.FORBIDDEN, "the current password is wrong")
+            if (current == "wrong") {
+                throw DomainException(
+                    ErrorCode.FORBIDDEN,
+                    "the current password is wrong",
+                    type = AuthApplicationService.WRONG_PASSWORD_TYPE,
+                )
+            }
+            if (current == "totp-on" && code == null) {
+                throw DomainException(ErrorCode.FORBIDDEN, MfaGuard.CODE_REQUIRED, type = MfaGuard.CODE_REQUIRED_TYPE)
+            }
+            if (current == "totp-on" && code != "123456") throw MfaGuard.wrongCode(ErrorCode.FORBIDDEN)
             changed = Triple(memberId, current, new)
+            changeCode = code
         }
     }
 
@@ -135,11 +151,38 @@ class AuthControllerTest {
         }
     }
 
+    /** The mailed code is "ABCD2345"; m-kim has a password already. */
+    private class FakeLocal : LocalSignInUseCase {
+        val linked = mutableListOf<List<String?>>()
+        var sent = 0
+
+        override suspend fun sendCode(memberId: String) {
+            if (memberId == "m-kim") throw DomainException(ErrorCode.CONFLICT, "email and password sign-in is already linked")
+            if (sent++ > 0) throw TooManyRequestsException(60, "a code was sent a moment ago; wait before asking again")
+        }
+
+        override suspend fun link(
+            memberId: String,
+            code: String,
+            password: String,
+            mfaCode: String?,
+        ) {
+            if (code != "ABCD2345") throw DomainException(ErrorCode.BAD_REQUEST, "the code is wrong or expired; ask for a new one")
+            if (memberId == "m-kim") throw DomainException(ErrorCode.CONFLICT, "email and password sign-in is already linked")
+            if (memberId == "m-reset") throw LockedException(61, "sign-in methods cannot be added right after a password reset")
+            if (memberId == "m-totp" && mfaCode == null) {
+                throw DomainException(ErrorCode.FORBIDDEN, MfaGuard.CODE_REQUIRED, type = MfaGuard.CODE_REQUIRED_TYPE)
+            }
+            linked += listOf(memberId, code, password, mfaCode)
+        }
+    }
+
     private val auth = FakeAuth()
     private val mfa = FakeMfa()
+    private val local = FakeLocal()
     private val client =
         WebTestClient
-            .bindToController(AuthController(auth), MfaController(auth, mfa))
+            .bindToController(AuthController(auth), MfaController(auth, mfa), LocalSignInController(local))
             .controllerAdvice(GlobalExceptionHandler())
             .build()
 
@@ -282,6 +325,16 @@ class AuthControllerTest {
             .isEqualTo(true)
             .jsonPath("$.providers[0]")
             .isEqualTo("github")
+            .jsonPath("$.adminTotpRequired")
+            .isEqualTo(false)
+        client
+            .get()
+            .uri("/api/v1/auth/identities")
+            .header("X-User-Id", "root")
+            .exchange()
+            .expectBody()
+            .jsonPath("$.adminTotpRequired")
+            .isEqualTo(true)
 
         fun unlink(provider: String) =
             client
@@ -315,7 +368,12 @@ class AuthControllerTest {
                 .exchange()
         change("""{"currentPassword":"old-passphrase","newPassword":"another-long-passphrase"}""").expectStatus().isNoContent
         assertEquals(Triple("m-1", "old-passphrase", "another-long-passphrase"), auth.changed)
-        change("""{"currentPassword":"wrong","newPassword":"another-long-passphrase"}""").expectStatus().isForbidden
+        change("""{"currentPassword":"wrong","newPassword":"another-long-passphrase"}""")
+            .expectStatus()
+            .isForbidden
+            .expectBody()
+            .jsonPath("$.type")
+            .isEqualTo(AuthApplicationService.WRONG_PASSWORD_TYPE)
         change("""{"currentPassword":"old-passphrase","newPassword":"short"}""").expectStatus().isBadRequest
         post("/api/v1/auth/password", """{"currentPassword":"a","newPassword":"another-long-passphrase"}""").expectStatus().isUnauthorized
     }
@@ -419,5 +477,84 @@ class AuthControllerTest {
             .jsonPath("$.recoveryCodes[0]")
             .isEqualTo("1111-2222-3333-4444-5555-6666")
         assertEquals(listOf("renew:m-1:333333"), mfa.calls)
+    }
+
+    @Test
+    fun `password change sends the step-up code and tells the 403s apart by type`() {
+        fun change(code: String?) =
+            client
+                .post()
+                .uri("/api/v1/auth/password")
+                .header("X-User-Id", "m-1")
+                .apply { if (code != null) header("X-MFA-Code", code) }
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("""{"currentPassword":"totp-on","newPassword":"another-long-passphrase"}""")
+                .exchange()
+        change(null)
+            .expectStatus()
+            .isForbidden
+            .expectBody()
+            .jsonPath("$.type")
+            .isEqualTo(MfaGuard.CODE_REQUIRED_TYPE)
+        change("000000")
+            .expectStatus()
+            .isForbidden
+            .expectBody()
+            .jsonPath("$.type")
+            .isEqualTo(MfaGuard.CODE_WRONG_TYPE)
+        change("123456").expectStatus().isNoContent
+        assertEquals("123456", auth.changeCode)
+    }
+
+    @Test
+    fun `a member links an email and password sign-in with the mailed code`() {
+        fun sendCode(member: String?) =
+            client
+                .post()
+                .uri("/api/v1/auth/identities/local/code")
+                .apply { if (member != null) header("X-User-Id", member) }
+                .exchange()
+        sendCode("m-1").expectStatus().isAccepted
+        sendCode("m-1")
+            .expectStatus()
+            .isEqualTo(429)
+            .expectHeader()
+            .valueEquals(HttpHeaders.RETRY_AFTER, "60")
+        sendCode("m-kim").expectStatus().isEqualTo(409)
+        sendCode(null).expectStatus().isUnauthorized
+
+        fun link(
+            member: String?,
+            code: String,
+            password: String,
+            mfaCode: String? = null,
+        ) = client
+            .post()
+            .uri("/api/v1/auth/identities/local")
+            .apply { if (member != null) header("X-User-Id", member) }
+            .apply { if (mfaCode != null) header("X-MFA-Code", mfaCode) }
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue("""{"code":"$code","password":"$password"}""")
+            .exchange()
+        val good = "a-long-enough-password"
+        link("m-1", "ABCD2345", "short").expectStatus().isBadRequest
+        assertEquals(emptyList(), local.linked, "the policy is checked first")
+        link("m-1", "WRONG", good).expectStatus().isBadRequest
+        link("m-kim", "ABCD2345", good).expectStatus().isEqualTo(409)
+        link("m-reset", "ABCD2345", good)
+            .expectStatus()
+            .isEqualTo(423)
+            .expectHeader()
+            .valueEquals(HttpHeaders.RETRY_AFTER, "61")
+        link("m-totp", "ABCD2345", good)
+            .expectStatus()
+            .isForbidden
+            .expectBody()
+            .jsonPath("$.type")
+            .isEqualTo(MfaGuard.CODE_REQUIRED_TYPE)
+        link(null, "ABCD2345", good).expectStatus().isUnauthorized
+        link("m-1", "ABCD2345", good).expectStatus().isNoContent
+        link("m-totp", "ABCD2345", good, "123456").expectStatus().isNoContent
+        assertEquals(listOf(listOf("m-1", "ABCD2345", good, null), listOf("m-totp", "ABCD2345", good, "123456")), local.linked)
     }
 }

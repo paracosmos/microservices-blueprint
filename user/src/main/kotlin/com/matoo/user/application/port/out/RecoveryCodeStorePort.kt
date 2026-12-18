@@ -1,8 +1,8 @@
 package com.matoo.user.application.port.out
 
 /**
- * Port for the store of mailed codes (short TTL, single use, attempt counter). Account recovery and password
- * reset each have their own store, so a code works only for its purpose.
+ * Port for the store of mailed codes (short TTL, single use, attempt counter). Account recovery, password reset and
+ * linking an email and password sign-in each have their own store, so a code works only for its purpose.
  *
  * Implemented by the Redis adapter. The adapter and properties own the TTL and the attempt limit;
  * the application service reaches the store only through this port.

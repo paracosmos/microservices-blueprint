@@ -75,6 +75,12 @@ interface MemberPort {
         hashes: List<String>,
     ): Boolean
 
+    /** Checks [current] and changes nothing: null when it is the password, else why not. */
+    suspend fun passwordMatches(
+        memberId: String,
+        current: String,
+    ): PasswordChangeResult?
+
     /** Replaces the password of a member who has one, after checking [current]. */
     suspend fun changePassword(
         memberId: String,
@@ -116,6 +122,8 @@ data class SignInMethods(
     val totpEnabled: Boolean = false,
     /** Unused recovery codes; 0 while TOTP is off. */
     val recoveryCodesLeft: Int = 0,
+    /** The member holds the admin role, but tokens leave it out until TOTP is on. */
+    val adminTotpRequired: Boolean = false,
 )
 
 enum class PasswordChangeResult {

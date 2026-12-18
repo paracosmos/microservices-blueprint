@@ -67,6 +67,13 @@ class CommentNotificationApplicationServiceTest {
 
         override suspend fun sendPasswordChangedMail(to: String) = Unit
 
+        override suspend fun sendLocalLinkCodeMail(
+            to: String,
+            code: String,
+        ) = error("not used")
+
+        override suspend fun sendLocalLinkedMail(to: String) = error("not used")
+
         override suspend fun sendEmailVerificationMail(
             to: String,
             link: String,

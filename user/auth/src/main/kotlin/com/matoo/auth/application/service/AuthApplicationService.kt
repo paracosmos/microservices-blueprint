@@ -16,6 +16,7 @@ import com.matoo.auth.application.port.out.SignInMethods
 import com.matoo.auth.application.port.out.SignInThrottlePort
 import com.matoo.auth.application.port.out.ThrottleKey
 import com.matoo.auth.application.port.out.TokenProviderPort
+import com.matoo.auth.domain.model.IssuedToken
 import com.matoo.auth.domain.model.Member
 import com.matoo.auth.domain.model.OAuthOutcome
 import com.matoo.auth.domain.model.OAuthProvider
@@ -25,6 +26,7 @@ import com.matoo.auth.domain.model.SignInOutcome
 import com.matoo.auth.domain.service.AuthDomainService
 import com.matoo.auth.domain.service.PkceVerifier
 import com.matoo.core.constant.EmailType
+import com.matoo.core.constant.Roles
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.exception.TooManyRequestsException
@@ -75,7 +77,7 @@ class AuthApplicationService(
         val challenge = mfaStorePort.challenge(mfaToken) ?: throw DomainException(ErrorCode.UNAUTHORIZED)
         val stored =
             memberPort.mfaAccount(challenge.memberId)?.totp ?: throw DomainException(ErrorCode.UNAUTHORIZED)
-        if (!mfaGuard.check(challenge.memberId, stored, code)) throw DomainException(ErrorCode.UNAUTHORIZED, MfaGuard.WRONG_CODE)
+        if (!mfaGuard.check(challenge.memberId, stored, code)) throw MfaGuard.wrongCode(ErrorCode.UNAUTHORIZED)
         if (!mfaStorePort.endChallenge(mfaToken)) throw DomainException(ErrorCode.UNAUTHORIZED)
         val member = memberPort.active(challenge.memberId) ?: throw DomainException(ErrorCode.UNAUTHORIZED)
         val linked = challenge.linkToken?.let { linkPending(member, it) }
@@ -129,7 +131,7 @@ class AuthApplicationService(
             refreshTokenPort.revoke(rotated.refresh.token)
             throw DomainException(ErrorCode.UNAUTHORIZED)
         }
-        return SessionTokens(tokenProviderPort.issue(member), rotated.refresh)
+        return SessionTokens(access(member), rotated.refresh)
     }
 
     override suspend fun signOut(refreshToken: String) {
@@ -169,10 +171,12 @@ class AuthApplicationService(
     override suspend fun signInMethods(memberId: String): SignInMethods {
         val methods = memberPort.signInMethods(memberId) ?: throw DomainException(ErrorCode.UNAUTHORIZED)
         val account = if (mfaGuard.enabled) memberPort.mfaAccount(memberId)?.takeIf { it.totp != null } else null
+        val adminTotpRequired = mfaGuard.enabled && account == null && memberPort.active(memberId)?.role == Roles.ADMIN
         return methods.copy(
             totpAvailable = mfaGuard.enabled,
             totpEnabled = account != null,
             recoveryCodesLeft = account?.recoveryCodesLeft ?: 0,
+            adminTotpRequired = adminTotpRequired,
         )
     }
 
@@ -216,28 +220,17 @@ class AuthApplicationService(
         memberId: String,
         current: String,
         new: String,
+        code: String?,
     ) {
         val key = ThrottleKey.PasswordChange(memberId)
         signInThrottlePort.attempt(key)?.let { wait ->
             throw TooManyRequestsException(wait, "too many failed attempts, try again later")
         }
-        when (memberPort.changePassword(memberId, current, new)) {
-            PasswordChangeResult.CHANGED -> {
-                Unit
-            }
-
-            // 403, not 401: the access token is fine, so a client must not refresh or sign out.
-            PasswordChangeResult.WRONG_PASSWORD -> {
-                throw DomainException(ErrorCode.FORBIDDEN, "the current password is wrong")
-            }
-
-            PasswordChangeResult.NO_PASSWORD -> {
-                throw DomainException(ErrorCode.CONFLICT, "the account has no password")
-            }
-
-            PasswordChangeResult.NOT_FOUND -> {
-                throw DomainException(ErrorCode.UNAUTHORIZED)
-            }
+        // The current password before the step-up, so a typo does not spend a recovery code.
+        memberPort.passwordMatches(memberId, current)?.let { throw passwordProblem(it) }
+        mfaGuard.stepUp(memberId, code)
+        memberPort.changePassword(memberId, current, new).takeUnless { it == PasswordChangeResult.CHANGED }?.let {
+            throw passwordProblem(it)
         }
         // The password is stored: ending the sessions comes first, and a failure is reported.
         // The port does not name its store's exceptions, so any runtime failure counts.
@@ -256,10 +249,46 @@ class AuthApplicationService(
         logger.info("password changed, sessions ended")
     }
 
+    private fun passwordProblem(result: PasswordChangeResult): DomainException =
+        when (result) {
+            // 403, not 401: the access token is fine, so a client must not refresh or sign out.
+            PasswordChangeResult.WRONG_PASSWORD -> {
+                DomainException(ErrorCode.FORBIDDEN, "the current password is wrong", type = WRONG_PASSWORD_TYPE)
+            }
+
+            PasswordChangeResult.NO_PASSWORD -> {
+                DomainException(ErrorCode.CONFLICT, "the account has no password")
+            }
+
+            PasswordChangeResult.NOT_FOUND, PasswordChangeResult.CHANGED -> {
+                DomainException(ErrorCode.UNAUTHORIZED)
+            }
+        }
+
     private suspend fun start(member: Member): SessionTokens {
         authDomainService.validateUser(member.id)
         val refresh = refreshTokenPort.issue(member.id)
         logger.info("signed in")
-        return SessionTokens(tokenProviderPort.issue(member), refresh)
+        return SessionTokens(access(member), refresh)
+    }
+
+    /**
+     * The access token. While MFA is enabled, an admin without TOTP gets no role (OWASP Multifactor Authentication
+     * Cheat Sheet: MFA for administrative accounts); each refresh decides again.
+     */
+    private suspend fun access(member: Member): IssuedToken {
+        val granted =
+            if (member.role == Roles.ADMIN && mfaGuard.enabled && !mfaGuard.totpEnabled(member.id)) {
+                logger.info("admin role left out of the token: TOTP is off")
+                member.copy(role = null)
+            } else {
+                member
+            }
+        return tokenProviderPort.issue(granted)
+    }
+
+    companion object {
+        /** Problem `type` of a wrong current password, told apart from a step-up 403. */
+        const val WRONG_PASSWORD_TYPE = "urn:blueprint:problem:wrong-password"
     }
 }

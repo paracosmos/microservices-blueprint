@@ -54,6 +54,12 @@ interface UserUseCase {
     /** Records every member's snapshot again, so a service that starts a new copy can fill it; returns the batches. */
     suspend fun republishMembers(): Int
 
+    /** Checks [current] and changes nothing: null when it is the password, else why not. */
+    suspend fun checkPassword(
+        userId: IdType,
+        current: String,
+    ): PasswordChange?
+
     /** Checks [current], then stores [new]; ending the member's sessions is the caller's part. */
     suspend fun changePassword(
         userId: IdType,
