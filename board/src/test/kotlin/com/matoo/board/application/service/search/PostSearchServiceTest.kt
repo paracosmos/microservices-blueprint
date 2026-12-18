@@ -1,5 +1,9 @@
 package com.matoo.board.application.service.search
 
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import com.matoo.board.application.model.CommentSort
 import com.matoo.board.application.model.CommentView
 import com.matoo.board.application.model.PostSort
@@ -10,6 +14,7 @@ import com.matoo.board.application.port.out.SearchUnavailableException
 import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
+import com.matoo.core.support.exception.ServiceUnavailableException
 import com.matoo.core.support.query.DateRange
 import com.matoo.core.support.query.PageQuery
 import com.matoo.core.support.query.SearchText
@@ -17,6 +22,8 @@ import com.matoo.core.support.query.Sort
 import com.matoo.core.testsupport.NoopTxExecutor
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.assertThrows
+import org.slf4j.LoggerFactory
+import java.time.Duration
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -64,6 +71,7 @@ class PostSearchServiceTest {
         val docs = mutableMapOf<String, PostView>()
         val removed = mutableListOf<String>()
         var down = false
+        var refusedFor: Duration? = null
         var failBackfill = false
         var aborted: String? = null
         var finished: String? = null
@@ -71,7 +79,8 @@ class PostSearchServiceTest {
         var lastRange: DateRange? = null
 
         private fun up() {
-            if (down) throw SearchUnavailableException("down")
+            if (down) throw SearchUnavailableException("down", failure = true)
+            refusedFor?.let { throw SearchUnavailableException("search circuit open", failure = false, retryAfter = it) }
         }
 
         override suspend fun upsert(posts: List<PostView>) {
@@ -99,7 +108,7 @@ class PostSearchServiceTest {
         override suspend fun beginRebuild(): String = "posts-2"
 
         override suspend fun backfill(posts: List<PostView>) {
-            if (failBackfill) throw SearchUnavailableException("bulk failed")
+            if (failBackfill) throw SearchUnavailableException("bulk failed", failure = false)
             posts.forEach { docs.putIfAbsent(it.id, it) }
         }
 
@@ -140,6 +149,34 @@ class PostSearchServiceTest {
         engine.down = true
         val e = assertThrows<DomainException> { runBlocking { service.search(text, PageQuery.of(), DateRange.ALL) } }
         assertEquals(ErrorCode.SERVICE_UNAVAILABLE, e.errorCode)
+    }
+
+    @Test
+    fun `an engine error is 503 with a warning, a refusal of the open circuit 503 with Retry-After and a debug line`() {
+        val engine = Engine()
+        val service = PostSearchService(Db(), engine, NoopTxExecutor())
+        val search = { runBlocking { service.search(SearchText.parse("x"), PageQuery.of(), DateRange.ALL) } }
+        val logs = ListAppender<ILoggingEvent>().apply { start() }
+        val logger = LoggerFactory.getLogger(PostSearchService::class.java) as Logger
+        logger.addAppender(logs)
+        logger.level = Level.DEBUG
+        try {
+            engine.down = true
+            assertThrows<DomainException> { search() }
+            assertEquals(Level.WARN, logs.list.single().level)
+            engine.down = false
+            engine.refusedFor = Duration.ofMillis(29_200)
+            val refused = assertThrows<ServiceUnavailableException> { search() }
+            assertEquals(30, refused.retryAfterSecs)
+            assertEquals("search is unavailable", refused.message)
+            assertEquals(Level.DEBUG, logs.list.last().level)
+            engine.refusedFor = Duration.ofMillis(10)
+            val soon = assertThrows<ServiceUnavailableException> { search() }
+            assertEquals(1, soon.retryAfterSecs)
+        } finally {
+            logger.detachAppender(logs)
+            logger.level = null
+        }
     }
 
     @Test

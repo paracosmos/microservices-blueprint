@@ -3,10 +3,13 @@ package com.matoo.board.adapter.out.search
 import com.matoo.board.application.model.PostView
 import com.matoo.board.application.port.out.PostSearchPort
 import com.matoo.board.application.port.out.SearchUnavailableException
+import com.matoo.board.infrastructure.search.SearchBreaker
 import com.matoo.board.infrastructure.search.SearchProperties
 import com.matoo.core.support.query.DateRange
 import com.matoo.core.support.query.PageQuery
 import com.matoo.core.support.query.SearchText
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException
+import io.github.resilience4j.circuitbreaker.CircuitBreaker
 import kotlinx.coroutines.reactor.awaitSingle
 import org.slf4j.LoggerFactory
 import org.springframework.core.io.buffer.DataBufferLimitException
@@ -18,6 +21,7 @@ import org.springframework.web.reactive.function.client.WebClientException
 import reactor.netty.http.client.HttpClientRequest
 import tools.jackson.databind.JsonNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
+import java.io.IOException
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.TimeoutException
@@ -29,11 +33,13 @@ import java.util.concurrent.atomic.AtomicBoolean
  * to `<index>-write`: a rebuild moves writes to a new index first, backfills it, then moves searches,
  * so no change is lost. Documents hold only what is searched and sorted on.
  *
- * [webClient] carries the base URL and the credentials; it follows no redirects.
+ * [webClient] carries the base URL and the credentials; it follows no redirects. [breaker] guards [search] only:
+ * the indexer and the rebuild have their own retries.
  */
 class OpenSearchAdapter(
     private val webClient: WebClient,
     props: SearchProperties,
+    private val breaker: SearchBreaker? = null,
 ) : PostSearchPort {
     private val log = LoggerFactory.getLogger(javaClass)
     private val mapper = jacksonObjectMapper()
@@ -57,7 +63,7 @@ class OpenSearchAdapter(
         val (status, raw) = exchange(method, path, body, contentType)
         val json = raw.takeIf { it.isNotBlank() }?.let { runCatching { mapper.readTree(it) }.getOrNull() }
         if (status.is2xxSuccessful && raw.isNotBlank() && json == null) {
-            throw SearchUnavailableException("search engine answered $status without JSON; check APP__SEARCH__URL")
+            throw SearchUnavailableException("search engine answered $status without JSON; check APP__SEARCH__URL", failure = false)
         }
         return Answer(status, json)
     }
@@ -83,9 +89,15 @@ class OpenSearchAdapter(
                 .awaitSingle()
         }.getOrElse { e ->
             throw when (e) {
-                is WebClientException -> SearchUnavailableException("search engine did not answer: ${e.javaClass.simpleName}", e)
-                is TimeoutException -> SearchUnavailableException("search engine did not answer in time", e)
-                is DataBufferLimitException -> SearchUnavailableException("search engine answer too large", e)
+                is WebClientException -> SearchUnavailableException("search engine did not answer: ${e.javaClass.simpleName}", true, e)
+
+                is TimeoutException -> SearchUnavailableException("search engine did not answer in time", true, e)
+
+                // A connection closed while the answer was read, such as reactor-netty's PrematureCloseException.
+                is IOException -> SearchUnavailableException("search engine answer cut: ${e.javaClass.simpleName}", true, e)
+
+                is DataBufferLimitException -> SearchUnavailableException("search engine answer too large", false, e)
+
                 else -> e
             }
         }
@@ -100,7 +112,7 @@ class OpenSearchAdapter(
     ): JsonNode {
         val answer = call(method, path, body, contentType)
         if (!answer.status.is2xxSuccessful) {
-            throw SearchUnavailableException("search engine answered ${answer.status}: ${reason(answer.json)}")
+            throw unavailable(answer.status, "search engine answered ${answer.status}: ${reason(answer.json)}")
         }
         return answer.json ?: mapper.createObjectNode()
     }
@@ -118,7 +130,7 @@ class OpenSearchAdapter(
     private suspend fun ensureReadAlias() {
         val read = call(HttpMethod.HEAD, "_alias/$readAlias")
         if (read.status.is2xxSuccessful) return
-        if (read.status.value() != NOT_FOUND) throw SearchUnavailableException("search engine answered ${read.status}")
+        if (read.status.value() != NOT_FOUND) throw unavailable(read.status, "search engine answered ${read.status}")
         val first = "$readAlias-1"
         val created = call(HttpMethod.PUT, first, json(indexBody(mapOf(readAlias to emptyMap<String, Any>(), writeAlias to WRITE))))
         val raced =
@@ -127,15 +139,17 @@ class OpenSearchAdapter(
                 ?.path("type")
                 ?.asString() == "resource_already_exists_exception"
         if (!created.status.is2xxSuccessful && !raced) {
-            throw SearchUnavailableException("creating $first: ${created.status}: ${reason(created.json)}")
+            throw unavailable(created.status, "creating $first: ${created.status}: ${reason(created.json)}")
         }
     }
 
     private suspend fun ensureWriteAlias() {
         val write = call(HttpMethod.HEAD, "_alias/$writeAlias")
         if (write.status.is2xxSuccessful) return
-        if (write.status.value() != NOT_FOUND) throw SearchUnavailableException("search engine answered ${write.status}")
-        val index = indexesOf(readAlias).singleOrNull() ?: throw SearchUnavailableException("$readAlias has no single index to write to")
+        if (write.status.value() != NOT_FOUND) throw unavailable(write.status, "search engine answered ${write.status}")
+        val index =
+            indexesOf(readAlias).singleOrNull()
+                ?: throw SearchUnavailableException("$readAlias has no single index to write to", failure = false)
         log.warn("search write alias was missing; put back on {}", index)
         moveWriteAlias(index)
     }
@@ -179,7 +193,7 @@ class OpenSearchAdapter(
             }
         val res = ok(HttpMethod.POST, "_bulk?require_alias=true", body, NDJSON)
         val errors = res.path("errors")
-        if (!errors.isBoolean) throw SearchUnavailableException("bulk answer without errors flag")
+        if (!errors.isBoolean) throw SearchUnavailableException("bulk answer without errors flag", failure = false)
         if (!errors.asBoolean()) return
         val failed =
             res.path("items").firstNotNullOfOrNull { item ->
@@ -188,7 +202,7 @@ class OpenSearchAdapter(
                     status >= REDIRECT && !(status == CONFLICT && op == "create") && !(status == NOT_FOUND && op == "delete")
                 }
             }
-        if (failed != null) throw SearchUnavailableException("bulk $op failed: ${reason(failed)}")
+        if (failed != null) throw SearchUnavailableException("bulk $op failed: ${reason(failed)}", failure = false)
     }
 
     override suspend fun upsert(posts: List<PostView>) = bulk("index", posts.map { it.id to source(it) })
@@ -199,38 +213,39 @@ class OpenSearchAdapter(
         text: SearchText,
         page: PageQuery,
         createdAt: DateRange,
-    ): Pair<List<String>, Long> {
-        ensureReady()
-        val match = mapOf("query" to text.value, "fields" to listOf("title^2", "text"), "operator" to "and")
-        val created =
-            buildMap {
-                createdAt.startInclusive?.let { put("gte", it.toEpochMilli()) }
-                createdAt.endExclusive?.let { put("lt", it.toEpochMilli()) }
-            }
-        val query =
-            mapOf(
-                "from" to page.offset,
-                "size" to page.limit,
-                // Counting stops here: exact totals beyond it cost the engine.
-                "track_total_hits" to TOTAL_HITS_CAP,
-                "query" to
-                    mapOf(
-                        "bool" to
-                            mapOf(
-                                "must" to mapOf("multi_match" to match),
-                                // A filter does not change the score; without bounds it matches all.
-                                "filter" to mapOf("range" to mapOf("createdAt" to created)),
-                            ),
-                    ),
-                "sort" to listOf("_score", mapOf("createdAt" to "desc"), mapOf("id" to "asc")),
-                "_source" to false,
-            )
-        val res = ok(HttpMethod.POST, "$readAlias/_search", json(query))
-        val total = res.path("hits").path("total").path("value")
-        if (!total.isNumber) throw SearchUnavailableException("search answer without a total")
-        val ids = res.path("hits").path("hits").mapNotNull { it.path("_id").takeIf { id -> id.isString }?.asString() }
-        return ids to total.asLong()
-    }
+    ): Pair<List<String>, Long> =
+        breaker.guard {
+            ensureReady()
+            val match = mapOf("query" to text.value, "fields" to listOf("title^2", "text"), "operator" to "and")
+            val created =
+                buildMap {
+                    createdAt.startInclusive?.let { put("gte", it.toEpochMilli()) }
+                    createdAt.endExclusive?.let { put("lt", it.toEpochMilli()) }
+                }
+            val query =
+                mapOf(
+                    "from" to page.offset,
+                    "size" to page.limit,
+                    // Counting stops here: exact totals beyond it cost the engine.
+                    "track_total_hits" to TOTAL_HITS_CAP,
+                    "query" to
+                        mapOf(
+                            "bool" to
+                                mapOf(
+                                    "must" to mapOf("multi_match" to match),
+                                    // A filter does not change the score; without bounds it matches all.
+                                    "filter" to mapOf("range" to mapOf("createdAt" to created)),
+                                ),
+                        ),
+                    "sort" to listOf("_score", mapOf("createdAt" to "desc"), mapOf("id" to "asc")),
+                    "_source" to false,
+                )
+            val res = ok(HttpMethod.POST, "$readAlias/_search", json(query))
+            val total = res.path("hits").path("total").path("value")
+            if (!total.isNumber) throw SearchUnavailableException("search answer without a total", failure = false)
+            val ids = res.path("hits").path("hits").mapNotNull { it.path("_id").takeIf { id -> id.isString }?.asString() }
+            ids to total.asLong()
+        }
 
     override suspend fun beginRebuild(): String {
         ensureReady()
@@ -269,6 +284,9 @@ class OpenSearchAdapter(
     }
 
     companion object {
+        /** Why a search is refused while the circuit is open. */
+        const val CIRCUIT_OPEN = "search circuit open"
+
         private val NDJSON = MediaType.parseMediaType("application/x-ndjson")
         private val BULK_TIMEOUT = Duration.ofSeconds(60)
         private val WRITE = mapOf("is_write_index" to true)
@@ -276,6 +294,7 @@ class OpenSearchAdapter(
         private const val CONFLICT = 409
         private const val REDIRECT = 300
         private const val SERVER_ERROR = 500
+        private const val TOO_MANY_REQUESTS = 429
         private const val TOTAL_HITS_CAP = 10_000
 
         private val MAPPINGS =
@@ -356,11 +375,50 @@ class OpenSearchAdapter(
                 "createdAt" to post.createdAt.toEpochMilli(),
             )
 
+        /** A non-2xx answer; a 5xx or a 429 counts as a failure, another 4xx does not. */
+        private fun unavailable(
+            status: HttpStatusCode,
+            message: String,
+        ) = SearchUnavailableException(message, status.is5xxServerError || status.value() == TOO_MANY_REQUESTS)
+
         private fun reason(json: JsonNode?): String {
             val error = json?.path("error") ?: return "no reason given"
             return listOf(error.path("reason"), error.path("type"), error)
                 .firstOrNull { it.isString }
                 ?.asString() ?: "no reason given"
         }
+    }
+}
+
+/** Runs [block] under the breaker, when there is one; a refusal is no failure and carries how long the circuit refuses. */
+private suspend fun <T> SearchBreaker?.guard(block: suspend () -> T): T {
+    val cb = this?.circuitBreaker ?: return block()
+    try {
+        cb.acquirePermission()
+    } catch (e: CallNotPermittedException) {
+        val wait = this.retryHint() ?: SearchBreaker.HALF_OPEN_RETRY
+        throw SearchUnavailableException(OpenSearchAdapter.CIRCUIT_OPEN, failure = false, cause = e, retryAfter = wait)
+    }
+    return cb.recorded(block)
+}
+
+/** Records [block]'s outcome on a permitted call; anything that is no failure gives the permission back. */
+private suspend fun <T> CircuitBreaker.recorded(block: suspend () -> T): T {
+    val start = currentTimestamp
+    // Released unless recorded: a cancelled call or a non-failure says nothing about the engine's health.
+    var recorded = false
+    try {
+        val result = block()
+        onSuccess(currentTimestamp - start, timestampUnit)
+        recorded = true
+        return result
+    } catch (e: SearchUnavailableException) {
+        if (e.failure) {
+            onError(currentTimestamp - start, timestampUnit, e)
+            recorded = true
+        }
+        throw e
+    } finally {
+        if (!recorded) releasePermission()
     }
 }

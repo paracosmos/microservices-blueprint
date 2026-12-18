@@ -13,6 +13,7 @@ import com.matoo.core.event.EventDispatcher
 import com.matoo.core.event.EventsProperties
 import com.matoo.core.event.amqp.AmqpConsumers
 import com.matoo.core.event.dto.EventEnvelope
+import io.micrometer.core.instrument.MeterRegistry
 import io.netty.channel.ChannelOption
 import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
@@ -21,6 +22,7 @@ import org.springframework.amqp.rabbit.connection.ConnectionFactory
 import org.springframework.amqp.rabbit.core.RabbitTemplate
 import org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer
 import org.springframework.aot.hint.annotation.RegisterReflectionForBinding
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.ApplicationRunner
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -47,9 +49,15 @@ class SearchConfig(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    /** The engine's circuit breaker, only with search on. */
+    @Bean
+    fun searchBreaker(meterRegistry: ObjectProvider<MeterRegistry>): SearchBreaker =
+        SearchBreaker.of(props.enabled, props.breaker, meterRegistry.ifAvailable)
+
     @Bean
     fun postSearchPort(
         @Qualifier("externalWebClientBuilder") builder: WebClient.Builder,
+        searchBreaker: SearchBreaker,
     ): PostSearchPort {
         if (!props.enabled) return DisabledPostSearch()
         check(props.url.isNotBlank()) { "search is on (APP__SEARCH__ENABLED) but needs APP__SEARCH__URL" }
@@ -73,7 +81,7 @@ class SearchConfig(
                 .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, props.timeoutMs.toInt())
         val client = builder.clone().baseUrl(base).clientConnector(ReactorClientHttpConnector(http))
         if (userInfo != null) client.defaultHeaders { it.setBasicAuth(credentials(userInfo).first, credentials(userInfo).second) }
-        return OpenSearchAdapter(client.build(), props)
+        return OpenSearchAdapter(client.build(), props, searchBreaker)
     }
 
     /** Creates the first index at startup; an engine that is down is only a warning (writes retry, search answers 503). */

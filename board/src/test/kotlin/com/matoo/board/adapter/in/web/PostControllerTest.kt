@@ -12,6 +12,7 @@ import com.matoo.core.constant.TraceConstants
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.exception.GlobalExceptionHandler
+import com.matoo.core.support.exception.ServiceUnavailableException
 import com.matoo.core.support.query.DateRange
 import com.matoo.core.support.query.Page
 import com.matoo.core.support.query.PageQuery
@@ -117,6 +118,7 @@ class PostControllerTest {
     private var deletedComment: List<String>? = null
 
     private var searchDown = false
+    private var searchRefused = false
     private var searches = 0
 
     private val search =
@@ -129,6 +131,7 @@ class PostControllerTest {
                 searches++
                 lastRange = createdAt
                 if (searchDown) throw DomainException(ErrorCode.SERVICE_UNAVAILABLE, "search is unavailable")
+                if (searchRefused) throw ServiceUnavailableException(30, "search is unavailable")
                 return Page(listOf(post.copy(title = text.value)), page, 1)
             }
         }
@@ -465,5 +468,27 @@ class PostControllerTest {
             .exchange()
             .expectStatus()
             .isEqualTo(503)
+            .expectHeader()
+            .doesNotExist(HttpHeaders.RETRY_AFTER)
+    }
+
+    @Test
+    fun `a refusal of the open search circuit is the same 503 problem with Retry-After`() {
+        searchRefused = true
+        client
+            .get()
+            .uri("/api/v1/posts/search?q=x")
+            .exchange()
+            .expectStatus()
+            .isEqualTo(503)
+            .expectHeader()
+            .valueEquals(HttpHeaders.RETRY_AFTER, "30")
+            .expectBody()
+            .jsonPath("$.status")
+            .isEqualTo(503)
+            .jsonPath("$.title")
+            .isEqualTo("Service Unavailable")
+            .jsonPath("$.detail")
+            .isEqualTo("search is unavailable")
     }
 }

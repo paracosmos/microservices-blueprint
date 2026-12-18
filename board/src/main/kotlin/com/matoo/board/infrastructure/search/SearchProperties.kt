@@ -12,7 +12,23 @@ data class SearchProperties(
     val index: String = "posts",
     val analyzer: Analyzer = Analyzer.NORI,
     val timeoutMs: Long = 3_000,
+    val breaker: Breaker = Breaker(),
 ) {
+    /** Circuit breaker on the search calls of requests; resilience4j's count-based model. */
+    data class Breaker(
+        val enabled: Boolean = true,
+        /** Percent of failed calls, 1 to 100, that opens the circuit. */
+        val failureRate: Int = 50,
+        /** Outcomes kept while closed. */
+        val window: Int = 20,
+        /** Outcomes needed before the failure rate counts. */
+        val minCalls: Int = 10,
+        /** How long the circuit stays open. */
+        val openMs: Long = 30_000,
+        /** Calls let through while half-open. */
+        val halfOpenCalls: Int = 3,
+    )
+
     /** How Korean text is split into words. */
     enum class Analyzer {
         /** Korean morphological analysis (the analysis-nori plugin). */
@@ -25,5 +41,6 @@ data class SearchProperties(
         STANDARD,
     }
 
-    override fun toString() = "SearchProperties(enabled=$enabled, url=***, index=$index, analyzer=$analyzer, timeoutMs=$timeoutMs)"
+    override fun toString() =
+        "SearchProperties(enabled=$enabled, url=***, index=$index, analyzer=$analyzer, timeoutMs=$timeoutMs, breaker=$breaker)"
 }
