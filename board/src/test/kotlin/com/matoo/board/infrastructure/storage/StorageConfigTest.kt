@@ -1,6 +1,7 @@
 package com.matoo.board.infrastructure.storage
 
 import com.matoo.board.domain.model.StorageProvider
+import io.netty.channel.ChannelOption
 import kotlinx.coroutines.runBlocking
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
@@ -8,6 +9,9 @@ import org.springframework.web.reactive.function.client.ClientRequest
 import org.springframework.web.reactive.function.client.ClientResponse
 import org.springframework.web.reactive.function.client.WebClient
 import reactor.core.publisher.Mono
+import software.amazon.awssdk.auth.credentials.AnonymousCredentialsProvider
+import software.amazon.awssdk.regions.Region
+import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -63,6 +67,24 @@ class StorageConfigTest {
         val error = assertFailsWith<IllegalStateException> { StorageConfig().fileStoragePort(supabase("sb_secret_x"), builder) }
 
         assertTrue(error.message!!.contains("service_role"))
+    }
+
+    @Test
+    fun `supabase calls give up after 10 seconds with 3 to connect`() {
+        val http = StorageConfig().storageHttpClient().configuration()
+
+        assertEquals(Duration.ofSeconds(10), http.responseTimeout())
+        assertEquals(3000, http.options()[ChannelOption.CONNECT_TIMEOUT_MILLIS])
+    }
+
+    @Test
+    fun `s3 calls give up after 10 seconds`() {
+        StorageConfig().s3ApiClient(Region.AP_NORTHEAST_2, AnonymousCredentialsProvider.create(), null).use { client ->
+            val override = client.serviceClientConfiguration().overrideConfiguration()
+
+            assertEquals(Duration.ofSeconds(10), override.apiCallTimeout().get())
+            assertEquals(Duration.ofSeconds(10), override.apiCallAttemptTimeout().get())
+        }
     }
 
     private inline fun <T> StorageConfig.use(block: (StorageConfig) -> T): T =
