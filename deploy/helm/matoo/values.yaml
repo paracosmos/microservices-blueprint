@@ -79,6 +79,15 @@ networkPolicy:
   # database, AMQP and Redis URLs (Redis Cloud uses a per-database port; amqps is 5671).
   externalEgressPorts: [443, 587, 5432, 5672, 6379]
 
+# SLO alerts as a PrometheusRule (docs/deploy-k8s.md); needs the Prometheus Operator and a scrape of /actuator/prometheus.
+# `labels` must match the Prometheus ruleSelector, e.g. `release: kube-prometheus-stack`.
+monitoring:
+  prometheusRule:
+    enabled: false
+    labels: {}
+    objectives:
+      availability: 0.995
+
 # One entry per service. The key is the Kubernetes Service name.
 #
 # `routes` is what the edge sends to the service; the key names the route.

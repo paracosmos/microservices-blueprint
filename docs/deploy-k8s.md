@@ -33,6 +33,17 @@ The defaults follow the configurations the official Kubernetes docs recommend ([
 
 Secrets do not go into values, with one exception ([trusted client address](#trusted-client-address)). Each service reads its Secret (`user-secrets`, `board-secrets`) through `envFrom`. `deploy.sh` turns the keys in `.env.k8s` (the same keys as the Rust repository and `.env.prod`) into each service's environment with the Rust services' names, per service (`scripts/lib/spring-env.sh`). On AWS, if External Secrets Operator creates Secrets with the same names, the chart works unchanged.
 
+## SLO alerts
+
+The availability SLO is the same as the Rust repository's: 99.5% of API responses are not 5xx over 30 days, alerted on the error budget's burn rate with two windows each ([Google SRE workbook, Alerting on SLOs](https://sre.google/workbook/alerting-on-slos/)):
+
+| Alert | Burn rate | Windows | Ratio of 5xx responses |
+| --- | --- | --- | --- |
+| `MatooAvailabilityBudgetBurnFast` (page) | 14.4 | 1 h and 5 min | > 7.2% |
+| `MatooAvailabilityBudgetBurnSlow` (ticket) | 6 | 6 h and 30 min | > 3% |
+
+With the Prometheus Operator in the cluster, `monitoring.prometheusRule.enabled: true` adds them as a `PrometheusRule` on `http_server_requests_seconds_count` (per scrape `job`, `/api/` routes only). Set `monitoring.prometheusRule.labels` to what the Prometheus `ruleSelector` expects. The chart does not make the cluster scrape `/actuator/prometheus`: add a `ServiceMonitor` or a scrape job, and an ingress rule for the scraper while NetworkPolicy is on. Without the operator's CRDs, enabling it makes the install fail. There is no latency alert: the services publish no histogram buckets, so the share of requests within 500 ms cannot be computed. `scripts/ci/check-slo-rules.sh` checks the rendered rules with promtool and runs their unit tests.
+
 ## Trusted client address
 
 `gateway.trustedClient.secret` lets a front end name the user each rate limit counts (what it does, how to check and rotate it: [runbook](runbook.md)). `scripts/k8s/deploy.sh` takes it from `EDGE_CLIENT_SECRET` in `.env.k8s`.
