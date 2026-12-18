@@ -99,6 +99,16 @@ search:
   index: ${APP__SEARCH__INDEX:posts}
   analyzer: ${APP__SEARCH__ANALYZER:nori}
   timeout-ms: ${APP__SEARCH__TIMEOUT_MS:3000}
+  # Circuit breaker on the search calls of requests (docs/runbook.md 3-8): it opens when failure-rate percent
+  # of the last window calls failed (once min-calls are in), refuses searches with 503 for open-ms, then lets
+  # half-open-calls through to decide. Timeouts, connection errors, 5xx and 429 are failures; other 4xx are not.
+  breaker:
+    enabled: ${APP__SEARCH__BREAKER__ENABLED:true}
+    failure-rate: ${APP__SEARCH__BREAKER__FAILURE_RATE:50}
+    window: ${APP__SEARCH__BREAKER__WINDOW:20}
+    min-calls: ${APP__SEARCH__BREAKER__MIN_CALLS:10}
+    open-ms: ${APP__SEARCH__BREAKER__OPEN_MS:30000}
+    half-open-calls: ${APP__SEARCH__BREAKER__HALF_OPEN_CALLS:3}
 
 admin:
   # Bearer token of the internal operations API (/internal/v1/posts/reindex-search); empty turns it off.

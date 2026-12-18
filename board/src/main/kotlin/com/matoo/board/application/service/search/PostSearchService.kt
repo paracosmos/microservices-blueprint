@@ -8,6 +8,7 @@ import com.matoo.board.application.port.out.PostSearchPort
 import com.matoo.board.application.port.out.SearchUnavailableException
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
+import com.matoo.core.support.exception.ServiceUnavailableException
 import com.matoo.core.support.query.DateRange
 import com.matoo.core.support.query.Page
 import com.matoo.core.support.query.PageQuery
@@ -17,6 +18,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import java.time.Duration
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -99,15 +101,28 @@ class PostSearchService(
         }
     }
 
+    /** A refusal of the open circuit is 503 with Retry-After and a debug line: the breaker logged the outage once. */
     private suspend fun <T> engine(block: suspend () -> T): T =
         try {
             block()
         } catch (e: SearchUnavailableException) {
+            val wait = e.retryAfter
+            if (wait != null) {
+                log.debug("search unavailable: {}", e.message)
+                throw ServiceUnavailableException(wait.toSecondsCeil(), UNAVAILABLE, e)
+            }
             log.warn("search unavailable: {}", e.message)
-            throw DomainException(ErrorCode.SERVICE_UNAVAILABLE, "search is unavailable", e)
+            throw DomainException(ErrorCode.SERVICE_UNAVAILABLE, UNAVAILABLE, e)
         }
 
     companion object {
+        private const val UNAVAILABLE = "search is unavailable"
+
+        /** Whole seconds, rounded up, at least 1. */
+        private fun Duration.toSecondsCeil(): Long = maxOf(plusNanos(NANOS_PER_SECOND - 1).seconds, 1)
+
+        private const val NANOS_PER_SECOND = 1_000_000_000L
+
         /** Deepest result that can be paged to; deeper pages cost the engine more. */
         const val MAX_RESULT_WINDOW = 1_000L
 
