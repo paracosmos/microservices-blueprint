@@ -30,6 +30,8 @@ spring:
     driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: ${APP__DATABASE__MAX_CONNECTIONS:5}
+      # Caps one statement per connection (PostgreSQL); 0 turns it off.
+      connection-init-sql: SET statement_timeout = ${APP__DATABASE__STATEMENT_TIMEOUT_MS:10000}
       # Opens connections on demand, like the Rust pool, instead of holding all of them.
       minimum-idle: 1
 
@@ -38,6 +40,8 @@ spring:
     schemas: public
     enabled: true
     baseline-on-migrate: true
+    # Migrations run without the services' statement cap.
+    init-sqls: SET statement_timeout = 0
     locations: classpath:db/migration/user/postgres
 
   jpa:
