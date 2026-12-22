@@ -33,8 +33,9 @@ import org.springframework.context.annotation.Bean
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.test.context.ActiveProfiles
 import tools.jackson.databind.ObjectMapper
+import java.time.Clock
 import java.time.Instant
-import java.time.temporal.ChronoUnit
+import java.time.ZoneOffset
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
@@ -159,7 +160,7 @@ class LocalLinkApplicationServiceTest {
     private val codes = Codes()
     private val mail = Mail()
     private val properties = RecoveryProperties()
-    private val now = Instant.now().truncatedTo(ChronoUnit.SECONDS)
+    private val now = Instant.parse("2026-12-18T12:00:00Z")
 
     private val service by lazy {
         val adapter =
@@ -183,6 +184,7 @@ class LocalLinkApplicationServiceTest {
             encoder,
             NoopTxExecutor(),
             Dispatchers.Unconfined,
+            Clock.fixed(now, ZoneOffset.UTC),
         )
     }
 

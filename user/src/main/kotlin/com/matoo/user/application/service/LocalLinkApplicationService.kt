@@ -22,7 +22,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
-import java.time.Instant
+import java.time.Clock
 import java.time.temporal.ChronoUnit
 
 /** Links an email and password sign-in to a member who signed up with a provider; the same steps as the Rust user service. */
@@ -41,6 +41,7 @@ class LocalLinkApplicationService(
     private val txExecutor: TxExecutor,
     // Password hashing is CPU work; it runs here, off the event loop.
     private val hashing: CoroutineDispatcher = Dispatchers.Default,
+    private val clock: Clock = Clock.systemUTC(),
 ) : LocalLinkUseCase {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -91,7 +92,7 @@ class LocalLinkApplicationService(
     ) {
         val email = target(userId)
         if (!changes.orUnavailable(CODE_UNCHECKED) { codes.consume(email, RecoveryCode.hash(normalized(code))) }) wrongCode()
-        val now = Instant.now().truncatedTo(ChronoUnit.SECONDS)
+        val now = clock.instant().truncatedTo(ChronoUnit.SECONDS)
         val linked =
             txExecutor.tx {
                 // The same row lock as linking and unlinking a provider.
