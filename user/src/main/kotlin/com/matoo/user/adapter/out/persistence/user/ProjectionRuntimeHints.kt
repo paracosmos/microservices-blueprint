@@ -12,7 +12,12 @@ class ProjectionRuntimeHints : RuntimeHintsRegistrar {
         hints: RuntimeHints,
         classLoader: ClassLoader?,
     ) {
-        listOf(MemberProfileRow::class.java, MemberVersion::class.java, UserTotpJpaRepository.SealedRow::class.java).forEach {
+        listOf(
+            MemberProfileRow::class.java,
+            MemberVersion::class.java,
+            RestorableRow::class.java,
+            UserTotpJpaRepository.SealedRow::class.java,
+        ).forEach {
             hints.proxies().registerJdkProxy(it, TargetAware::class.java, SpringProxy::class.java, DecoratingProxy::class.java)
         }
     }

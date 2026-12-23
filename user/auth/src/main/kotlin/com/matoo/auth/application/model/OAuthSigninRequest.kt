@@ -11,4 +11,6 @@ data class OAuthSigninRequest(
     var providerUid: String,
     var providerName: String? = null,
     var providerPicture: String? = null,
+    /** For a member created by this sign-in only; null means the default. */
+    val locale: String? = null,
 )

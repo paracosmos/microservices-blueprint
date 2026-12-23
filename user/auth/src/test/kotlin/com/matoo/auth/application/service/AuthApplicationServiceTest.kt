@@ -66,6 +66,8 @@ class AuthApplicationServiceTest {
         val unverified = mutableMapOf("unverified@example.com" to "m-1")
         val links = mutableListOf<Pair<String, OAuthSigninRequest>>()
 
+        override fun acceptsLocale(locale: String): Boolean = locale in setOf("ko", "en")
+
         override suspend fun signinOAuth(body: OAuthSigninRequest): ExternalSignIn {
             oauthRequest = body
             unverified[body.email.value]?.let { return ExternalSignIn.LinkRequired(it) }
@@ -338,6 +340,27 @@ class AuthApplicationServiceTest {
             service.signOut(token)
             assertFailsWith<DomainException> { service.refresh(token) }
             service.signOut("never-issued")
+        }
+
+    @Test
+    fun `an oauth sign-in passes the language on and refuses an unknown one before the code is spent`() =
+        runBlocking {
+            var exchanges = 0
+            val counting =
+                OAuthClientPort { _, _, provider, _ ->
+                    exchanges++
+                    OAuthUserInfo(id = "ext-99", email = "oauth@example.com", provider = provider, name = "Kim")
+                }
+            val service = authService(counting)
+            val model = OAuthRequestModel(code = "c", codeVerifier = "a".repeat(43), provider = OAuthProvider.GOOGLE)
+
+            val refused = assertFailsWith<DomainException> { service.oauth(model.copy(locale = "fr")) }
+            assertEquals(ErrorCode.BAD_REQUEST, refused.errorCode)
+            assertEquals(0, exchanges)
+            for (locale in listOf("en", null)) {
+                service.oauth(model.copy(locale = locale))
+                assertEquals(locale, members.oauthRequest?.locale)
+            }
         }
 
     @Test

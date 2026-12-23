@@ -3,6 +3,7 @@ package com.matoo.user.application.port.out
 import com.matoo.core.constant.IdType
 import com.matoo.core.port.CommandPort
 import com.matoo.user.application.model.PasswordReset
+import com.matoo.user.domain.model.SupportedLocale
 import com.matoo.user.domain.model.provider.ProviderKey
 import com.matoo.user.domain.model.user.User
 import java.time.Instant
@@ -59,10 +60,14 @@ interface UserCommandPort : CommandPort<User> {
         since: Instant,
     ): Boolean
 
-    /** Sets the nickname of an active member and records the change; false when there is none. Needs a transaction. */
-    fun updateNickname(
+    /**
+     * Sets the nickname and language of an active member, null keeps one, and records a new nickname; false when there is
+     * no such member. Needs a transaction.
+     */
+    fun updateProfile(
         userId: IdType,
-        nickname: String,
+        nickname: String?,
+        locale: SupportedLocale?,
     ): Boolean
 
     /**

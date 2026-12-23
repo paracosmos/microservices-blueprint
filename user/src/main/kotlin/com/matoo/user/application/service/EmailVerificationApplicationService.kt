@@ -11,6 +11,8 @@ import com.matoo.user.application.port.out.TokenIssue
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.application.port.out.VerificationTokenPort
+import com.matoo.user.domain.model.SupportedLocale
+import com.matoo.user.domain.model.user.User
 import com.matoo.user.infrastructure.config.notification.NotificationProperties
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -44,6 +46,7 @@ class EmailVerificationApplicationService(
 
     private class Mail(
         val to: String,
+        val locale: SupportedLocale,
         val link: String,
     )
 
@@ -94,7 +97,7 @@ class EmailVerificationApplicationService(
     }
 
     private suspend fun prepare(userId: IdType): Mail {
-        val to = unverifiedEmail(userId)
+        val user = unverified(userId)
         return when (val issued = changes.orUnavailable("the mail limits could not be checked") { tokens.issue(userId) }) {
             is TokenIssue.Wait -> {
                 throw TooManyRequestsException(issued.retryAfterSecs, "no verification mail can be sent for now")
@@ -102,15 +105,15 @@ class EmailVerificationApplicationService(
 
             // In the fragment, which browsers keep out of requests and the Referer header.
             is TokenIssue.Issued -> {
-                Mail(to, "${notificationProperties.postUrlBase.trimEnd('/')}/verify-email#token=${issued.token}")
+                Mail(user.email, user.locale, "${notificationProperties.postUrlBase.trimEnd('/')}/verify-email#token=${issued.token}")
             }
         }
     }
 
-    private suspend fun unverifiedEmail(userId: IdType): String {
+    private suspend fun unverified(userId: IdType): User {
         val user = txExecutor.readTx { userQueryPort.findById(userId) } ?: throw DomainException(ErrorCode.NOT_FOUND)
         if (user.isEmailVerified()) throw DomainException(ErrorCode.CONFLICT, "the email is already verified")
-        return user.email
+        return user
     }
 
     /** Sends in the background and gives the permit back. */
@@ -123,7 +126,7 @@ class EmailVerificationApplicationService(
             .launch {
                 try {
                     val ready = mail()
-                    emailUseCase.sendEmailVerificationMail(ready.to, ready.link)
+                    emailUseCase.sendEmailVerificationMail(ready.to, ready.locale, ready.link)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: TooManyRequestsException) {

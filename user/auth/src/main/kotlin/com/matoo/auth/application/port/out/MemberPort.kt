@@ -15,6 +15,9 @@ interface MemberPort {
         password: String,
     ): Member?
 
+    /** Whether [locale] can be given to [signinOAuth]; asked before the provider's single-use code is spent. */
+    fun acceptsLocale(locale: String): Boolean
+
     /**
      * The member linked to the identity; else the verified account with the same email (linked now);
      * else a link request for an account whose email was never verified; else a new member.

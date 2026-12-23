@@ -2,6 +2,7 @@ package com.matoo.user.adapter.`in`.web
 
 import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.GlobalExceptionHandler
+import com.matoo.user.application.model.Restorable
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.application.service.TermsApplicationService
 import com.matoo.user.domain.model.terms.Terms
@@ -34,10 +35,10 @@ class TermsControllerTest {
 
         override fun hasAnyUser() = true
 
-        override fun findDeletedUserIdByEmail(
+        override fun findRestorable(
             email: String,
             since: java.time.Instant,
-        ): String? = null
+        ): Restorable? = null
     }
 
     private val now = Instant.parse("2026-12-10T12:00:00Z")

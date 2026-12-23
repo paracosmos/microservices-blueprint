@@ -3,9 +3,11 @@ package com.matoo.user.application.service
 import com.matoo.core.constant.IdType
 import com.matoo.core.support.transaction.TxExecutor
 import com.matoo.user.application.model.PasswordReset
+import com.matoo.user.application.model.Restorable
 import com.matoo.user.application.port.`in`.AdminCreation
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
+import com.matoo.user.domain.model.SupportedLocale
 import com.matoo.user.domain.model.user.User
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -70,10 +72,10 @@ class AdminBootstrapApplicationServiceTest {
 
         override fun hasAnyUser() = active.isNotEmpty() || withdrawn.isNotEmpty()
 
-        override fun findDeletedUserIdByEmail(
+        override fun findRestorable(
             email: String,
             since: java.time.Instant,
-        ): IdType? = null
+        ): Restorable? = null
 
         override fun save(data: User): User {
             check(tx.open) { "save outside the transaction" }
@@ -88,9 +90,10 @@ class AdminBootstrapApplicationServiceTest {
 
         override fun deleteById(id: IdType): Boolean = false
 
-        override fun updateNickname(
+        override fun updateProfile(
             userId: IdType,
-            nickname: String,
+            nickname: String?,
+            locale: SupportedLocale?,
         ): Boolean = false
 
         override fun republishAfter(

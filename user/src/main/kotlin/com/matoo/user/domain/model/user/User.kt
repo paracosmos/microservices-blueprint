@@ -1,6 +1,7 @@
 package com.matoo.user.domain.model.user
 
 import com.matoo.core.constant.IdType
+import com.matoo.user.domain.model.SupportedLocale
 import com.matoo.user.domain.model.provider.Provider
 import com.matoo.user.domain.model.provider.ProviderKey
 import java.time.Instant
@@ -21,6 +22,8 @@ class User private constructor(
     private var emailVerifiedAt: Instant? = null,
     /** Suspended by an administrator: the account stays, but nobody signs in to it. */
     val suspended: Boolean = false,
+    /** The language of mail and push notifications. */
+    val locale: SupportedLocale = SupportedLocale.DEFAULT,
 ) {
     private var updatedAt: Instant? = null
 
@@ -139,6 +142,7 @@ class User private constructor(
             userId: IdType,
             email: String,
             name: String?,
+            locale: SupportedLocale = SupportedLocale.DEFAULT,
         ): User =
             User(
                 userId = userId,
@@ -147,6 +151,7 @@ class User private constructor(
                 password = null,
                 providers = mutableSetOf(),
                 createdAt = Instant.now(),
+                locale = locale,
             )
 
         fun retrieve(
@@ -159,6 +164,7 @@ class User private constructor(
             role: String? = null,
             emailVerifiedAt: Instant? = null,
             suspended: Boolean = false,
+            locale: SupportedLocale = SupportedLocale.DEFAULT,
         ): User =
             User(
                 userId = userId,
@@ -170,6 +176,7 @@ class User private constructor(
                 role = role,
                 emailVerifiedAt = emailVerifiedAt,
                 suspended = suspended,
+                locale = locale,
             )
     }
 }

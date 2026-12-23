@@ -10,6 +10,7 @@ import com.matoo.user.application.port.out.RecoveryCodeStorePort
 import com.matoo.user.application.port.out.SessionPort
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
+import com.matoo.user.domain.model.SupportedLocale
 import com.matoo.user.domain.model.recovery.RecoveryCode
 import com.matoo.user.infrastructure.config.recovery.RecoveryProperties
 import kotlinx.coroutines.CancellationException
@@ -50,14 +51,17 @@ class PasswordResetApplicationService(
     private class Target(
         val userId: String,
         val oldHash: String,
+        val locale: SupportedLocale,
     )
 
     override suspend fun requestReset(email: String) {
         val address = normalize(email)
         codeMailTasks.launchOrDrop("password reset code") {
-            if (target(address) == null) return@launchOrDrop
+            val target = target(address) ?: return@launchOrDrop
             val code = RecoveryCode.generate(properties.codeLength)
-            if (codes.issue(address, RecoveryCode.hash(code))) emailUseCase.sendPasswordResetMail(to = address, code = code)
+            if (codes.issue(address, RecoveryCode.hash(code))) {
+                emailUseCase.sendPasswordResetMail(to = address, locale = target.locale, code = code)
+            }
         }
     }
 
@@ -102,7 +106,7 @@ class PasswordResetApplicationService(
         resetSignInFailures(target.userId, address)
         log.info("password reset by mail code: member={} identities_removed={}", target.userId, done.identitiesRemoved)
         // A security notice waits for its turn instead of being dropped.
-        codeMailTasks.launchInTurn("password change notice") { emailUseCase.sendPasswordChangedMail(address) }
+        codeMailTasks.launchInTurn("password change notice") { emailUseCase.sendPasswordChangedMail(address, target.locale) }
     }
 
     private suspend fun changeLocked(
@@ -153,7 +157,7 @@ class PasswordResetApplicationService(
 
     private suspend fun target(address: String): Target? =
         txExecutor.readTx { userQueryPort.findByEmail(address) }?.takeUnless { it.suspended }?.let { user ->
-            user.encodedPassword()?.let { Target(user.userId, it) }
+            user.encodedPassword()?.let { Target(user.userId, it, user.locale) }
         }
 
     // Sign-up stores emails trimmed and lower-cased; look them up the same way.

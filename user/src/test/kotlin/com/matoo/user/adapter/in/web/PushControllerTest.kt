@@ -1,8 +1,10 @@
 package com.matoo.user.adapter.`in`.web
 
 import com.matoo.core.support.exception.GlobalExceptionHandler
+import com.matoo.user.application.model.PushNotice
 import com.matoo.user.application.model.PushSubscribeCommand
 import com.matoo.user.application.port.`in`.PushUseCase
+import com.matoo.user.domain.model.SupportedLocale
 import org.junit.jupiter.api.Test
 import org.springframework.http.MediaType
 import org.springframework.test.web.reactive.server.WebTestClient
@@ -30,12 +32,9 @@ class PushControllerTest {
 
         override suspend fun sendToUser(
             userId: String,
-            title: String,
-            body: String,
             url: String?,
-        ) {
-            calls.add("send $userId $title")
-        }
+            notice: (SupportedLocale) -> PushNotice,
+        ) = error("not used")
     }
 
     private val push = Recording()

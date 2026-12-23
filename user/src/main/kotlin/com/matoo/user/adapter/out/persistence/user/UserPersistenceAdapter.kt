@@ -2,8 +2,10 @@ package com.matoo.user.adapter.out.persistence.user
 
 import com.matoo.core.constant.IdType
 import com.matoo.user.application.model.PasswordReset
+import com.matoo.user.application.model.Restorable
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
+import com.matoo.user.domain.model.SupportedLocale
 import com.matoo.user.domain.model.provider.ProviderKey
 import com.matoo.user.domain.model.user.AdminAccount
 import com.matoo.user.domain.model.user.User
@@ -44,10 +46,11 @@ class UserPersistenceAdapter(
 
     override fun existsByEmail(email: String): Boolean = userJpaRepository.existsByEmail(email)
 
-    override fun findDeletedUserIdByEmail(
+    override fun findRestorable(
         email: String,
         since: Instant,
-    ): IdType? = userJpaRepository.findDeletedUserIdByEmail(email, since)
+    ): Restorable? =
+        userJpaRepository.findRestorable(email, since)?.let { Restorable(it.getId(), SupportedLocale.ofStored(it.getLocale())) }
 
     override fun lockActive(userId: IdType): Boolean = identities.lockActive(userId) != null
 
@@ -100,10 +103,14 @@ class UserPersistenceAdapter(
         since: Instant,
     ): Boolean = userJpaRepository.restoreWithdrawn(userId, since) == 1 && memberEvents.recordChange(userId)
 
-    override fun updateNickname(
+    // The public snapshot has no language, so only a new nickname is recorded.
+    override fun updateProfile(
         userId: IdType,
-        nickname: String,
-    ): Boolean = userJpaRepository.updateNickname(userId, nickname, Instant.now()) == 1 && memberEvents.recordChange(userId)
+        nickname: String?,
+        locale: SupportedLocale?,
+    ): Boolean =
+        userJpaRepository.updateProfile(userId, nickname, locale?.tag, Instant.now()) == 1 &&
+            (nickname == null || memberEvents.recordChange(userId))
 
     override fun republishAfter(
         after: IdType?,

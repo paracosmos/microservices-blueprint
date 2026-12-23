@@ -4,6 +4,7 @@ import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.exception.GlobalExceptionHandler
+import com.matoo.user.application.model.Restorable
 import com.matoo.user.application.port.`in`.EmailVerificationUseCase
 import com.matoo.user.application.port.`in`.TermsUseCase
 import com.matoo.user.application.port.`in`.UserUseCase
@@ -27,7 +28,7 @@ class UserControllerWithdrawalTest {
             return withdrawn.remove(userId)
         }
 
-        override suspend fun findRestorable(email: String): IdType? = null
+        override suspend fun findRestorable(email: String): Restorable? = null
 
         override suspend fun purgeWithdrawn(): Int = 0
     }
