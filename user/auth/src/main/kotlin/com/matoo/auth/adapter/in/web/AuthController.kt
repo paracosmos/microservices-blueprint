@@ -1,6 +1,7 @@
 package com.matoo.auth.adapter.`in`.web
 
 import com.matoo.auth.adapter.`in`.web.dto.OAuthRequest
+import com.matoo.auth.adapter.`in`.web.dto.OAuthSignInCodeRequest
 import com.matoo.auth.adapter.`in`.web.dto.PasswordChangeRequest
 import com.matoo.auth.adapter.`in`.web.dto.RefreshRequest
 import com.matoo.auth.adapter.`in`.web.dto.SignInMethodsResponse
@@ -85,12 +86,13 @@ class AuthController(
                 "The linked member signs in; else the active account with the same email when that email is verified " +
                 "(the provider is linked); else 409 with linkToken and provider when an account whose email was never " +
                 "verified holds it (sign in to it with the token within ten minutes to link), 409 without a token for a " +
-                "withdrawn account. 401 for a refused code or a provider without a verified email, 404 for a provider that is off.",
+                "withdrawn account. 400 for an unknown locale, 401 for a refused code or a provider without a verified " +
+                "email, 404 for a provider that is off.",
     )
     @PostMapping("/oauth/{provider}")
     suspend fun oauth(
         @PathVariable provider: String,
-        @Valid @RequestBody request: OAuthRequest,
+        @Valid @RequestBody request: OAuthSignInCodeRequest,
     ): ResponseEntity<*> =
         when (val outcome = authUseCase.oauth(model(provider, request))) {
             is OAuthOutcome.Tokens -> {
@@ -205,6 +207,17 @@ class AuthController(
         codeVerifier = request.codeVerifier,
         provider = provider(provider),
         redirectUri = request.redirectUri,
+    )
+
+    private fun model(
+        provider: String,
+        request: OAuthSignInCodeRequest,
+    ) = OAuthRequestModel(
+        code = request.code,
+        codeVerifier = request.codeVerifier,
+        provider = provider(provider),
+        redirectUri = request.redirectUri,
+        locale = request.locale,
     )
 
     /** 403 with the token that finishes the sign-in: an RFC 9457 problem with mfaToken and expiresIn. */

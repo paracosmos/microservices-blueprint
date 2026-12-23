@@ -2,8 +2,11 @@ package com.matoo.user.adapter.`in`.web
 
 import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.GlobalExceptionHandler
+import com.matoo.user.application.model.Restorable
+import com.matoo.user.application.model.TermsTranslation
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.application.service.TermsApplicationService
+import com.matoo.user.domain.model.SupportedLocale
 import com.matoo.user.domain.model.terms.Terms
 import com.matoo.user.domain.model.terms.TermsKind
 import com.matoo.user.domain.model.user.User
@@ -15,6 +18,7 @@ import org.springframework.test.web.reactive.server.WebTestClient
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
+import kotlin.test.assertEquals
 
 /** The consent API shape shared with the Rust service. */
 class TermsControllerTest {
@@ -34,17 +38,19 @@ class TermsControllerTest {
 
         override fun hasAnyUser() = true
 
-        override fun findDeletedUserIdByEmail(
+        override fun findRestorable(
             email: String,
             since: java.time.Instant,
-        ): String? = null
+        ): Restorable? = null
     }
 
     private val now = Instant.parse("2026-12-10T12:00:00Z")
     private val tos = Terms("tos-1", TermsKind.TOS, "2026-12", "Terms", "Body", null, true, Instant.parse("2026-01-01T00:00:00Z"))
     private val mkt = Terms("mkt-1", TermsKind.MARKETING, "2026-12", "Mail", "Body", null, false, Instant.parse("2026-01-01T00:00:00Z"))
+    private val english = TermsTranslation("tos-1", SupportedLocale.EN, "Terms of Service", "English", tos.effectiveAt)
+    private val port = RecordingTermsPort(listOf(tos, mkt), listOf(english))
     private val service =
-        TermsApplicationService(RecordingTermsPort(listOf(tos, mkt)), Users(), NoopTxExecutor(), Clock.fixed(now, ZoneOffset.UTC))
+        TermsApplicationService(port, Users(), NoopTxExecutor(), Clock.fixed(now, ZoneOffset.UTC))
     private val client =
         WebTestClient
             .bindToController(TermsController(service))
@@ -87,6 +93,43 @@ class TermsControllerTest {
             .exchange()
             .expectStatus()
             .isBadRequest
+    }
+
+    private fun get(uri: String) =
+        client
+            .get()
+            .uri(uri)
+            .header("X-User-Id", "u-1")
+            .exchange()
+
+    @Test
+    fun `terms come in the asked language, else in the original`() {
+        for ((uri, path) in listOf(
+            "/api/v1/terms" to "$[0]",
+            "/api/v1/terms/TOS/versions" to "$[0]",
+            "/api/v1/users/me/consents" to "$.items[0].terms",
+        )) {
+            for ((query, locale, title) in listOf(
+                Triple("", "ko", "Terms"),
+                Triple("?locale=ko", "ko", "Terms"),
+                Triple("?locale=en", "en", "Terms of Service"),
+            )) {
+                get(uri + query)
+                    .expectStatus()
+                    .isOk
+                    .expectBody()
+                    .jsonPath("$path.locale")
+                    .isEqualTo(locale)
+                    .jsonPath("$path.title")
+                    .isEqualTo(title)
+            }
+            get("$uri?locale=fr").expectStatus().isBadRequest
+        }
+        get("/api/v1/terms?locale=en").expectBody().jsonPath("$[1].locale").isEqualTo("ko")
+
+        answer("""{"answers":[{"termsId":"tos-1","agreed":true}],"locale":"fr"}""").expectStatus().isBadRequest
+        answer("""{"answers":[{"termsId":"tos-1","agreed":true}],"locale":"en"}""").expectStatus().isNoContent
+        assertEquals(listOf("tos-1" to SupportedLocale.EN), port.readIn)
     }
 
     @Test

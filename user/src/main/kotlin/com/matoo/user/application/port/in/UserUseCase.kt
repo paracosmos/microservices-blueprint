@@ -21,7 +21,8 @@ interface UserUseCase {
 
     /**
      * The member linked to the identity; else the active account with the same email when that email is
-     * verified (it is linked); else a link request for an unverified account; else a new member.
+     * verified (it is linked); else a link request for an unverified account; else a new member, the only
+     * one whose language the command sets.
      */
     suspend fun signinOAuth(command: OAuthSigninCommand): OAuthSignin
 
@@ -45,10 +46,11 @@ interface UserUseCase {
 
     suspend fun me(userId: IdType): MemberView
 
-    /** Changes the active member's nickname; BAD_REQUEST for an invalid one, NOT_FOUND without the member. */
-    suspend fun changeNickname(
+    /** Changes the active member's nickname, language or both; BAD_REQUEST for neither or an invalid one, NOT_FOUND without the member. */
+    suspend fun changeProfile(
         userId: IdType,
-        nickname: String,
+        nickname: String?,
+        locale: String?,
     ): MemberView
 
     /** Records every member's snapshot again, so a service that starts a new copy can fill it; returns the batches. */

@@ -4,6 +4,7 @@ import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.transaction.TxExecutor
+import com.matoo.user.application.model.Restorable
 import com.matoo.user.application.port.`in`.WithdrawalUseCase
 import com.matoo.user.application.port.out.SessionPort
 import com.matoo.user.application.port.out.UserCommandPort
@@ -62,8 +63,7 @@ class WithdrawalApplicationService(
         return true
     }
 
-    override suspend fun findRestorable(email: String): IdType? =
-        txExecutor.readTx { userQueryPort.findDeletedUserIdByEmail(email, cutoff()) }
+    override suspend fun findRestorable(email: String): Restorable? = txExecutor.readTx { userQueryPort.findRestorable(email, cutoff()) }
 
     override suspend fun purgeWithdrawn(): Int {
         val cutoff = cutoff()

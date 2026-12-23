@@ -14,13 +14,13 @@ import com.matoo.user.application.model.OAuthSigninCommand
 import com.matoo.user.application.model.PasswordChange
 import com.matoo.user.application.model.SignInMethodsView
 import com.matoo.user.application.model.SigninQuery
+import com.matoo.user.application.model.supportedLocale
 import com.matoo.user.application.model.toView
 import com.matoo.user.application.port.`in`.UserUseCase
 import com.matoo.user.application.port.out.TermsPort
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.domain.model.provider.ProviderKey
-import com.matoo.user.domain.model.terms.ConsentAction
 import com.matoo.user.domain.model.user.LinkOutcome
 import com.matoo.user.domain.model.user.Nickname
 import com.matoo.user.domain.model.user.UnlinkOutcome
@@ -61,6 +61,7 @@ class UserApplicationService(
                 userId = CoreUtil.generateId(),
                 email = email,
                 name = nickname,
+                locale = command.locale,
             )
         val encoded = withContext(hashing) { passwordEncoder.encode(command.password) }
         user.registerLocal(encodedPassword = checkNotNull(encoded))
@@ -74,7 +75,7 @@ class UserApplicationService(
                 requireStatus(existing == null, ErrorCode.CONFLICT) { "EMAIL_ALREADY_REGISTERED" }
                 userCommandPort.save(user)
                 // The consents are recorded in the member's own transaction.
-                val agreed = command.consents.termsIds.map { it to ConsentAction.AGREED }
+                val agreed = command.consents.entries
                 if (agreed.isNotEmpty()) termsPort.append(user.userId, 0, agreed, Instant.now().truncatedTo(ChronoUnit.SECONDS))
             }
         } catch (e: DataIntegrityViolationException) {
@@ -169,7 +170,7 @@ class UserApplicationService(
 
                 else -> {
                     requireStatus(!userQueryPort.existsByEmail(email), ErrorCode.CONFLICT) { EMAIL_HELD }
-                    val user = User.create(userId = CoreUtil.generateId(), email = email, name = null)
+                    val user = User.create(userId = CoreUtil.generateId(), email = email, name = null, locale = command.locale)
                     user.registerOAuth(command.oauthProvider, command.providerUid, command.providerName, command.providerPicture)
                     user.verifyEmail()
                     userCommandPort.save(user)
@@ -252,14 +253,17 @@ class UserApplicationService(
         txExecutor.readTx { userQueryPort.findById(userId) }?.toView()
             ?: throw DomainException(ErrorCode.NOT_FOUND)
 
-    override suspend fun changeNickname(
+    override suspend fun changeProfile(
         userId: IdType,
-        nickname: String,
+        nickname: String?,
+        locale: String?,
     ): MemberView {
-        val valid = validNickname(nickname)
+        requireStatus(nickname != null || locale != null, ErrorCode.BAD_REQUEST) { "nickname or locale is required" }
+        val newNickname = nickname?.let(::validNickname)
+        val newLocale = locale?.let(::supportedLocale)
         return txExecutor
             .tx {
-                if (!userCommandPort.updateNickname(userId, valid)) throw DomainException(ErrorCode.NOT_FOUND)
+                if (!userCommandPort.updateProfile(userId, newNickname, newLocale)) throw DomainException(ErrorCode.NOT_FOUND)
                 userQueryPort.findById(userId)
             }?.toView() ?: throw DomainException(ErrorCode.NOT_FOUND)
     }

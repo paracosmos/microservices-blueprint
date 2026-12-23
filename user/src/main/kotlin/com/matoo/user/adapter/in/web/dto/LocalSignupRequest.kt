@@ -35,4 +35,6 @@ data class LocalSignupRequest(
         @Size(max = 36)
         String,
     > = emptyList(),
+    @Schema(description = "ko or en: the language of mail and push, and the one the terms were shown in. Absent means ko", example = "ko")
+    val locale: String? = null,
 )

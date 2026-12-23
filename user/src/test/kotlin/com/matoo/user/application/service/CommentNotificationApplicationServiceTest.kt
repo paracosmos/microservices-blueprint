@@ -2,11 +2,14 @@ package com.matoo.user.application.service
 
 import com.matoo.core.constant.IdType
 import com.matoo.user.application.model.CommentNotificationCommand
+import com.matoo.user.application.model.PushNotice
 import com.matoo.user.application.model.PushSubscribeCommand
+import com.matoo.user.application.model.Restorable
 import com.matoo.user.application.port.`in`.EmailUseCase
 import com.matoo.user.application.port.`in`.PushUseCase
 import com.matoo.user.application.port.out.NotificationDedupPort
 import com.matoo.user.application.port.out.UserQueryPort
+import com.matoo.user.domain.model.SupportedLocale
 import com.matoo.user.domain.model.notification.EmailMessage
 import com.matoo.user.domain.model.user.User
 import com.matoo.user.infrastructure.config.notification.NotificationProperties
@@ -44,10 +47,10 @@ class CommentNotificationApplicationServiceTest {
 
         override fun existsByEmail(email: String): Boolean = users.values.any { it.email == email }
 
-        override fun findDeletedUserIdByEmail(
+        override fun findRestorable(
             email: String,
             since: Instant,
-        ): IdType? = null
+        ): Restorable? = null
     }
 
     private class RecordingEmailUseCase(
@@ -57,35 +60,47 @@ class CommentNotificationApplicationServiceTest {
         var lastReceiverName: String? = null
         var lastCommenterName: String? = null
         var lastPostUrl: String? = null
+        var lastLocale: SupportedLocale? = null
 
         override suspend fun send(message: EmailMessage) = Unit
 
         override suspend fun sendPasswordResetMail(
             to: String,
+            locale: SupportedLocale,
             code: String,
         ) = Unit
 
-        override suspend fun sendPasswordChangedMail(to: String) = Unit
+        override suspend fun sendPasswordChangedMail(
+            to: String,
+            locale: SupportedLocale,
+        ) = Unit
 
         override suspend fun sendLocalLinkCodeMail(
             to: String,
+            locale: SupportedLocale,
             code: String,
         ) = error("not used")
 
-        override suspend fun sendLocalLinkedMail(to: String) = error("not used")
+        override suspend fun sendLocalLinkedMail(
+            to: String,
+            locale: SupportedLocale,
+        ) = error("not used")
 
         override suspend fun sendEmailVerificationMail(
             to: String,
+            locale: SupportedLocale,
             link: String,
         ) = error("not used")
 
         override suspend fun sendAccountRecoveryMail(
             to: String,
+            locale: SupportedLocale,
             code: String,
         ) = Unit
 
         override suspend fun sendCommentNotificationMail(
             to: String,
+            locale: SupportedLocale,
             receiverName: String,
             commenterName: String,
             postUrl: String,
@@ -95,13 +110,16 @@ class CommentNotificationApplicationServiceTest {
             lastReceiverName = receiverName
             lastCommenterName = commenterName
             lastPostUrl = postUrl
+            lastLocale = locale
         }
     }
 
     private class RecordingPushUseCase(
         private val throwOnSend: Boolean = false,
+        private val locale: SupportedLocale = SupportedLocale.KO,
     ) : PushUseCase {
         val sentUserIds = mutableListOf<String>()
+        val notices = mutableListOf<PushNotice>()
 
         override suspend fun subscribe(
             userId: String,
@@ -115,12 +133,12 @@ class CommentNotificationApplicationServiceTest {
 
         override suspend fun sendToUser(
             userId: String,
-            title: String,
-            body: String,
             url: String?,
+            notice: (SupportedLocale) -> PushNotice,
         ) {
             if (throwOnSend) error("push down")
             sentUserIds.add(userId)
+            notices.add(notice(locale))
         }
     }
 
@@ -306,6 +324,37 @@ class CommentNotificationApplicationServiceTest {
             assertFalse(email.lastCommenterName.isNullOrBlank())
             assertFalse(email.lastReceiverName.isNullOrBlank())
             assertNull(query.findById("commenter-1"))
+        }
+
+    @Test
+    fun `a comment is told in the language of the post author`() =
+        runBlocking {
+            val commenter = User.create("commenter-1", "c@example.test", "Commenter")
+            for ((locale, known, unknown) in listOf(
+                Triple(
+                    SupportedLocale.EN,
+                    PushNotice("New comment", "Commenter left a comment."),
+                    PushNotice("New comment", "Someone left a comment."),
+                ),
+                Triple(
+                    SupportedLocale.KO,
+                    PushNotice("댓글이 달렸어요", "Commenter 님이 댓글을 남겼습니다."),
+                    PushNotice("댓글이 달렸어요", "누군가 님이 댓글을 남겼습니다."),
+                ),
+            )) {
+                val author = User.create("author-1", "author@example.test", null, locale)
+                for ((users, notice) in listOf(listOf(author, commenter) to known, listOf(author) to unknown)) {
+                    claimed.clear()
+                    val email = RecordingEmailUseCase()
+                    val push = RecordingPushUseCase(locale = locale)
+
+                    service(FakeUserQueryPort(users.associateBy { it.userId }), email, push).notify(command("author-1"))
+
+                    assertEquals(locale, email.lastLocale)
+                    assertEquals(if (locale == SupportedLocale.EN) "there" else "회원", email.lastReceiverName)
+                    assertEquals(listOf(notice), push.notices)
+                }
+            }
         }
 
     @Test

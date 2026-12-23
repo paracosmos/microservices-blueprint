@@ -2,6 +2,7 @@ package com.matoo.user.adapter.out.persistence.user
 
 import com.matoo.user.adapter.out.persistence.provider.ProviderEntity
 import com.matoo.user.adapter.out.persistence.provider.ProviderMapper
+import com.matoo.user.domain.model.SupportedLocale
 import com.matoo.user.domain.model.user.User
 import org.springframework.stereotype.Component
 
@@ -16,6 +17,7 @@ class UserMapper {
                 name = user.name(),
                 createdAt = user.createdAt,
                 emailVerifiedAt = user.emailVerifiedAt(),
+                locale = user.locale.tag,
             )
         val providerEntities =
             user.providers().map {
@@ -42,6 +44,7 @@ class UserMapper {
             role = entity.role,
             emailVerifiedAt = entity.emailVerifiedAt,
             suspended = entity.suspendedAt != null,
+            locale = SupportedLocale.ofStored(entity.locale),
             providers =
                 entity.providers
                     .map { ProviderMapper.toDomain(it) }

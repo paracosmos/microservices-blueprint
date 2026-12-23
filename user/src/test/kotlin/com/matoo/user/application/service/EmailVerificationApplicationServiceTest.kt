@@ -10,6 +10,7 @@ import com.matoo.user.application.port.out.TokenIssue
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.application.port.out.VerificationTokenPort
+import com.matoo.user.domain.model.SupportedLocale
 import com.matoo.user.domain.model.user.User
 import com.matoo.user.infrastructure.config.notification.NotificationProperties
 import com.matoo.user.support.NoopTxExecutor
@@ -44,7 +45,7 @@ class EmailVerificationApplicationServiceTest {
             id: IdType,
             verified: Boolean = false,
         ): IdType {
-            val user = User.retrieve(id, "$id@example.com", "hash", id, Instant.EPOCH, emptySet())
+            val user = User.retrieve(id, "$id@example.com", "hash", id, Instant.EPOCH, emptySet(), locale = SupportedLocale.EN)
             if (verified) user.verifyEmail()
             members[id] = user
             return id
@@ -109,8 +110,12 @@ class EmailVerificationApplicationServiceTest {
                 object : EmailUseCase by unused<EmailUseCase>() {
                     override suspend fun sendEmailVerificationMail(
                         to: String,
+                        locale: SupportedLocale,
                         link: String,
-                    ) = world.mail(to, link)
+                    ) {
+                        check(locale == SupportedLocale.EN) { "not the language of the member" }
+                        world.mail(to, link)
+                    }
                 },
             changes = MemberChangeLock(unused<SessionPort>()),
             txExecutor = NoopTxExecutor(),

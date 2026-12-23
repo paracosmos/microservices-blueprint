@@ -15,6 +15,7 @@ import com.matoo.user.adapter.out.persistence.user.UserMapper
 import com.matoo.user.adapter.out.persistence.user.UserPersistenceAdapter
 import com.matoo.user.application.port.`in`.EmailUseCase
 import com.matoo.user.application.port.out.RecoveryCodeStorePort
+import com.matoo.user.domain.model.SupportedLocale
 import com.matoo.user.domain.model.notification.EmailMessage
 import com.matoo.user.domain.model.recovery.RecoveryCode
 import com.matoo.user.infrastructure.config.recovery.RecoveryProperties
@@ -110,20 +111,25 @@ class LocalLinkApplicationServiceTest {
 
         override suspend fun sendLocalLinkCodeMail(
             to: String,
+            locale: SupportedLocale,
             code: String,
         ) {
             check(!down) { "mail down" }
-            sent += to to "code $code"
+            sent += to to "${locale.tag} code $code"
         }
 
-        override suspend fun sendLocalLinkedMail(to: String) {
-            sent += to to "linked"
+        override suspend fun sendLocalLinkedMail(
+            to: String,
+            locale: SupportedLocale,
+        ) {
+            sent += to to "${locale.tag} linked"
         }
 
         override suspend fun send(message: EmailMessage) = error("not used")
 
         override suspend fun sendCommentNotificationMail(
             to: String,
+            locale: SupportedLocale,
             receiverName: String,
             commenterName: String,
             postUrl: String,
@@ -131,18 +137,24 @@ class LocalLinkApplicationServiceTest {
 
         override suspend fun sendAccountRecoveryMail(
             to: String,
+            locale: SupportedLocale,
             code: String,
         ) = error("not used")
 
         override suspend fun sendPasswordResetMail(
             to: String,
+            locale: SupportedLocale,
             code: String,
         ) = error("not used")
 
-        override suspend fun sendPasswordChangedMail(to: String) = error("not used")
+        override suspend fun sendPasswordChangedMail(
+            to: String,
+            locale: SupportedLocale,
+        ) = error("not used")
 
         override suspend fun sendEmailVerificationMail(
             to: String,
+            locale: SupportedLocale,
             link: String,
         ) = error("not used")
     }
@@ -193,7 +205,7 @@ class LocalLinkApplicationServiceTest {
         password: String? = null,
         provider: String? = "google",
     ) {
-        users.save(UserEntity(userId = id, email = "$id@example.com", name = id, password = password, createdAt = now))
+        users.save(UserEntity(userId = id, email = "$id@example.com", name = id, password = password, createdAt = now, locale = "en"))
         users.flush()
         provider?.let {
             sql("insert into user_identities (id, user_id, provider, provider_uid, created_at) values ('$id-$it', '$id', '$it', '$id', ?1)")
@@ -216,7 +228,7 @@ class LocalLinkApplicationServiceTest {
         mail.sent
             .last()
             .second
-            .removePrefix("code ")
+            .removePrefix("en code ")
 
     private suspend fun failsWith(
         code: ErrorCode,
@@ -242,7 +254,7 @@ class LocalLinkApplicationServiceTest {
             assertEquals(now, lee.passwordChangedAt)
             assertEquals(now, lee.emailVerifiedAt)
             assertEquals(listOf<Any?>("google", "local"), providers("lee"))
-            assertEquals("lee@example.com" to "linked", mail.sent.last())
+            assertEquals("lee@example.com" to "en linked", mail.sent.last())
 
             failsWith(ErrorCode.CONFLICT) { service.sendCode("lee") }
             failsWith(ErrorCode.CONFLICT) { service.link("lee", code, "hash:again") }

@@ -16,8 +16,10 @@ import com.matoo.user.application.model.OAuthSigninCommand
 import com.matoo.user.application.model.PasswordChange
 import com.matoo.user.application.model.SigninQuery
 import com.matoo.user.application.model.TotpSecret
+import com.matoo.user.application.model.localeOrDefault
 import com.matoo.user.application.port.`in`.TotpUseCase
 import com.matoo.user.application.port.`in`.UserUseCase
+import com.matoo.user.domain.model.SupportedLocale
 import com.matoo.user.domain.model.provider.ProviderKey
 import com.matoo.user.domain.model.user.LinkOutcome
 import com.matoo.user.domain.model.user.UnlinkOutcome
@@ -33,6 +35,8 @@ class AuthMemberAdapter(
         email: String,
         password: String,
     ): Member? = userUseCase.signinLocal(LocalSigninCommand(email = email, password = password))?.toMember()
+
+    override fun acceptsLocale(locale: String): Boolean = SupportedLocale.parseOrNull(locale) != null
 
     override suspend fun signinOAuth(body: OAuthSigninRequest): ExternalSignIn =
         when (val outcome = userUseCase.signinOAuth(body.toCommand())) {
@@ -126,6 +130,7 @@ class AuthMemberAdapter(
             providerUid = providerUid,
             providerName = providerName,
             providerPicture = providerPicture,
+            locale = localeOrDefault(locale),
         )
 
     private fun OAuthProvider.toKey(): ProviderKey =

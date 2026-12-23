@@ -5,9 +5,11 @@ import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.transaction.TxExecutor
 import com.matoo.user.application.model.PasswordReset
+import com.matoo.user.application.model.Restorable
 import com.matoo.user.application.port.out.SessionPort
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
+import com.matoo.user.domain.model.SupportedLocale
 import com.matoo.user.domain.model.user.User
 import com.matoo.user.infrastructure.config.withdrawal.WithdrawalProperties
 import com.matoo.user.support.NoopTxExecutor
@@ -68,10 +70,14 @@ class WithdrawalApplicationServiceTest {
 
         override fun hasAnyUser(): Boolean = withdrawnAt.isNotEmpty()
 
-        override fun findDeletedUserIdByEmail(
+        override fun findRestorable(
             email: String,
             since: Instant,
-        ): IdType? = withdrawnAt.entries.firstOrNull { "${it.key}@example.com" == email && it.value >= since }?.key
+        ): Restorable? =
+            withdrawnAt.entries
+                .firstOrNull {
+                    "${it.key}@example.com" == email && it.value >= since
+                }?.let { Restorable(it.key, SupportedLocale.KO) }
 
         override fun save(data: User): User = data
 
@@ -98,9 +104,10 @@ class WithdrawalApplicationServiceTest {
             at: Instant,
         ): PasswordReset? = null
 
-        override fun updateNickname(
+        override fun updateProfile(
             userId: IdType,
-            nickname: String,
+            nickname: String?,
+            locale: SupportedLocale?,
         ): Boolean = false
 
         override fun republishAfter(
@@ -368,7 +375,7 @@ class WithdrawalApplicationServiceTest {
     fun `only members within the retention are restorable by email`() =
         runBlocking {
             val users = Users(mutableMapOf("in" to now.minus(Duration.ofDays(29)), "out" to now.minus(Duration.ofDays(31))))
-            assertEquals("in", service(users).findRestorable("in@example.com"))
+            assertEquals("in", service(users).findRestorable("in@example.com")?.userId)
             assertEquals(null, service(users).findRestorable("out@example.com"))
         }
 

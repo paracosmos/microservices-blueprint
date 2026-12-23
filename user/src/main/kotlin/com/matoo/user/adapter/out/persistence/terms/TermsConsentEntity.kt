@@ -26,4 +26,7 @@ class TermsConsentEntity(
     val action: String,
     @Column(name = "occurred_at", nullable = false)
     val occurredAt: Instant,
+    /** Language of the text the member saw; null means the original. */
+    @Column(name = "locale", length = 10)
+    val locale: String?,
 )

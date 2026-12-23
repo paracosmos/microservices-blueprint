@@ -3,6 +3,7 @@ package com.matoo.user.application.service
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.transaction.TxExecutor
+import com.matoo.user.application.model.PushNotice
 import com.matoo.user.application.model.PushSubscribeCommand
 import com.matoo.user.application.port.`in`.PushUseCase
 import com.matoo.user.application.port.out.PushDelivery
@@ -10,6 +11,7 @@ import com.matoo.user.application.port.out.PushSubscriptionCommandPort
 import com.matoo.user.application.port.out.PushSubscriptionQueryPort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.application.port.out.WebPushSenderPort
+import com.matoo.user.domain.model.SupportedLocale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -66,21 +68,21 @@ class PushApplicationService(
     @Suppress("TooGenericExceptionCaught")
     override suspend fun sendToUser(
         userId: String,
-        title: String,
-        body: String,
         url: String?,
+        notice: (SupportedLocale) -> PushNotice,
     ) {
-        val targets =
+        val (locale, targets) =
             txExecutor.readTx {
                 // A withdrawn or suspended member gets nothing.
                 val member = userQueryPort.findById(userId)
                 if (member == null || member.suspended) {
-                    emptyList()
+                    return@readTx null
                 } else {
-                    queryPort.findActiveByUserId(userId, MAX_TARGETS)
+                    member.locale to queryPort.findActiveByUserId(userId, MAX_TARGETS)
                 }
-            }
+            } ?: return
         if (targets.isEmpty()) return
+        val (title, body) = notice(locale)
         val payload =
             objectMapper.writeValueAsString(
                 buildMap {

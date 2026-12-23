@@ -187,9 +187,9 @@ class UserWithdrawalPersistenceTest {
     fun `every member change records a newer snapshot`() {
         member("m")
 
-        assertTrue(adapter.updateNickname("m", "lee"))
+        assertTrue(adapter.updateProfile("m", "lee", null))
         assertTrue(adapter.deleteById("m"))
-        assertFalse(adapter.updateNickname("m", "park"), "a withdrawn member keeps its name")
+        assertFalse(adapter.updateProfile("m", "park", null), "a withdrawn member keeps its name")
         assertTrue(adapter.restoreWithdrawn("m", cutoff))
         assertEquals(
             listOf(
@@ -206,7 +206,7 @@ class UserWithdrawalPersistenceTest {
         member("old", withdrawnAt = now.minus(Duration.ofDays(40)))
 
         assertFalse(adapter.deleteById("nobody"))
-        assertFalse(adapter.updateNickname("nobody", "x"))
+        assertFalse(adapter.updateProfile("nobody", "x", null))
         assertTrue(outbox.events.isEmpty())
         assertEquals(1, adapter.purgeWithdrawnBefore(cutoff, 10))
         assertEquals(listOf(MemberChangedEvent("old", null, MemberStatus.DELETED, 1)), snapshots("old"))

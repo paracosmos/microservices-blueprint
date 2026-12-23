@@ -13,6 +13,7 @@ import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.domain.model.provider.ProviderKey
 import com.matoo.user.domain.model.recovery.RecoveryCode
+import com.matoo.user.domain.model.user.User
 import com.matoo.user.infrastructure.config.recovery.RecoveryProperties
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -48,13 +49,14 @@ class LocalLinkApplicationService(
     // The mail goes out before the answer, so a failed send can drop the code and the member can ask again.
     @Suppress("TooGenericExceptionCaught")
     override suspend fun sendCode(userId: IdType) {
-        val email = target(userId)
+        val member = target(userId)
+        val email = member.email
         val code = RecoveryCode.generate(properties.codeLength)
         if (!changes.orUnavailable(CODE_UNCHECKED) { codes.issue(email, RecoveryCode.hash(code)) }) {
             throw TooManyRequestsException(properties.cooldownSeconds, "a code was sent a moment ago; wait before asking again")
         }
         try {
-            emailUseCase.sendLocalLinkCodeMail(to = email, code = code)
+            emailUseCase.sendLocalLinkCodeMail(to = email, locale = member.locale, code = code)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -68,7 +70,7 @@ class LocalLinkApplicationService(
         userId: IdType,
         code: String,
     ) {
-        val email = target(userId)
+        val email = target(userId).email
         val matches =
             changes.orUnavailable(CODE_UNCHECKED) {
                 val stored = codes.find(email) ?: return@orUnavailable false
@@ -90,7 +92,8 @@ class LocalLinkApplicationService(
         code: String,
         hash: String,
     ) {
-        val email = target(userId)
+        val member = target(userId)
+        val email = member.email
         if (!changes.orUnavailable(CODE_UNCHECKED) { codes.consume(email, RecoveryCode.hash(normalized(code))) }) wrongCode()
         val now = clock.instant().truncatedTo(ChronoUnit.SECONDS)
         val linked =
@@ -118,16 +121,16 @@ class LocalLinkApplicationService(
         if (!linked) alreadyLinked()
         log.info("local sign-in linked: member={}", userId)
         // A security notice waits for its turn instead of being dropped; the link stands either way.
-        codeMailTasks.launchInTurn("local link notice") { emailUseCase.sendLocalLinkedMail(email) }
+        codeMailTasks.launchInTurn("local link notice") { emailUseCase.sendLocalLinkedMail(email, member.locale) }
     }
 
-    /** The address of an active, unsuspended member without a password. */
-    private suspend fun target(userId: IdType): String {
+    /** An active, unsuspended member without a password. */
+    private suspend fun target(userId: IdType): User {
         val user =
             txExecutor.readTx { userQueryPort.findById(userId) }?.takeUnless { it.suspended }
                 ?: throw DomainException(ErrorCode.UNAUTHORIZED)
         if (user.hasPassword()) alreadyLinked()
-        return user.email
+        return user
     }
 
     private fun normalized(code: String): String = code.trim().uppercase()

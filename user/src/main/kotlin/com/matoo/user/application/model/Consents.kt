@@ -1,12 +1,20 @@
 package com.matoo.user.application.model
 
+import com.matoo.user.domain.model.SupportedLocale
 import com.matoo.user.domain.model.terms.ConsentAction
 import com.matoo.user.domain.model.terms.ConsentRecord
 import com.matoo.user.domain.model.terms.Terms
 
-/** Terms ids checked against the terms in effect: the only consent input sign-up accepts. */
+/** An answer to a terms version, with the language of the text the member saw. */
+data class ConsentEntry(
+    val termsId: String,
+    val action: ConsentAction,
+    val locale: SupportedLocale,
+)
+
+/** Agreements checked against the terms in effect: the only consent input sign-up accepts. */
 class SignUpConsents internal constructor(
-    val termsIds: List<String>,
+    val entries: List<ConsentEntry>,
 ) {
     companion object {
         /** No terms answered: for callers that do not exercise terms (tests, admin bootstrap). */

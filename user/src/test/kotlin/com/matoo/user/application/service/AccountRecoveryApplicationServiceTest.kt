@@ -3,10 +3,12 @@ package com.matoo.user.application.service
 import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
+import com.matoo.user.application.model.Restorable
 import com.matoo.user.application.port.`in`.EmailUseCase
 import com.matoo.user.application.port.`in`.WithdrawalUseCase
 import com.matoo.user.application.port.out.RecoveryCodeStorePort
 import com.matoo.user.application.port.out.UserQueryPort
+import com.matoo.user.domain.model.SupportedLocale
 import com.matoo.user.domain.model.notification.EmailMessage
 import com.matoo.user.domain.model.recovery.RecoveryCode
 import com.matoo.user.domain.model.user.User
@@ -52,10 +54,10 @@ class AccountRecoveryApplicationServiceTest {
 
         override fun existsByEmail(email: String): Boolean = false
 
-        override fun findDeletedUserIdByEmail(
+        override fun findRestorable(
             email: String,
             since: Instant,
-        ): IdType? = deletedByEmail[email]
+        ): Restorable? = deletedByEmail[email]?.let { Restorable(it, SupportedLocale.EN) }
     }
 
     private class FakeRecoveryCodeStore(
@@ -106,11 +108,13 @@ class AccountRecoveryApplicationServiceTest {
         private val throwOnRecoveryMail: Boolean = false,
     ) : EmailUseCase {
         val sent = mutableListOf<Pair<String, String>>()
+        val locales = mutableListOf<SupportedLocale>()
 
         override suspend fun send(message: EmailMessage) = Unit
 
         override suspend fun sendCommentNotificationMail(
             to: String,
+            locale: SupportedLocale,
             receiverName: String,
             commenterName: String,
             postUrl: String,
@@ -118,29 +122,40 @@ class AccountRecoveryApplicationServiceTest {
 
         override suspend fun sendPasswordResetMail(
             to: String,
+            locale: SupportedLocale,
             code: String,
         ) = Unit
 
-        override suspend fun sendPasswordChangedMail(to: String) = Unit
+        override suspend fun sendPasswordChangedMail(
+            to: String,
+            locale: SupportedLocale,
+        ) = Unit
 
         override suspend fun sendLocalLinkCodeMail(
             to: String,
+            locale: SupportedLocale,
             code: String,
         ) = error("not used")
 
-        override suspend fun sendLocalLinkedMail(to: String) = error("not used")
+        override suspend fun sendLocalLinkedMail(
+            to: String,
+            locale: SupportedLocale,
+        ) = error("not used")
 
         override suspend fun sendEmailVerificationMail(
             to: String,
+            locale: SupportedLocale,
             link: String,
         ) = error("not used")
 
         override suspend fun sendAccountRecoveryMail(
             to: String,
+            locale: SupportedLocale,
             code: String,
         ) {
             if (throwOnRecoveryMail) error("smtp down")
             sent.add(to to code)
+            locales.add(locale)
         }
     }
 
@@ -154,7 +169,7 @@ class AccountRecoveryApplicationServiceTest {
 
         override suspend fun restore(userId: IdType): Boolean = query.restored.add(userId)
 
-        override suspend fun findRestorable(email: String): IdType? = query.findDeletedUserIdByEmail(email, Instant.EPOCH)
+        override suspend fun findRestorable(email: String): Restorable? = query.findRestorable(email, Instant.EPOCH)
 
         override suspend fun purgeWithdrawn(): Int = 0
     }
@@ -187,6 +202,7 @@ class AccountRecoveryApplicationServiceTest {
             assertEquals(1, store.issued.size, "a code must be issued for a deleted account")
             assertEquals(1, email.sent.size, "a recovery mail must be sent")
             assertEquals("gone@example.test", email.sent.single().first)
+            assertEquals(listOf(SupportedLocale.EN), email.locales, "in the language of the member")
             // The plain issued code goes out by email, and the stored value must be its hash.
             val (_, storedHash) = store.issued.single()
             val sentCode = email.sent.single().second

@@ -1,6 +1,7 @@
 package com.matoo.user.adapter.out.persistence.user
 
 import com.matoo.user.adapter.out.persistence.provider.ProviderEntity
+import com.matoo.user.domain.model.SupportedLocale
 import jakarta.persistence.CascadeType
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
@@ -49,6 +50,10 @@ open class UserEntity(
     val suspendedAt: Instant? = null,
     @Column(name = "email_verified_at")
     var emailVerifiedAt: Instant? = null,
+    // Written on insert only; later changes go through UserJpaRepository.updateProfile.
+    @ColumnDefault("'ko'")
+    @Column(name = "locale", length = 10, nullable = false, updatable = false)
+    val locale: String = SupportedLocale.DEFAULT.tag,
     // The second factor is read only here: written by UserTotpJpaRepository; the auth module seals the secret.
     @Column(name = "totp_secret_enc", length = 128, insertable = false, updatable = false)
     val totpSecretEnc: String? = null,

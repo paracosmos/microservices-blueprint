@@ -7,6 +7,8 @@ import com.matoo.core.support.query.PageResponse
 import com.matoo.core.support.query.oneOf
 import com.matoo.user.adapter.`in`.web.dto.AdminTermsResponse
 import com.matoo.user.adapter.`in`.web.dto.PublishTermsRequest
+import com.matoo.user.adapter.`in`.web.dto.TermsTranslationResponse
+import com.matoo.user.adapter.`in`.web.dto.TranslateTermsRequest
 import com.matoo.user.application.port.`in`.AdminTermsUseCase
 import com.matoo.user.domain.model.terms.TermsKind
 import io.swagger.v3.oas.annotations.Operation
@@ -14,6 +16,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
@@ -60,4 +63,19 @@ class AdminTermsController(
         @RequestHeader(TraceConstants.HEADER_USER_ROLE, required = false) role: String?,
         @RequestBody req: PublishTermsRequest,
     ): AdminTermsResponse = AdminTermsResponse.from(terms.publish(AdminGuard.requireAdmin(userId, role), req.toDraft()))
+
+    @Operation(
+        summary = "Add a translation",
+        description =
+            "Readers who ask for the language get this text instead of the original. It cannot be changed afterwards: " +
+                "correct one by publishing a new version. 404 for an unknown version, 409 when it has one in the language.",
+    )
+    @PostMapping("/{id}/translations")
+    @ResponseStatus(HttpStatus.CREATED)
+    suspend fun translate(
+        @RequestHeader(TraceConstants.HEADER_USER_ID, required = false) userId: String?,
+        @RequestHeader(TraceConstants.HEADER_USER_ROLE, required = false) role: String?,
+        @PathVariable id: String,
+        @RequestBody req: TranslateTermsRequest,
+    ): TermsTranslationResponse = TermsTranslationResponse.from(terms.translate(AdminGuard.requireAdmin(userId, role), id, req.toDraft()))
 }

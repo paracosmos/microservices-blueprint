@@ -4,7 +4,11 @@ import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.query.PageQuery
+import com.matoo.user.application.model.Restorable
+import com.matoo.user.application.model.TermsTranslation
 import com.matoo.user.application.port.out.UserQueryPort
+import com.matoo.user.domain.model.SupportedLocale.EN
+import com.matoo.user.domain.model.SupportedLocale.KO
 import com.matoo.user.domain.model.terms.ConsentAction
 import com.matoo.user.domain.model.terms.Terms
 import com.matoo.user.domain.model.terms.TermsKind
@@ -35,7 +39,9 @@ class TermsApplicationServiceTest {
     private val tosNext = terms("tos-3", TermsKind.TOS, true, Instant.parse("2027-01-01T00:00:00Z"))
     private val marketing = terms("mkt-1", TermsKind.MARKETING, false, Instant.parse("2026-01-01T00:00:00Z"))
 
-    private val port = RecordingTermsPort(listOf(tosOld, tos, tosNext, marketing))
+    private val english = TermsTranslation("tos-2", EN, "Terms", "Text", tos.effectiveAt)
+
+    private val port = RecordingTermsPort(listOf(tosOld, tos, tosNext, marketing), listOf(english))
     private val users = Users()
     private val service = TermsApplicationService(port, users, NoopTxExecutor(), Clock.fixed(now, ZoneOffset.UTC))
 
@@ -55,10 +61,10 @@ class TermsApplicationServiceTest {
 
         override fun hasAnyUser() = true
 
-        override fun findDeletedUserIdByEmail(
+        override fun findRestorable(
             email: String,
             since: java.time.Instant,
-        ): String? = null
+        ): Restorable? = null
     }
 
     private fun code(block: suspend () -> Unit): ErrorCode = assertFailsWith<DomainException> { runBlocking { block() } }.errorCode
@@ -66,31 +72,31 @@ class TermsApplicationServiceTest {
     @Test
     fun `only the newest version of each kind that has started is in effect`() =
         runBlocking {
-            assertEquals(listOf("tos-2", "mkt-1"), service.inEffect().map { it.id })
-            assertEquals(listOf("tos-3", "tos-2", "tos-1"), service.versions("TOS").map { it.id })
-            assertEquals(ErrorCode.BAD_REQUEST, code { service.versions("tos") })
+            assertEquals(listOf("tos-2", "mkt-1"), service.inEffect(KO).map { it.id })
+            assertEquals(listOf("tos-3", "tos-2", "tos-1"), service.versions("TOS", KO).map { it.id })
+            assertEquals(ErrorCode.BAD_REQUEST, code { service.versions("tos", KO) })
         }
 
     @Test
     fun `sign-up needs every required version in effect and nothing else`() {
-        runBlocking { assertEquals(listOf("tos-2"), service.signUpConsents(listOf("tos-2")).termsIds) }
-        assertEquals(ErrorCode.BAD_REQUEST, code { service.signUpConsents(emptyList()) })
-        assertEquals(ErrorCode.BAD_REQUEST, code { service.signUpConsents(listOf("mkt-1")) })
-        assertEquals(ErrorCode.BAD_REQUEST, code { service.signUpConsents(listOf("tos-2", "tos-1")) })
-        assertEquals(ErrorCode.BAD_REQUEST, code { service.signUpConsents(listOf("tos-2", "tos-2")) })
-        assertEquals(ErrorCode.BAD_REQUEST, code { service.signUpConsents(List(17) { "x$it" }) })
+        runBlocking { assertEquals(listOf("tos-2"), service.signUpConsents(listOf("tos-2"), KO).entries.map { it.termsId }) }
+        assertEquals(ErrorCode.BAD_REQUEST, code { service.signUpConsents(emptyList(), KO) })
+        assertEquals(ErrorCode.BAD_REQUEST, code { service.signUpConsents(listOf("mkt-1"), KO) })
+        assertEquals(ErrorCode.BAD_REQUEST, code { service.signUpConsents(listOf("tos-2", "tos-1"), KO) })
+        assertEquals(ErrorCode.BAD_REQUEST, code { service.signUpConsents(listOf("tos-2", "tos-2"), KO) })
+        assertEquals(ErrorCode.BAD_REQUEST, code { service.signUpConsents(List(17) { "x$it" }, KO) })
     }
 
     @Test
     fun `answers append history, skip unchanged ones and keep required consent`() =
         runBlocking {
-            assertEquals(listOf("tos-2"), service.status("u-1").pendingRequired)
-            service.answer("u-1", listOf("tos-2" to true, "mkt-1" to true))
-            service.answer("u-1", listOf("tos-2" to true, "mkt-1" to false))
-            val status = service.status("u-1")
+            assertEquals(listOf("tos-2"), service.status("u-1", KO).pendingRequired)
+            service.answer("u-1", listOf("tos-2" to true, "mkt-1" to true), KO)
+            service.answer("u-1", listOf("tos-2" to true, "mkt-1" to false), KO)
+            val status = service.status("u-1", KO)
             assertEquals(emptyList(), status.pendingRequired)
             assertEquals(listOf(true, false), status.items.map { it.agreed })
-            assertEquals(ErrorCode.CONFLICT, code { service.answer("u-1", listOf("tos-2" to false)) })
+            assertEquals(ErrorCode.CONFLICT, code { service.answer("u-1", listOf("tos-2" to false), KO) })
 
             val history = service.history("u-1", PageQuery.of())
             assertEquals(3, history.totalElements)
@@ -100,8 +106,18 @@ class TermsApplicationServiceTest {
         }
 
     @Test
+    fun `an entry keeps the language of the text shown, the original where no translation exists`() =
+        runBlocking {
+            assertEquals(listOf(EN, KO), service.inEffect(EN).map { it.locale })
+            assertEquals(listOf(EN), service.signUpConsents(listOf("tos-2"), EN).entries.map { it.locale })
+            service.answer("u-1", listOf("tos-2" to true, "mkt-1" to true), EN)
+            service.answer("u-1", listOf("mkt-1" to false), KO)
+            assertEquals(listOf("tos-2" to EN, "mkt-1" to KO, "mkt-1" to KO), port.readIn)
+        }
+
+    @Test
     fun `unknown members and versions out of effect are refused`() {
-        assertEquals(ErrorCode.NOT_FOUND, code { service.status("nobody") })
-        assertEquals(ErrorCode.BAD_REQUEST, code { service.answer("u-1", listOf("tos-1" to true)) })
+        assertEquals(ErrorCode.NOT_FOUND, code { service.status("nobody", KO) })
+        assertEquals(ErrorCode.BAD_REQUEST, code { service.answer("u-1", listOf("tos-1" to true), KO) })
     }
 }

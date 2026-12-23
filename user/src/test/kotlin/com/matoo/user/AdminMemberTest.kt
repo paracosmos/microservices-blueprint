@@ -187,16 +187,16 @@ class AdminMemberTest {
                 jdbc.queryForObject("select count(*) from outbox_events where event_type = 'user.member.changed'", Int::class.java),
             )
             assertEquals(ErrorCode.NOT_FOUND, refused { service().withdraw("root", "kim", reason) }.errorCode)
-            assertEquals("kim", tx.readTx { queries.findDeletedUserIdByEmail("kim@example.com", since) })
+            assertEquals("kim", tx.readTx { queries.findRestorable("kim@example.com", since)?.userId })
 
             service().suspend("root", "lee", reason)
             service().withdraw("root", "lee", reason)
-            assertNull(tx.readTx { queries.findDeletedUserIdByEmail("lee@example.com", since) })
+            assertNull(tx.readTx { queries.findRestorable("lee@example.com", since) })
             assertFalse(tx.tx { commands.restoreWithdrawn("lee", since) })
             val sessions = RecordingSessions()
             service(sessions).unsuspend("root", "lee", reason)
             assertEquals(listOf("end"), sessions.calls, "a withdrawn member stays revoked")
-            assertEquals("lee", tx.readTx { queries.findDeletedUserIdByEmail("lee@example.com", since) })
+            assertEquals("lee", tx.readTx { queries.findRestorable("lee@example.com", since)?.userId })
         }
 
     @Test
