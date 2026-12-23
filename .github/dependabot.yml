@@ -1,4 +1,4 @@
-# Weekly update PRs for GitHub Actions and the front-end submodule.
+# Weekly update PRs for GitHub Actions, container images and the front-end submodule.
 # Gradle is left out: dependency verification (sha256) needs its metadata regenerated with each bump.
 version: 2
 updates:
@@ -10,3 +10,19 @@ updates:
     directory: /
     schedule:
       interval: weekly
+  - package-ecosystem: docker
+    directories: [/deploy/docker, /deploy/envoy, /deploy/jenkins, /deploy/compose/opensearch]
+    schedule:
+      interval: weekly
+    ignore:
+      # The JDK follows the Java toolchain of the build.
+      - dependency-name: eclipse-temurin
+        update-types: [version-update:semver-major]
+  - package-ecosystem: docker-compose
+    directory: /deploy/compose
+    schedule:
+      interval: weekly
+    ignore:
+      # Database majors follow the servers in use, not the newest release.
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]

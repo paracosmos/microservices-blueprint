@@ -59,7 +59,7 @@ brew install helm            # assumes minikube, kubectl and docker are installe
 minikube start --cni=calico
 minikube addons enable registry
 # Envoy Gateway (with the Gateway API CRDs) and the GatewayClass, once per cluster
-helm install eg oci://docker.io/envoyproxy/gateway-helm --version v1.10.0 -n envoy-gateway-system --create-namespace
+helm install eg oci://docker.io/envoyproxy/gateway-helm --version v1.10.1 -n envoy-gateway-system --create-namespace
 kubectl apply -f deploy/k8s/gatewayclass.yaml
 cat .env.prod.sample deploy/minikube/env.sample > .env.k8s  # the shared settings with the compose URLs; the JWT key is made in .keys/
 ```

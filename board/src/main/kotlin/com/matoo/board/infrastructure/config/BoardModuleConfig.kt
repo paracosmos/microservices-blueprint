@@ -21,6 +21,7 @@ import org.springframework.context.annotation.Import
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 
+// The outbox and audit entities and repositories live in core, outside the application's package.
 @Configuration
 @Import(
     ReactiveContextFilter::class,
@@ -31,7 +32,6 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
     TelemetryAppenders::class,
 )
 @EnableConfigurationProperties(EventsProperties::class)
-// The outbox and audit entities and repositories live in core, outside the application's package.
 @EntityScan(basePackageClasses = [BoardApplication::class, OutboxJpa::class, AuditJpa::class])
 @EnableJpaRepositories(basePackageClasses = [BoardApplication::class, OutboxJpa::class, AuditJpa::class])
 class BoardModuleConfig {
