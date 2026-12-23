@@ -59,13 +59,13 @@ The auth API is the same as in the Rust repository, so one front end works with 
 
 | Call | Body | Answer |
 |---|---|---|
-| `POST /api/v1/users` | `{email, password, nickname, agreedTermsIds}` | 201 `{id, email, nickname}`; 409 for a registered email; 400 without every required terms version in effect (3-3) |
+| `POST /api/v1/users` | `{email, password, nickname, agreedTermsIds, locale?}` | 201 `{id, email, nickname, locale}`; 409 for a registered email; 400 without every required terms version in effect (3-3) or for an unknown `locale` (3-5d) |
 | `POST /api/v1/auth/signin` | `{email, password}` | 200 tokens; the same 401 for an unknown email and a wrong password |
 | `POST /api/v1/auth/refresh` | `{refreshToken}` | 200 new tokens; 401 for a spent, revoked or unknown token |
 | `POST /api/v1/auth/signout` | `{refreshToken}` | 204 |
 | `POST /api/v1/auth/password` (token) | `{currentPassword, newPassword}`, `X-MFA-Code` with TOTP on | 204 and every refresh session ends; 403 wrong current password (type `urn:blueprint:problem:wrong-password`) or a missing or wrong one-time code (`urn:blueprint:problem:mfa-code-required`, `urn:blueprint:problem:mfa-code-wrong`; checked after the current password, 3-1b), 400 new password outside 15 to 128 characters, 409 OAuth-only account, 429 after more than 5 failures in 15 minutes per member, 503 changed but other sessions not ended (sign out elsewhere) |
 | `GET` / `DELETE /api/v1/users/me` | | profile / 204 (withdraw, 3-5) |
-| `PATCH /api/v1/users/me` (token) | `{nickname}` | 200 profile with the new nickname; 400 for an invalid one (3-7) |
+| `PATCH /api/v1/users/me` (token) | `{nickname?, locale?}`, at least one | 200 changed profile; 400 for an invalid nickname (3-7) or an unknown `locale` (3-5d) |
 | `POST /api/v1/users/me/restore` (token) | | 204 within the retention; 404 otherwise (3-5) |
 
 Tokens: `{accessToken, tokenType: "Bearer", expiresIn, refreshToken, refreshExpiresIn}` with `Cache-Control: no-store`. The access token lasts 15 minutes; the refresh token is opaque, lasts 14 days and is replaced on every use. A spent refresh token used again after 10 seconds ends the whole session (RFC 9700 section 4.14.2).
@@ -429,6 +429,10 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST $GW/api/v1/users/me/email-verif
 - **Limits**: one mail a minute and five a day per member, and `APP__MAIL__VERIFICATION_DAILY_LIMIT` (50) a day for all members together, counted per UTC day. Over a limit, asking again answers 429 with `Retry-After`. COMPROMISE: many sign-ups can use up the shared limit, so a sign-up after that gets no mail and its member asks for a link the next day; password resets keep the rest of the mail quota, and an unverified member can use everything else.
 - A sign-up answers 201 whatever happens to its mail: a failed or refused mail is logged with the member id. Provider sign-ups get none, since the provider verified the email.
 - `scripts/e2e/smoke.sh` signs up too. Against an environment with mail on, set `SMOKE_EMAIL` to a mailbox that takes plus addresses (`name+tag@domain`), also as the repository secret for the fly workflow; the default `example.com` address accepts no mail.
+
+### 3-5d. Language of a member
+
+Each member has a `locale` (`ko`, the default, or `en`) that decides the language of their mail and push notifications. `POST /api/v1/users` and the first sign-in with a provider take an optional `locale`; `PATCH /api/v1/users/me` with `{"locale":"en"}` changes it, and an unknown value is a 400. To add a language, add a value to `SupportedLocale` in `user` (the compiler then names every text that lacks it) and a folder of templates in `user/src/main/resources/templates/mail`.
 
 ### 3-6. Web push
 

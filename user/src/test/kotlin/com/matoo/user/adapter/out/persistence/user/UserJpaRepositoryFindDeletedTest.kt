@@ -13,7 +13,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 /**
- * Checks the native query behaviour of findDeletedUserIdByEmail on H2 (plan section 2.4).
+ * Checks the native query behaviour of findRestorable on H2 (plan section 2.4).
  *
  * Because of @SQLRestriction("deleted_at IS NULL"), regular finders do not see withdrawn rows. The recovery flow
  * must target withdrawn accounts only, so this checks that the native SELECT returns only rows with deleted_at IS NOT NULL
@@ -46,36 +46,36 @@ class UserJpaRepositoryFindDeletedTest {
     )
 
     @Test
-    fun `findDeletedUserIdByEmail returns the userId for a soft-deleted account`() {
+    fun `findRestorable returns a soft-deleted account`() {
         userRepository.save(newUser("user-deleted", "gone@example.com"))
         userRepository.softDeleteById("user-deleted")
         // Regular finders cannot see it (precondition).
         assertNull(userRepository.findByUserId("user-deleted"))
 
-        assertEquals("user-deleted", userRepository.findDeletedUserIdByEmail("gone@example.com", Instant.EPOCH))
+        assertEquals("user-deleted", userRepository.findRestorable("gone@example.com", Instant.EPOCH)?.getId())
     }
 
     @Test
-    fun `findDeletedUserIdByEmail returns null for an active account`() {
+    fun `findRestorable returns null for an active account`() {
         userRepository.save(newUser("user-active", "active@example.com"))
 
         // An active account is not a recovery target -> null (nothing sent -> no enumeration leak).
-        assertNull(userRepository.findDeletedUserIdByEmail("active@example.com", Instant.EPOCH))
+        assertNull(userRepository.findRestorable("active@example.com", Instant.EPOCH))
     }
 
     @Test
-    fun `findDeletedUserIdByEmail returns null for an unknown email`() {
-        assertNull(userRepository.findDeletedUserIdByEmail("nobody@example.com", Instant.EPOCH))
+    fun `findRestorable returns null for an unknown email`() {
+        assertNull(userRepository.findRestorable("nobody@example.com", Instant.EPOCH))
     }
 
     @Test
-    fun `findDeletedUserIdByEmail returns null after the account is restored`() {
+    fun `findRestorable returns null after the account is restored`() {
         userRepository.save(newUser("user-x", "x@example.com"))
         userRepository.softDeleteById("user-x")
-        assertEquals("user-x", userRepository.findDeletedUserIdByEmail("x@example.com", Instant.EPOCH))
+        assertEquals("user-x", userRepository.findRestorable("x@example.com", Instant.EPOCH)?.getId())
 
         // After restore it is active again and drops out of the recovery targets.
         assertEquals(1, userRepository.restoreWithdrawn("user-x", Instant.EPOCH))
-        assertNull(userRepository.findDeletedUserIdByEmail("x@example.com", Instant.EPOCH))
+        assertNull(userRepository.findRestorable("x@example.com", Instant.EPOCH))
     }
 }

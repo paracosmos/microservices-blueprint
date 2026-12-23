@@ -52,7 +52,7 @@ class EmailVerificationControllerTest {
             .bindToController(
                 EmailVerificationController(verification),
                 UserController(
-                    only<UserUseCase>("signupLocal" to MemberView("m-1", "kim@example.com", "kim")),
+                    only<UserUseCase>("signupLocal" to MemberView("m-1", "kim@example.com", "kim", "ko")),
                     only<TermsUseCase>("signUpConsents" to SignUpConsents.NONE),
                     only<WithdrawalUseCase>(),
                     verification,

@@ -4,11 +4,13 @@ import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.user.application.model.PasswordReset
+import com.matoo.user.application.model.Restorable
 import com.matoo.user.application.port.`in`.EmailUseCase
 import com.matoo.user.application.port.out.RecoveryCodeStorePort
 import com.matoo.user.application.port.out.SessionPort
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
+import com.matoo.user.domain.model.SupportedLocale
 import com.matoo.user.domain.model.notification.EmailMessage
 import com.matoo.user.domain.model.provider.ProviderKey
 import com.matoo.user.domain.model.recovery.RecoveryCode
@@ -133,7 +135,7 @@ class PasswordResetApplicationServiceTest {
         private fun member(
             email: String,
             password: String?,
-        ) = User.retrieve("m-1", email, password, "kim", Instant.EPOCH, emptySet())
+        ) = User.retrieve("m-1", email, password, "kim", Instant.EPOCH, emptySet(), locale = SupportedLocale.EN)
 
         override fun resetPassword(
             userId: IdType,
@@ -149,28 +151,45 @@ class PasswordResetApplicationServiceTest {
 
         override suspend fun sendPasswordResetMail(
             to: String,
+            locale: SupportedLocale,
             code: String,
         ) {
+            inEnglish(locale)
             call("mail code $to")
             mailed = code
         }
 
-        override suspend fun sendPasswordChangedMail(to: String) = call("mail changed")
+        override suspend fun sendPasswordChangedMail(
+            to: String,
+            locale: SupportedLocale,
+        ) {
+            inEnglish(locale)
+            call("mail changed")
+        }
+
+        /** The language of the member; another one leaves the mail out of [log]. */
+        private fun inEnglish(locale: SupportedLocale) = check(locale == SupportedLocale.EN)
 
         override suspend fun sendLocalLinkCodeMail(
             to: String,
+            locale: SupportedLocale,
             code: String,
         ) = error("not used")
 
-        override suspend fun sendLocalLinkedMail(to: String) = error("not used")
+        override suspend fun sendLocalLinkedMail(
+            to: String,
+            locale: SupportedLocale,
+        ) = error("not used")
 
         override suspend fun sendEmailVerificationMail(
             to: String,
+            locale: SupportedLocale,
             link: String,
         ) = error("not used")
 
         override suspend fun sendAccountRecoveryMail(
             to: String,
+            locale: SupportedLocale,
             code: String,
         ) = error("not used")
 
@@ -178,6 +197,7 @@ class PasswordResetApplicationServiceTest {
 
         override suspend fun sendCommentNotificationMail(
             to: String,
+            locale: SupportedLocale,
             receiverName: String,
             commenterName: String,
             postUrl: String,
@@ -206,10 +226,10 @@ class PasswordResetApplicationServiceTest {
 
         override fun hasAnyUser(): Boolean = true
 
-        override fun findDeletedUserIdByEmail(
+        override fun findRestorable(
             email: String,
             since: Instant,
-        ): IdType? = null
+        ): Restorable? = null
 
         override fun save(data: User): User = data
 
@@ -241,9 +261,10 @@ class PasswordResetApplicationServiceTest {
             since: Instant,
         ): Boolean = false
 
-        override fun updateNickname(
+        override fun updateProfile(
             userId: IdType,
-            nickname: String,
+            nickname: String?,
+            locale: SupportedLocale?,
         ): Boolean = false
 
         override fun republishAfter(

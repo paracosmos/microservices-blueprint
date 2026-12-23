@@ -2,7 +2,7 @@ package com.matoo.auth.adapter.`in`.web.dto
 
 import io.swagger.v3.oas.annotations.media.Schema
 
-/** Body of POST /api/v1/auth/oauth/{google,github}. */
+/** Body of POST /api/v1/auth/oauth/{google,github}/link. */
 data class OAuthRequest(
     @field:Schema(description = "Authorization code issued by the provider", requiredMode = Schema.RequiredMode.REQUIRED)
     val code: String,

@@ -8,9 +8,11 @@ import com.matoo.user.application.model.OAuthSignin
 import com.matoo.user.application.model.OAuthSigninCommand
 import com.matoo.user.application.model.PasswordChange
 import com.matoo.user.application.model.PasswordReset
+import com.matoo.user.application.model.Restorable
 import com.matoo.user.application.model.SignInMethodsView
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
+import com.matoo.user.domain.model.SupportedLocale
 import com.matoo.user.domain.model.provider.Provider
 import com.matoo.user.domain.model.provider.ProviderKey
 import com.matoo.user.domain.model.user.LinkOutcome
@@ -89,10 +91,10 @@ class UserApplicationServiceSigninLocalTest {
 
         override fun existsByEmail(email: String): Boolean = email in byEmail
 
-        override fun findDeletedUserIdByEmail(
+        override fun findRestorable(
             email: String,
             since: java.time.Instant,
-        ): IdType? = null
+        ): Restorable? = null
 
         var saveConflicts = false
 
@@ -103,9 +105,10 @@ class UserApplicationServiceSigninLocalTest {
 
         override fun deleteById(id: IdType): Boolean = false
 
-        override fun updateNickname(
+        override fun updateProfile(
             userId: IdType,
-            nickname: String,
+            nickname: String?,
+            locale: SupportedLocale?,
         ): Boolean = false
 
         override fun republishAfter(

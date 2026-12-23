@@ -11,6 +11,7 @@ import com.matoo.user.application.model.LocalSignupCommand
 import com.matoo.user.application.model.MemberView
 import com.matoo.user.application.model.OAuthSigninCommand
 import com.matoo.user.application.model.PasswordChange
+import com.matoo.user.application.model.Restorable
 import com.matoo.user.application.model.SigninQuery
 import com.matoo.user.application.port.`in`.UserUseCase
 import com.matoo.user.application.port.`in`.WithdrawalUseCase
@@ -27,7 +28,7 @@ class OpsControllerTest {
 
         override suspend fun restore(userId: IdType) = false
 
-        override suspend fun findRestorable(email: String): IdType? = null
+        override suspend fun findRestorable(email: String): Restorable? = null
 
         override suspend fun purgeWithdrawn(): Int = 3.also { calls++ }
     }
@@ -59,9 +60,10 @@ class OpsControllerTest {
 
         override suspend fun me(userId: IdType): MemberView = error("unused")
 
-        override suspend fun changeNickname(
+        override suspend fun changeProfile(
             userId: IdType,
-            nickname: String,
+            nickname: String?,
+            locale: String?,
         ): MemberView = error("unused")
 
         override suspend fun checkPassword(

@@ -139,7 +139,10 @@ class AuthApplicationService(
     }
 
     override suspend fun oauth(model: OAuthRequestModel): OAuthOutcome {
-        val identity = identify(model)
+        model.locale?.takeUnless(memberPort::acceptsLocale)?.let {
+            throw DomainException(ErrorCode.BAD_REQUEST, "unknown locale \"$it\"")
+        }
+        val identity = identify(model).copy(locale = model.locale)
         return when (val outcome = memberPort.signinOAuth(identity)) {
             is ExternalSignIn.SignedIn -> {
                 mfaGuard.challengeFor(outcome.member.id, null)?.let { OAuthOutcome.MfaRequired(it) }

@@ -1,7 +1,7 @@
 package com.matoo.user.application.port.out
 
-import com.matoo.core.constant.IdType
 import com.matoo.core.port.QueryPort
+import com.matoo.user.application.model.Restorable
 import com.matoo.user.domain.model.provider.ProviderKey
 import com.matoo.user.domain.model.user.User
 import java.time.Instant
@@ -23,9 +23,9 @@ interface UserQueryPort : QueryPort<User> {
     /** Whether any member row exists, withdrawn ones included. */
     fun hasAnyUser(): Boolean
 
-    /** userId of an account withdrawn at or after [since]; null for active, suspended, missing or older ones. */
-    fun findDeletedUserIdByEmail(
+    /** The account withdrawn at or after [since]; null for active, suspended, missing or older ones. */
+    fun findRestorable(
         email: String,
         since: Instant,
-    ): IdType?
+    ): Restorable?
 }

@@ -1,6 +1,7 @@
 package com.matoo.user.application.port.`in`
 
 import com.matoo.core.constant.IdType
+import com.matoo.user.application.model.Restorable
 
 /** Withdrawal keeps the member restorable for the retention; the purge then deletes it. */
 interface WithdrawalUseCase {
@@ -11,7 +12,7 @@ interface WithdrawalUseCase {
     suspend fun restore(userId: IdType): Boolean
 
     /** The member with [email] withdrawn within the retention, or null. */
-    suspend fun findRestorable(email: String): IdType?
+    suspend fun findRestorable(email: String): Restorable?
 
     /** Deletes members withdrawn before the retention, in batches; returns how many. */
     suspend fun purgeWithdrawn(): Int

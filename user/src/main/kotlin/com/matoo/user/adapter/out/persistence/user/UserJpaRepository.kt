@@ -127,15 +127,19 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
         @Param("cutoff") cutoff: Instant,
     ): List<MemberVersion>
 
-    /** Sets a new nickname for an active member; returns the rows updated. */
+    /** Sets the given columns of an active member, null keeps one; returns the rows updated. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
-        value = "update users set nickname = :nickname, updated_at = :at where id = :userId and deleted_at is null",
+        value =
+            "update users set nickname = coalesce(cast(:nickname as varchar), nickname), " +
+                "locale = coalesce(cast(:locale as varchar), locale), updated_at = :at " +
+                "where id = :userId and deleted_at is null",
         nativeQuery = true,
     )
-    fun updateNickname(
+    fun updateProfile(
         @Param("userId") userId: String,
-        @Param("nickname") nickname: String,
+        @Param("nickname") nickname: String?,
+        @Param("locale") locale: String?,
         @Param("at") at: Instant,
     ): Int
 
@@ -168,7 +172,7 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
     // so it uses a native query. email is unique, so there is at most one row.
     @Query(
         value = """
-        select id
+        select id as id, locale as locale
           from users
          where email = :email
            and deleted_at >= :since
@@ -177,10 +181,10 @@ interface UserJpaRepository : JpaRepository<UserEntity, IdType> {
         """,
         nativeQuery = true,
     )
-    fun findDeletedUserIdByEmail(
+    fun findRestorable(
         @Param("email") email: String,
         @Param("since") since: Instant,
-    ): String?
+    ): RestorableRow?
 }
 
 /** A member's snapshot version. */
@@ -188,4 +192,11 @@ interface MemberVersion {
     fun getId(): String
 
     fun getVersion(): Long
+}
+
+/** A withdrawn member who can still come back. */
+interface RestorableRow {
+    fun getId(): String
+
+    fun getLocale(): String
 }

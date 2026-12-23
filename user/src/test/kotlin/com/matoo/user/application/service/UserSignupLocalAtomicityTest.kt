@@ -6,8 +6,10 @@ import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.transaction.TxExecutor
 import com.matoo.user.application.model.LocalSignupCommand
 import com.matoo.user.application.model.PasswordReset
+import com.matoo.user.application.model.Restorable
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
+import com.matoo.user.domain.model.SupportedLocale
 import com.matoo.user.domain.model.provider.Provider
 import com.matoo.user.domain.model.provider.ProviderKey
 import com.matoo.user.domain.model.user.User
@@ -112,10 +114,10 @@ class UserSignupLocalAtomicityTest {
             return existsByEmailResult
         }
 
-        override fun findDeletedUserIdByEmail(
+        override fun findRestorable(
             email: String,
             since: java.time.Instant,
-        ): IdType? = null
+        ): Restorable? = null
 
         override fun save(data: User): User {
             events.add("save")
@@ -125,9 +127,10 @@ class UserSignupLocalAtomicityTest {
 
         override fun deleteById(id: IdType): Boolean = false
 
-        override fun updateNickname(
+        override fun updateProfile(
             userId: IdType,
-            nickname: String,
+            nickname: String?,
+            locale: SupportedLocale?,
         ): Boolean = false
 
         override fun republishAfter(

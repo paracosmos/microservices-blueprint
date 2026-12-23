@@ -4,6 +4,7 @@ import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.query.PageQuery
+import com.matoo.user.application.model.Restorable
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.domain.model.terms.ConsentAction
 import com.matoo.user.domain.model.terms.Terms
@@ -55,10 +56,10 @@ class TermsApplicationServiceTest {
 
         override fun hasAnyUser() = true
 
-        override fun findDeletedUserIdByEmail(
+        override fun findRestorable(
             email: String,
             since: java.time.Instant,
-        ): String? = null
+        ): Restorable? = null
     }
 
     private fun code(block: suspend () -> Unit): ErrorCode = assertFailsWith<DomainException> { runBlocking { block() } }.errorCode

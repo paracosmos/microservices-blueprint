@@ -7,6 +7,7 @@ import com.matoo.user.adapter.`in`.web.dto.LocalSignupRequest
 import com.matoo.user.adapter.`in`.web.dto.UpdateMeRequest
 import com.matoo.user.application.model.LocalSignupCommand
 import com.matoo.user.application.model.MemberView
+import com.matoo.user.application.model.localeOrDefault
 import com.matoo.user.application.port.`in`.EmailVerificationUseCase
 import com.matoo.user.application.port.`in`.TermsUseCase
 import com.matoo.user.application.port.`in`.UserUseCase
@@ -47,6 +48,7 @@ class UserController(
     suspend fun signUp(
         @Valid @RequestBody req: LocalSignupRequest,
     ): ResponseEntity<MemberView> {
+        val locale = localeOrDefault(req.locale)
         val consents = termsUseCase.signUpConsents(req.agreedTermsIds)
         val member =
             userUseCase.signupLocal(
@@ -55,6 +57,7 @@ class UserController(
                     password = req.password.value,
                     name = req.nickname,
                     consents = consents,
+                    locale = locale,
                 ),
             )
         emailVerificationUseCase.signedUp(member.id)
@@ -69,17 +72,18 @@ class UserController(
     ): MemberView = userUseCase.me(userId)
 
     @Operation(
-        summary = "Change the nickname",
+        summary = "Change the profile",
         description =
-            "Changes the caller's (X-User-Id) nickname. Posts and comments show the new one once board has " +
-                "received the change (eventual consistency, usually within seconds). 400 for an invalid nickname.",
+            "Changes the caller's (X-User-Id) nickname, language or both; at least one is required. Posts and comments " +
+                "show the new nickname once board has received the change (eventual consistency, usually within seconds). " +
+                "400 for an invalid nickname, an unknown locale, or neither given.",
     )
     @SecurityRequirement(name = "bearerAuth")
     @PatchMapping("/me")
     suspend fun updateMe(
         @RequestHeader(TraceConstants.HEADER_USER_ID) userId: String,
         @Valid @RequestBody req: UpdateMeRequest,
-    ): MemberView = userUseCase.changeNickname(userId, req.nickname)
+    ): MemberView = userUseCase.changeProfile(userId, req.nickname, req.locale)
 
     @Operation(
         summary = "Withdraw",

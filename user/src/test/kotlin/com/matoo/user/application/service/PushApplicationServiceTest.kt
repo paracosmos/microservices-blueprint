@@ -3,12 +3,15 @@ package com.matoo.user.application.service
 import com.matoo.core.constant.IdType
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
+import com.matoo.user.application.model.PushNotice
 import com.matoo.user.application.model.PushSubscribeCommand
+import com.matoo.user.application.model.Restorable
 import com.matoo.user.application.port.out.PushDelivery
 import com.matoo.user.application.port.out.PushSubscriptionCommandPort
 import com.matoo.user.application.port.out.PushSubscriptionQueryPort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.application.port.out.WebPushSenderPort
+import com.matoo.user.domain.model.SupportedLocale
 import com.matoo.user.domain.model.notification.PushSubscription
 import com.matoo.user.domain.model.provider.ProviderKey
 import com.matoo.user.domain.model.user.User
@@ -33,7 +36,7 @@ class PushApplicationServiceTest {
             if (id in
                 active
             ) {
-                User.create(userId = id, email = "$id@example.com", name = id)
+                User.create(userId = id, email = "$id@example.com", name = id, locale = SupportedLocale.EN)
             } else {
                 null
             }
@@ -51,10 +54,10 @@ class PushApplicationServiceTest {
 
         override fun hasAnyUser() = true
 
-        override fun findDeletedUserIdByEmail(
+        override fun findRestorable(
             email: String,
             since: Instant,
-        ): String? = null
+        ): Restorable? = null
     }
 
     /** Rows as (member, subscription, active), latest last. */
@@ -130,11 +133,11 @@ class PushApplicationServiceTest {
             // Another member cannot switch off the author's subscription.
             service.unsubscribe("other", "https://fcm.googleapis.com/fcm/send/a")
 
-            service.sendToUser("author", "댓글이 달렸어요", "commenter 님이 댓글을 남겼습니다.", "/posts/p1")
+            service.sendToUser("author", "/posts/p1") { PushNotice("title in ${it.tag}", "body") }
             assertEquals(3, sender.sent.size)
             assertTrue(
                 sender.sent.all {
-                    it.second == """{"title":"댓글이 달렸어요","body":"commenter 님이 댓글을 남겼습니다.","url":"/posts/p1"}"""
+                    it.second == """{"title":"title in en","body":"body","url":"/posts/p1"}"""
                 },
             )
             assertEquals(setOf("a", "down"), active("author"))
@@ -149,7 +152,7 @@ class PushApplicationServiceTest {
         runBlocking {
             service.subscribe("author", sub("a"))
             users.active.remove("author")
-            service.sendToUser("author", "t", "b")
+            service.sendToUser("author") { PushNotice("t", "b") }
             assertTrue(sender.sent.isEmpty())
             val e = assertThrows<DomainException> { service.subscribe("author", sub("b")) }
             assertEquals(ErrorCode.NOT_FOUND, e.errorCode)
@@ -160,7 +163,7 @@ class PushApplicationServiceTest {
         runBlocking {
             repeat(PushApplicationService.MAX_SUBSCRIPTIONS + 3) { service.subscribe("author", sub("s$it")) }
             assertEquals(PushApplicationService.MAX_SUBSCRIPTIONS, subs.rows.size)
-            service.sendToUser("author", "t", "b")
+            service.sendToUser("author") { PushNotice("t", "b") }
             assertEquals(PushApplicationService.MAX_TARGETS, sender.sent.size)
             assertTrue(sender.sent.none { it.first.endsWith("/s0") })
         }

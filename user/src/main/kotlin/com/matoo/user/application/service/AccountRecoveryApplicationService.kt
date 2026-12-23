@@ -37,11 +37,11 @@ class AccountRecoveryApplicationService(
         // Everything runs off the response path (fire-and-forget), so response time is the same whether or not the account exists.
         codeMailTasks.launchOrDrop("account recovery code") {
             // Not withdrawn within the retention (missing, active or expired): do nothing.
-            if (withdrawalUseCase.findRestorable(address) == null) return@launchOrDrop
+            val member = withdrawalUseCase.findRestorable(address) ?: return@launchOrDrop
             val rawCode = RecoveryCode.generate(recoveryProperties.codeLength)
             // Redis storage and email sending are outside the tx. No mail within the cooldown or past the attempt limit.
             if (recoveryCodeStorePort.issue(address, RecoveryCode.hash(rawCode))) {
-                emailUseCase.sendAccountRecoveryMail(to = address, code = rawCode)
+                emailUseCase.sendAccountRecoveryMail(to = address, locale = member.locale, code = rawCode)
             }
         }
     }
@@ -65,7 +65,7 @@ class AccountRecoveryApplicationService(
             fail()
         }
 
-        val userId = withdrawalUseCase.findRestorable(address) ?: fail()
+        val userId = withdrawalUseCase.findRestorable(address)?.userId ?: fail()
 
         // Only within the retention; old sessions end with it. The code is single use.
         if (!withdrawalUseCase.restore(userId)) fail()
