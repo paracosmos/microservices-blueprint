@@ -309,15 +309,26 @@ curl -s "localhost:8080/api/v1/admin/terms?kind=TOS" -H "Authorization: Bearer $
 
 Expected: the version, in effect at once. With `"effectiveAt":"2027-01-01T00:00:00+09:00"` it takes effect then; until that time `GET /api/v1/terms/TOS/versions` already shows it, as advance notice, and `GET /api/v1/terms` does not. A version or an effective time the kind already has answers 409, a time in the past or from 2038 on 400. Rows inserted with SQL work too but leave no entry in the audit log.
 
+The text of a version is meant to be Korean: readers get it marked `ko`. An admin can add an English translation, once per version; like the version, it cannot be changed, so a wrong one is corrected by publishing a new version:
+
+```sh
+TOS=$(curl -s "localhost:8080/api/v1/admin/terms?kind=TOS" -H "Authorization: Bearer $ADMIN" | jq -r '.items[0].id')
+curl -s -X POST "localhost:8080/api/v1/admin/terms/$TOS/translations" -H "Authorization: Bearer $ADMIN" -H 'Content-Type: application/json' \
+  -d '{"locale":"en","title":"Terms of Service","content":"..."}' | jq
+curl -s "localhost:8080/api/v1/terms?locale=en" | jq '.[] | {kind, locale, title}'
+```
+
+Expected: 201, then 409 for a second one. A version without a translation comes in the original, and `locale` in the answer says which text it is.
+
 | Call | Body | Answer |
 |---|---|---|
-| `GET /api/v1/terms` | | versions in effect, public |
-| `GET /api/v1/terms/{kind}/versions` | | every version of `TOS`, `PRIVACY` or `MARKETING`, newest first |
-| `GET /api/v1/users/me/consents` (token) | | `{items: [{terms, agreed, answeredAt}], pendingRequired}` |
-| `POST /api/v1/users/me/consents` (token) | `{answers: [{termsId, agreed}]}` | 204; 409 for withdrawing a required version or a concurrent answer |
+| `GET /api/v1/terms?locale` | | versions in effect, public |
+| `GET /api/v1/terms/{kind}/versions?locale` | | every version of `TOS`, `PRIVACY` or `MARKETING`, newest first |
+| `GET /api/v1/users/me/consents?locale` (token) | | `{items: [{terms, agreed, answeredAt}], pendingRequired}` |
+| `POST /api/v1/users/me/consents` (token) | `{answers: [{termsId, agreed}], locale?}` | 204; 409 for withdrawing a required version or a concurrent answer |
 | `GET /api/v1/users/me/consents/history?page&size` (token) | | `{items, page, size, totalElements}`, newest first |
 
-Every answer is a new history row that is never changed (GDPR Art. 7(1): the service can show who agreed to which version, and when). An answer equal to the current one adds no row; a request lists at most 16 terms ids. `pendingRequired` lists required versions the member has not agreed to, such as a new version or anything after an OAuth sign-up (OAuth sign-up collects no consent; the client asks after the first sign-in). Deleting the account is the way out of a required version.
+Every answer is a new history row that is never changed (GDPR Art. 7(1): the service can show who agreed to which version, and when). The row keeps the language of the text the member saw, from the `locale` that sign-up and the answer give (`terms_consents.locale`; NULL means the original). An answer equal to the current one adds no row; a request lists at most 16 terms ids. `pendingRequired` lists required versions the member has not agreed to, such as a new version or anything after an OAuth sign-up (OAuth sign-up collects no consent; the client asks after the first sign-in). Deleting the account is the way out of a required version.
 
 ### 3-4. File uploads
 

@@ -21,7 +21,6 @@ import com.matoo.user.application.port.out.TermsPort
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.domain.model.provider.ProviderKey
-import com.matoo.user.domain.model.terms.ConsentAction
 import com.matoo.user.domain.model.user.LinkOutcome
 import com.matoo.user.domain.model.user.Nickname
 import com.matoo.user.domain.model.user.UnlinkOutcome
@@ -76,7 +75,7 @@ class UserApplicationService(
                 requireStatus(existing == null, ErrorCode.CONFLICT) { "EMAIL_ALREADY_REGISTERED" }
                 userCommandPort.save(user)
                 // The consents are recorded in the member's own transaction.
-                val agreed = command.consents.termsIds.map { it to ConsentAction.AGREED }
+                val agreed = command.consents.entries
                 if (agreed.isNotEmpty()) termsPort.append(user.userId, 0, agreed, Instant.now().truncatedTo(ChronoUnit.SECONDS))
             }
         } catch (e: DataIntegrityViolationException) {

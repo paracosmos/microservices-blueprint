@@ -3,7 +3,12 @@ package com.matoo.user.adapter.out.persistence.terms
 import com.matoo.core.support.query.PageQuery
 import com.matoo.user.adapter.out.persistence.user.UserEntity
 import com.matoo.user.adapter.out.persistence.user.UserJpaRepository
+import com.matoo.user.application.model.ConsentEntry
+import com.matoo.user.application.model.TermsTranslation
+import com.matoo.user.domain.model.SupportedLocale.EN
+import com.matoo.user.domain.model.SupportedLocale.KO
 import com.matoo.user.domain.model.terms.ConsentAction
+import com.matoo.user.domain.model.terms.TermsKind
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest
@@ -60,10 +65,15 @@ class TermsPersistenceAdapterTest {
         publish("tos-3", "TOS", t0.plusSeconds(3600))
         publish("prv-1", "PRIVACY", t0)
         val now = t0.plusSeconds(120)
-        assertEquals(listOf("tos-2", "prv-1"), adapter.inEffect(now).map { it.id }.sortedDescending())
+        assertEquals(listOf("tos-2", "prv-1"), adapter.inEffect(now, KO).map { it.id }.sortedDescending())
 
-        adapter.append("u-1", 0, listOf("tos-2" to ConsentAction.AGREED, "prv-1" to ConsentAction.AGREED), now)
-        adapter.append("u-1", adapter.lastSeq("u-1"), listOf("prv-1" to ConsentAction.WITHDRAWN), now)
+        adapter.append(
+            "u-1",
+            0,
+            listOf(ConsentEntry("tos-2", ConsentAction.AGREED, KO), ConsentEntry("prv-1", ConsentAction.AGREED, KO)),
+            now,
+        )
+        adapter.append("u-1", adapter.lastSeq("u-1"), listOf(ConsentEntry("prv-1", ConsentAction.WITHDRAWN, KO)), now)
         assertEquals(3, adapter.lastSeq("u-1"))
 
         val latest = adapter.latestConsents("u-1", listOf("tos-2", "prv-1")).associate { it.termsId to it.action }
@@ -75,11 +85,25 @@ class TermsPersistenceAdapterTest {
     }
 
     @Test
+    fun `translated versions are read in the language, the others in the original`() {
+        publish("tos-1", "TOS", t0)
+        publish("tos-2", "TOS", t0.plusSeconds(60))
+        val english = TermsTranslation("tos-1", EN, "Terms", "text", t0)
+        adapter.insertTranslation(english)
+        assertEquals(listOf(KO to "title", EN to "Terms"), adapter.versions(TermsKind.TOS, EN).map { it.locale to it.title })
+        assertEquals(listOf(KO, KO), adapter.versions(TermsKind.TOS, KO).map { it.locale })
+        assertEquals(listOf(emptyList(), listOf(EN)), adapter.page(null, PageQuery.of()).items.map { it.translations })
+        assertEquals(listOf(true, false), listOf("tos-1", "tos-2").map { adapter.hasTranslation(it, EN) })
+
+        assertFailsWith<DataIntegrityViolationException> { adapter.insertTranslation(english.copy(title = "other")) }
+    }
+
+    @Test
     fun `a taken entry number is refused`() {
         publish("tos-1", "TOS", t0)
-        adapter.append("u-1", 0, listOf("tos-1" to ConsentAction.AGREED), t0)
+        adapter.append("u-1", 0, listOf(ConsentEntry("tos-1", ConsentAction.AGREED, KO)), t0)
         assertFailsWith<DataIntegrityViolationException> {
-            adapter.append("u-1", 0, listOf("tos-1" to ConsentAction.WITHDRAWN), t0)
+            adapter.append("u-1", 0, listOf(ConsentEntry("tos-1", ConsentAction.WITHDRAWN, KO)), t0)
         }
     }
 
