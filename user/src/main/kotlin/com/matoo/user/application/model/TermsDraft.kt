@@ -4,6 +4,7 @@ import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.exception.requireStatus
 import com.matoo.core.util.CoreUtil
+import com.matoo.user.domain.model.SupportedLocale
 import com.matoo.user.domain.model.terms.Terms
 import com.matoo.user.domain.model.terms.TermsKind
 import java.time.Instant
@@ -13,7 +14,41 @@ import java.time.temporal.ChronoUnit
 data class PublishedTerms(
     val terms: Terms,
     val createdAt: Instant,
+    /** The languages it is translated into. */
+    val translations: List<SupportedLocale> = emptyList(),
 )
+
+/** A translation of a terms version. */
+data class TermsTranslation(
+    val termsId: String,
+    val locale: SupportedLocale,
+    val title: String,
+    val content: String,
+    val createdAt: Instant,
+)
+
+/** What an administrator enters for a translation. */
+data class TranslationDraft(
+    val locale: String,
+    val title: String,
+    val content: String,
+) {
+    /** The translation to store, or 400; the original is in the default language, so that one is refused. */
+    fun check(
+        termsId: String,
+        now: Instant,
+    ): TermsTranslation {
+        val language = supportedLocale(locale)
+        requireStatus(language != SupportedLocale.DEFAULT, ErrorCode.BAD_REQUEST) { "the original text is already in ${language.tag}" }
+        return TermsTranslation(
+            termsId = termsId,
+            locale = language,
+            title = text("title", title, TermsDraft.MAX_TITLE),
+            content = text("content", content, TermsDraft.MAX_CONTENT),
+            createdAt = now.truncatedTo(ChronoUnit.SECONDS),
+        )
+    }
+}
 
 /** What an administrator enters for a new version; [effectiveAt] null means now. */
 data class TermsDraft(
@@ -61,22 +96,22 @@ data class TermsDraft(
         // Not java.net.URI, which refuses an internationalized host.
         private val HTTPS = Regex("https://[^\\s/?#@\\\\:][^\\s/?#@\\\\]*([/?#]\\S*)?", RegexOption.IGNORE_CASE)
 
-        private fun text(
-            name: String,
-            raw: String,
-            max: Int,
-        ): String {
-            val value = raw.trim()
-            requireStatus(value.length() in 1..max, ErrorCode.BAD_REQUEST) { "$name must be 1 to $max characters" }
-            return value
-        }
-
         // It becomes a link on a public page, so javascript: and the like are refused.
         private fun isHttps(url: String): Boolean = url.length() <= MAX_URL && HTTPS.matches(url)
-
-        private fun String.length(): Int = codePointCount(0, length)
     }
 }
+
+private fun text(
+    name: String,
+    raw: String,
+    max: Int,
+): String {
+    val value = raw.trim()
+    requireStatus(value.length() in 1..max, ErrorCode.BAD_REQUEST) { "$name must be 1 to $max characters" }
+    return value
+}
+
+private fun String.length(): Int = codePointCount(0, length)
 
 /** The kind named [name], or 400. */
 fun termsKind(name: String): TermsKind =

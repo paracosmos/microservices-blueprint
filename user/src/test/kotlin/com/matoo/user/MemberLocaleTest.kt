@@ -39,11 +39,15 @@ class MemberLocaleTest {
     @AfterEach
     fun unlink() {
         jdbc.execute("delete from user_identities")
+        jdbc.execute("delete from terms_consents")
+        jdbc.execute("delete from terms_translations")
     }
 
     @BeforeEach
     fun clean() {
         jdbc.execute("delete from outbox_events")
+        jdbc.execute("delete from terms_consents")
+        jdbc.execute("delete from terms_translations")
         jdbc.execute("delete from terms")
         jdbc.execute("delete from users")
         jdbc.update("insert into users (id, email, nickname, created_at) values ('kim', 'kim@example.com', 'kim', now())")
@@ -88,6 +92,19 @@ class MemberLocaleTest {
             .isEqualTo("en")
         signUp("c@example.com", ""","locale":"fr"""").expectStatus().isBadRequest
         assertEquals("en", jdbc.queryForObject("select locale from users where email = 'b@example.com'", String::class.java))
+    }
+
+    @Test
+    fun `an agreement at sign-up keeps the language of the text`() {
+        jdbc.update(
+            "insert into terms (id, kind, version, title, content, required, effective_at, created_at) values " +
+                "('tos', 'TOS', '1', 't', 'c', true, '2026-01-01T00:00:00Z', now()), " +
+                "('prv', 'PRIVACY', '1', 't', 'c', true, '2026-01-01T00:00:00Z', now())",
+        )
+        jdbc.update("insert into terms_translations (terms_id, locale, title, content, created_at) values ('tos', 'en', 't', 'c', now())")
+        signUp("a@example.com", ""","locale":"en","agreedTermsIds":["tos","prv"]""").expectStatus().isCreated
+        val languages = jdbc.queryForList("select terms_id, locale from terms_consents").associate { it["terms_id"] to it["locale"] }
+        assertEquals(mapOf<Any?, Any?>("tos" to "en", "prv" to "ko"), languages)
     }
 
     @Test

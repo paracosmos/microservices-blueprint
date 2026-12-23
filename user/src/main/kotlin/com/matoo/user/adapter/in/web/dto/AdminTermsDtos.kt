@@ -4,6 +4,8 @@ import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.user.application.model.PublishedTerms
 import com.matoo.user.application.model.TermsDraft
+import com.matoo.user.application.model.TermsTranslation
+import com.matoo.user.application.model.TranslationDraft
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -57,11 +59,48 @@ data class AdminTermsResponse(
     val required: Boolean,
     val effectiveAt: Instant,
     val createdAt: Instant,
+    @field:Schema(description = "The languages it is translated into, besides the original in ko")
+    val translations: List<String>,
 ) {
     companion object {
         fun from(p: PublishedTerms) =
             with(p.terms) {
-                AdminTermsResponse(id, kind.name, version, title, content, contentUrl, required, effectiveAt, p.createdAt)
+                AdminTermsResponse(
+                    id,
+                    kind.name,
+                    version,
+                    title,
+                    content,
+                    contentUrl,
+                    required,
+                    effectiveAt,
+                    p.createdAt,
+                    p.translations.map { it.tag },
+                )
             }
+    }
+}
+
+@Schema(description = "A translation of a terms version")
+data class TranslateTermsRequest(
+    @field:Schema(description = "en: the original is in ko")
+    val locale: String,
+    @field:Schema(description = "1 to 200 characters")
+    val title: String,
+    @field:Schema(description = "1 to 50000 characters")
+    val content: String,
+) {
+    fun toDraft() = TranslationDraft(locale, title, content)
+}
+
+data class TermsTranslationResponse(
+    val termsId: String,
+    val locale: String,
+    val title: String,
+    val content: String,
+    val createdAt: Instant,
+) {
+    companion object {
+        fun from(t: TermsTranslation) = TermsTranslationResponse(t.termsId, t.locale.tag, t.title, t.content, t.createdAt)
     }
 }

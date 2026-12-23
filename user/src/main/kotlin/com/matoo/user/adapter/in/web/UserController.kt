@@ -49,7 +49,7 @@ class UserController(
         @Valid @RequestBody req: LocalSignupRequest,
     ): ResponseEntity<MemberView> {
         val locale = localeOrDefault(req.locale)
-        val consents = termsUseCase.signUpConsents(req.agreedTermsIds)
+        val consents = termsUseCase.signUpConsents(req.agreedTermsIds, locale)
         val member =
             userUseCase.signupLocal(
                 LocalSignupCommand(

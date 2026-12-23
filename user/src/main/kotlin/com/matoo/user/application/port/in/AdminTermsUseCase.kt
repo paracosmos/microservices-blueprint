@@ -5,6 +5,8 @@ import com.matoo.core.support.query.Page
 import com.matoo.core.support.query.PageQuery
 import com.matoo.user.application.model.PublishedTerms
 import com.matoo.user.application.model.TermsDraft
+import com.matoo.user.application.model.TermsTranslation
+import com.matoo.user.application.model.TranslationDraft
 import com.matoo.user.domain.model.terms.TermsKind
 
 /** Terms versions for administrators; 403 unless the actor is one now. Nothing changes or deletes a version. */
@@ -21,4 +23,11 @@ interface AdminTermsUseCase {
         actorId: IdType,
         draft: TermsDraft,
     ): PublishedTerms
+
+    /** Adds a translation, which nobody can change afterwards; 404 without the version, 409 when it has one in the language. */
+    suspend fun translate(
+        actorId: IdType,
+        termsId: String,
+        draft: TranslationDraft,
+    ): TermsTranslation
 }

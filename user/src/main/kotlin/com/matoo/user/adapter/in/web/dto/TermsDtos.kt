@@ -5,6 +5,7 @@ import com.matoo.user.application.model.Consents
 import com.matoo.user.application.service.TermsApplicationService
 import com.matoo.user.domain.model.terms.ConsentRecord
 import com.matoo.user.domain.model.terms.Terms
+import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Size
 import java.time.Instant
@@ -18,9 +19,12 @@ data class TermsResponse(
     val contentUrl: String?,
     val required: Boolean,
     val effectiveAt: Instant,
+    /** Language of [title] and [content]. */
+    val locale: String,
 ) {
     companion object {
-        fun from(t: Terms) = TermsResponse(t.id, t.kind.name, t.version, t.title, t.content, t.contentUrl, t.required, t.effectiveAt)
+        fun from(t: Terms) =
+            TermsResponse(t.id, t.kind.name, t.version, t.title, t.content, t.contentUrl, t.required, t.effectiveAt, t.locale.tag)
     }
 }
 
@@ -55,6 +59,8 @@ data class ConsentAnswersRequest(
     @field:Valid
     @field:Size(max = TermsApplicationService.MAX_CONSENT_ITEMS)
     val answers: List<ConsentAnswer>,
+    @field:Schema(description = "ko or en: the language the terms were shown in. Absent means ko")
+    val locale: String? = null,
 )
 
 data class ConsentRecordResponse(

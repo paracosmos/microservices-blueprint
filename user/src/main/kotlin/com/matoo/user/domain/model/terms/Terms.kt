@@ -1,5 +1,6 @@
 package com.matoo.user.domain.model.terms
 
+import com.matoo.user.domain.model.SupportedLocale
 import java.time.Instant
 
 /** Kind of a terms document. Each kind has its own version line. */
@@ -9,7 +10,7 @@ enum class TermsKind {
     MARKETING,
 }
 
-/** One published version of a terms document. */
+/** One published version of a terms document, in the original or a translation. */
 data class Terms(
     val id: String,
     val kind: TermsKind,
@@ -21,6 +22,8 @@ data class Terms(
     val required: Boolean,
     /** In effect from this time until a newer version of the kind is. */
     val effectiveAt: Instant,
+    /** Language of [title] and [content]. */
+    val locale: SupportedLocale = SupportedLocale.DEFAULT,
 )
 
 /** What a member did with a terms version; stored lowercase. */
