@@ -24,6 +24,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.security.crypto.password.PasswordEncoder
 import reactor.core.publisher.Hooks
 
+// The outbox and audit entities and repositories live in core, outside the application's package.
 @Configuration
 @Import(
     ReactiveContextFilter::class,
@@ -32,7 +33,6 @@ import reactor.core.publisher.Hooks
     TelemetryAppenders::class,
 )
 @EnableConfigurationProperties(EventsProperties::class)
-// The outbox and audit entities and repositories live in core, outside the application's package.
 @EntityScan(basePackageClasses = [UserApplication::class, OutboxJpa::class, AuditJpa::class])
 @EnableJpaRepositories(basePackageClasses = [UserApplication::class, OutboxJpa::class, AuditJpa::class])
 @ImportRuntimeHints(ProjectionRuntimeHints::class)

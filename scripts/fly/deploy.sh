@@ -59,7 +59,7 @@ envfile=.env.prod
 only=${1:-all}
 tag=${TAG:-$(git rev-parse --short HEAD)-$mode}
 registry=registry.fly.io
-ALLOY_VERSION=v1.22.0
+ALLOY_VERSION=v1.23.0
 
 ensure_app() {
   fly status -a "$1" >/dev/null 2>&1 || fly apps create "$1" --org "$org"

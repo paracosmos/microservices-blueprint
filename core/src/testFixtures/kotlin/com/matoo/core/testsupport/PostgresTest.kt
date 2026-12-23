@@ -16,11 +16,11 @@ import java.util.UUID
  * The whole service on PostgreSQL with its Flyway migrations, for what H2 cannot show: triggers,
  * row locks, partial indexes and native SQL. Skipped unless TEST_DATABASE_URL
  * (`postgres://user:password@host:port/db`) is set, as the CI workflow does.
+ * Left out of ahead-of-time processing, which starts the context of every test class, also without the variable.
  */
 @Target(AnnotationTarget.CLASS)
 @SpringBootTest
 @ActiveProfiles("test")
-// Ahead-of-time processing starts the context of every test class, also without the variable.
 @DisabledInAotMode
 @EnabledIfEnvironmentVariable(named = PostgresTestSchema.URL, matches = ".+")
 @ContextConfiguration(initializers = [PostgresTestSchema::class])

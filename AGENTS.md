@@ -55,7 +55,7 @@ java -jar user/build/libs/user-0.0.1-SNAPSHOT.jar
 ./gradlew clean --no-build-cache --no-configuration-cache
 ```
 
-Build/configuration caching is enabled (`gradle.properties`). Toolchain: **Java 21**, Kotlin 2.5.0, Spring Boot 4.2.0. Dependency verification is on (`gradle/verification-metadata.xml`): after changing dependencies run `./gradlew --write-verification-metadata sha256 build`.
+Build/configuration caching is enabled (`gradle.properties`). Toolchain: **Java 21**, Kotlin 2.5.0, Spring Boot 4.2.1. Dependency verification is on (`gradle/verification-metadata.xml`): after changing dependencies run `./gradlew --write-verification-metadata sha256 build`.
 
 **Run locally:** start PostgreSQL, RabbitMQ, Redis and Envoy with `docker compose -f deploy/compose/dev.yml up -d --wait`, then `user` and `board` with the `local` profile. Call the API through Envoy on `localhost:8080`; `scripts/e2e/smoke.sh` checks the edge end to end. See `docs/runbook.md`.
 

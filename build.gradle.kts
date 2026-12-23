@@ -39,11 +39,9 @@ subprojects {
         reports { xml.required.set(true) }
     }
 
-    // Pin the ktlint tool to a Kotlin 2.2-compatible release (bundled default aside),
-    // so the isolated worker never resolves an older ktlint that references the
-    // removed Kotlin lexer token HEADER_KEYWORD.
+    // The ktlint tool; the plugin bundles an older default.
     extensions.configure<org.jlleitschuh.gradle.ktlint.KtlintExtension> {
-        version.set("1.8.0")
+        version.set("2.0.0")
     }
 
     // Quality gate: detekt shares a single tuned config and hangs off `check` (ktlint plugin wires
@@ -68,15 +66,6 @@ subprojects {
     // eachDependency rule *after* theirs (also in afterEvaluate) so it wins, pinning the
     // detekt tool classpath back to the version detekt supports.
     afterEvaluate {
-        // ktlint 1.8.0 links against kotlin-compiler-embeddable 2.2.21 and breaks on a newer one.
-        configurations.matching { it.name.startsWith("ktlint") }.configureEach {
-            resolutionStrategy.eachDependency {
-                if (requested.group == "org.jetbrains.kotlin") {
-                    useVersion("2.2.21")
-                    because("ktlint 1.8.0 must run on the Kotlin it was compiled against")
-                }
-            }
-        }
         configurations.matching { it.name == "detekt" }.configureEach {
             resolutionStrategy.eachDependency {
                 if (requested.group == "org.jetbrains.kotlin") {
