@@ -51,6 +51,7 @@ class OpenSearchAdapterTest {
         id = id,
         authorId = "a",
         authorNickname = null,
+        authorAvatarUrl = null,
         title = title,
         content = content,
         createdAt = Instant.parse(createdAt),

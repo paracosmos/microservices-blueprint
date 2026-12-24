@@ -26,11 +26,14 @@ class UserPersistenceAdapter(
     UserQueryPort {
     override fun save(data: User): User {
         val entity = userMapper.toEntity(user = data)
+        memberEventJpaRepository.lock(data.userId)
         val before = memberEventJpaRepository.findProfile(data.userId)
+        val photo = memberEvents.photoUrl(data.userId)
         val saved = userJpaRepository.save(entity)
         userJpaRepository.flush()
-        // A sign-up, or an OAuth sign-in that set the name; other provider details are not part of the snapshot.
-        if (before == null || before.getNickname() != saved.name) memberEvents.recordChange(saved.userId)
+        // A sign-up, or an OAuth sign-in that set the name or the photo; other provider details are not part of the snapshot.
+        val changed = before == null || before.getNickname() != saved.name || memberEvents.photoUrl(saved.userId) != photo
+        if (changed) memberEvents.recordChange(saved.userId)
         return userMapper.toDomain(saved)
     }
 
@@ -60,7 +63,7 @@ class UserPersistenceAdapter(
     override fun unlinkIdentity(
         userId: IdType,
         provider: ProviderKey,
-    ): Boolean = identities.deleteIdentity(userId, provider.name.lowercase()) == 1
+    ): Boolean = memberEvents.recordingPhoto(userId) { identities.deleteIdentity(userId, provider.name.lowercase()) } == 1
 
     override fun grantAdmin(userId: IdType): Int = userJpaRepository.grantAdmin(userId)
 
@@ -86,7 +89,8 @@ class UserPersistenceAdapter(
         if (!lockActive(userId)) return null
         val verified = userJpaRepository.findByUserId(userId)?.emailVerifiedAt != null
         if (identities.resetPassword(userId, oldHash, newHash, at) != 1) return null
-        return PasswordReset(identitiesRemoved = if (verified) 0 else identities.deleteLinked(userId))
+        val removed = if (verified) 0 else memberEvents.recordingPhoto(userId) { identities.deleteLinked(userId) }
+        return PasswordReset(identitiesRemoved = removed)
     }
 
     override fun verifyEmail(

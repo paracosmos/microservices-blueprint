@@ -205,9 +205,9 @@ class UserWithdrawalPersistenceTest {
         assertTrue(adapter.restoreWithdrawn("m", cutoff))
         assertEquals(
             listOf(
-                MemberChangedEvent("m", "lee", MemberStatus.ACTIVE, 1),
-                MemberChangedEvent("m", "lee", MemberStatus.WITHDRAWN, 2),
-                MemberChangedEvent("m", "lee", MemberStatus.ACTIVE, 3),
+                MemberChangedEvent("m", "lee", null, MemberStatus.ACTIVE, 1),
+                MemberChangedEvent("m", "lee", null, MemberStatus.WITHDRAWN, 2),
+                MemberChangedEvent("m", "lee", null, MemberStatus.ACTIVE, 3),
             ),
             snapshots("m"),
         )
@@ -221,7 +221,7 @@ class UserWithdrawalPersistenceTest {
         assertFalse(adapter.updateProfile("nobody", "x", null))
         assertTrue(outbox.events.isEmpty())
         assertEquals(1, adapter.purgeWithdrawnBefore(cutoff, 10))
-        assertEquals(listOf(MemberChangedEvent("old", null, MemberStatus.DELETED, 1)), snapshots("old"))
+        assertEquals(listOf(MemberChangedEvent("old", null, null, MemberStatus.DELETED, 1)), snapshots("old"))
     }
 
     @Test

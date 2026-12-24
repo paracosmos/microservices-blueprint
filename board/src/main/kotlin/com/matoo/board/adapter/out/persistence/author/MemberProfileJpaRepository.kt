@@ -11,13 +11,14 @@ interface MemberProfileJpaRepository : JpaRepository<MemberProfileEntity, String
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
         value =
-            "update member_profiles set nickname = :nickname, status = :status, version = :version, updated_at = :at " +
-                "where user_id = :userId and version < :version",
+            "update member_profiles set nickname = :nickname, avatar_url = :avatarUrl, status = :status, " +
+                "version = :version, updated_at = :at where user_id = :userId and version < :version",
         nativeQuery = true,
     )
     fun updateIfOlder(
         @Param("userId") userId: String,
         @Param("nickname") nickname: String?,
+        @Param("avatarUrl") avatarUrl: String?,
         @Param("status") status: String,
         @Param("version") version: Long,
         @Param("at") at: Instant,
@@ -27,13 +28,14 @@ interface MemberProfileJpaRepository : JpaRepository<MemberProfileEntity, String
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
         value =
-            "insert into member_profiles (user_id, nickname, status, version, updated_at) " +
-                "values (:userId, :nickname, :status, :version, :at) on conflict do nothing",
+            "insert into member_profiles (user_id, nickname, avatar_url, status, version, updated_at) " +
+                "values (:userId, :nickname, :avatarUrl, :status, :version, :at) on conflict do nothing",
         nativeQuery = true,
     )
     fun insertIfAbsent(
         @Param("userId") userId: String,
         @Param("nickname") nickname: String?,
+        @Param("avatarUrl") avatarUrl: String?,
         @Param("status") status: String,
         @Param("version") version: Long,
         @Param("at") at: Instant,

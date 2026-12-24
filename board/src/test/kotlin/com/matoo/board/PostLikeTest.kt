@@ -169,9 +169,9 @@ class PostLikeTest {
             likes.like("p2", "away")
             hide("p2", "hidden_at")
 
-            authors.apply(AuthorSnapshot("away", "lee", MemberStatus.WITHDRAWN, 2))
-            authors.apply(AuthorSnapshot("gone", null, MemberStatus.DELETED, 3))
-            authors.apply(AuthorSnapshot("gone", null, MemberStatus.DELETED, 3))
+            authors.apply(AuthorSnapshot("away", "lee", null, MemberStatus.WITHDRAWN, 2))
+            authors.apply(AuthorSnapshot("gone", null, null, MemberStatus.DELETED, 3))
+            authors.apply(AuthorSnapshot("gone", null, null, MemberStatus.DELETED, 3))
 
             assertEquals(1L to 1L, count("p1") to count("p2"))
             assertEquals(2, rows())

@@ -233,8 +233,8 @@ class PostReportTest {
         runBlocking {
             spam("p1", "gone", "u2", "u3")
             val authors = AuthorService(profiles, likes, port, tx)
-            authors.apply(AuthorSnapshot("u2", "lee", MemberStatus.WITHDRAWN, 2))
-            repeat(2) { authors.apply(AuthorSnapshot("gone", null, MemberStatus.DELETED, 3)) }
+            authors.apply(AuthorSnapshot("u2", "lee", null, MemberStatus.WITHDRAWN, 2))
+            repeat(2) { authors.apply(AuthorSnapshot("gone", null, null, MemberStatus.DELETED, 3)) }
             assertEquals(true to 2L, state("p1"))
         }
 

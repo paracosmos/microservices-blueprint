@@ -13,6 +13,8 @@ data class MemberChangedEvent(
     val userId: String,
     /** The public display name; null once the member is purged. */
     val nickname: String?,
+    /** The address of the photo shown for an active member; earlier events lack it. */
+    val avatarUrl: String?,
     val status: MemberStatus,
     val version: Long,
 ) : EventDto

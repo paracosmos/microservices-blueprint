@@ -36,7 +36,7 @@ class MemberChangedHandler(
         }
         val event = envelope.payload
         try {
-            authorUseCase.apply(AuthorSnapshot(event.userId, event.nickname, event.status, event.version))
+            authorUseCase.apply(AuthorSnapshot(event.userId, event.nickname, event.avatarUrl, event.status, event.version))
         } catch (e: InvalidSnapshotException) {
             throw RejectedEventException("invalid $topic event: ${e.message}", e)
         }

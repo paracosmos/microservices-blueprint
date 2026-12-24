@@ -7,12 +7,16 @@ import io.swagger.v3.oas.annotations.media.Schema
 internal const val NICKNAME_NOTE =
     "The author's current nickname; null until board has the member's profile, and for withdrawn or purged members"
 
+internal const val AVATAR_NOTE = "The author's photo; null as for the nickname, or when there is none"
+
 @Schema(description = "A post; createdAt is epoch milliseconds")
 data class PostResponse(
     val id: String,
     val authorId: String,
     @field:Schema(description = NICKNAME_NOTE, nullable = true)
     val authorNickname: String?,
+    @field:Schema(description = AVATAR_NOTE, nullable = true)
+    val authorAvatarUrl: String?,
     val title: String,
     val content: String,
     val createdAt: Long,
@@ -25,6 +29,7 @@ data class PostResponse(
                 post.id,
                 post.authorId,
                 post.authorNickname,
+                post.authorAvatarUrl,
                 post.title,
                 post.content,
                 post.createdAt.toEpochMilli(),
@@ -39,12 +44,21 @@ data class CommentResponse(
     val authorId: String,
     @field:Schema(description = NICKNAME_NOTE, nullable = true)
     val authorNickname: String?,
+    @field:Schema(description = AVATAR_NOTE, nullable = true)
+    val authorAvatarUrl: String?,
     val body: String,
     val createdAt: Long,
 ) {
     companion object {
         fun from(comment: CommentView) =
-            CommentResponse(comment.id, comment.authorId, comment.authorNickname, comment.body, comment.createdAt.toEpochMilli())
+            CommentResponse(
+                comment.id,
+                comment.authorId,
+                comment.authorNickname,
+                comment.authorAvatarUrl,
+                comment.body,
+                comment.createdAt.toEpochMilli(),
+            )
     }
 }
 

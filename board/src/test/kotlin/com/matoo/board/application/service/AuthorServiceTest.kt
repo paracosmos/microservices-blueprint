@@ -35,13 +35,14 @@ class AuthorServiceTest {
     fun `inconsistent snapshots are refused before they are stored`(): Unit =
         runBlocking {
             listOf(
-                AuthorSnapshot("u", null, MemberStatus.ACTIVE, 1),
-                AuthorSnapshot("u", "kim", MemberStatus.DELETED, 1),
-                AuthorSnapshot("u", "kim", MemberStatus.ACTIVE, 0),
-                AuthorSnapshot("u", "a".repeat(51), MemberStatus.WITHDRAWN, 1),
+                AuthorSnapshot("u", null, null, MemberStatus.ACTIVE, 1),
+                AuthorSnapshot("u", "kim", null, MemberStatus.DELETED, 1),
+                AuthorSnapshot("u", "kim", null, MemberStatus.ACTIVE, 0),
+                AuthorSnapshot("u", "a".repeat(51), null, MemberStatus.WITHDRAWN, 1),
+                AuthorSnapshot("u", "kim", "u".repeat(2049), MemberStatus.ACTIVE, 1),
             ).forEach { assertThrows<InvalidSnapshotException>(it.toString()) { service.apply(it) } }
             assertTrue(stored.isEmpty())
-            assertTrue(service.apply(AuthorSnapshot("u", null, MemberStatus.DELETED, 2)))
+            assertTrue(service.apply(AuthorSnapshot("u", null, null, MemberStatus.DELETED, 2)))
         }
 
     @Test
@@ -53,9 +54,9 @@ class AuthorServiceTest {
                 reports.add(post, member, ReportReason.SPAM)
             }
 
-            service.apply(AuthorSnapshot("away", "lee", MemberStatus.WITHDRAWN, 2))
-            service.apply(AuthorSnapshot("gone", null, MemberStatus.DELETED, 3))
-            service.apply(AuthorSnapshot("gone", null, MemberStatus.DELETED, 3))
+            service.apply(AuthorSnapshot("away", "lee", null, MemberStatus.WITHDRAWN, 2))
+            service.apply(AuthorSnapshot("gone", null, null, MemberStatus.DELETED, 3))
+            service.apply(AuthorSnapshot("gone", null, null, MemberStatus.DELETED, 3))
 
             assertEquals(listOf("p1" to "stays", "p3" to "away"), likes.rows.toList())
             assertEquals(setOf("p1" to "stays", "p3" to "away"), reports.rows)

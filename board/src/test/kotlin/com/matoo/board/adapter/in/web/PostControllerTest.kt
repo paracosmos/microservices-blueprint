@@ -32,11 +32,20 @@ import kotlin.test.assertNull
 class PostControllerTest {
     private val at = Instant.ofEpochMilli(1_700_000_000_000)
     private val post =
-        PostView(id = "p-1", authorId = "u-1", authorNickname = "kim", title = "t", content = "c", createdAt = at, likeCount = 3)
+        PostView(
+            id = "p-1",
+            authorId = "u-1",
+            authorNickname = "kim",
+            authorAvatarUrl = PHOTO,
+            title = "t",
+            content = "c",
+            createdAt = at,
+            likeCount = 3,
+        )
 
     // What the query side returns; the fake commands write here, as the shared database would.
     private val views = mutableMapOf(post.id to post)
-    private val commentViews = mutableMapOf("c-1" to CommentView("c-1", "p-1", "u-2", null, "nice", at))
+    private val commentViews = mutableMapOf("c-1" to CommentView("c-1", "p-1", "u-2", null, null, "nice", at))
     private var lastRange: DateRange? = null
     private var lastPostSort: Sort<PostSort>? = null
     private var lastCommentSort: Sort<CommentSort>? = null
@@ -108,7 +117,7 @@ class PostControllerTest {
                 userId: String,
                 content: String,
             ): String {
-                commentViews["c-9"] = CommentView("c-9", postId, userId, null, content, at)
+                commentViews["c-9"] = CommentView("c-9", postId, userId, null, null, content, at)
                 return "c-9"
             }
 
@@ -196,6 +205,8 @@ class PostControllerTest {
             .isEqualTo("p-1")
             .jsonPath("$.items[0].authorId")
             .isEqualTo("u-1")
+            .jsonPath("$.items[0].authorAvatarUrl")
+            .isEqualTo(PHOTO)
             .jsonPath("$.items[0].authorNickname")
             .isEqualTo("kim")
             .jsonPath("$.items[0].createdAt")
@@ -504,5 +515,9 @@ class PostControllerTest {
             .isEqualTo("Service Unavailable")
             .jsonPath("$.detail")
             .isEqualTo("search is unavailable")
+    }
+
+    private companion object {
+        const val PHOTO = "https://photos.test/kim"
     }
 }

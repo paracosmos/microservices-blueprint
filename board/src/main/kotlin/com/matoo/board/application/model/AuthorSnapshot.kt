@@ -6,6 +6,7 @@ import com.matoo.user.contracts.MemberStatus
 data class AuthorSnapshot(
     val userId: String,
     val nickname: String?,
+    val avatarUrl: String?,
     val status: MemberStatus,
     val version: Long,
 )

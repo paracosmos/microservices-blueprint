@@ -13,7 +13,7 @@ class AuthorProfilePersistenceAdapter(
     override fun apply(snapshot: AuthorSnapshot): Boolean {
         val at = Instant.now()
         val status = snapshot.status.value
-        return repository.insertIfAbsent(snapshot.userId, snapshot.nickname, status, snapshot.version, at) == 1 ||
-            repository.updateIfOlder(snapshot.userId, snapshot.nickname, status, snapshot.version, at) == 1
+        return repository.insertIfAbsent(snapshot.userId, snapshot.nickname, snapshot.avatarUrl, status, snapshot.version, at) == 1 ||
+            repository.updateIfOlder(snapshot.userId, snapshot.nickname, snapshot.avatarUrl, status, snapshot.version, at) == 1
     }
 }

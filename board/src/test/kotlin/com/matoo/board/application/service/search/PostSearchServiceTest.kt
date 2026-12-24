@@ -127,7 +127,16 @@ class PostSearchServiceTest {
     }
 
     private fun post(id: String) =
-        PostView(id = id, authorId = "u-1", authorNickname = null, title = "t $id", content = "c", createdAt = Instant.EPOCH, likeCount = 0)
+        PostView(
+            id = id,
+            authorId = "u-1",
+            authorNickname = null,
+            authorAvatarUrl = null,
+            title = "t $id",
+            content = "c",
+            createdAt = Instant.EPOCH,
+            likeCount = 0,
+        )
 
     @Test
     fun `results come from the database in engine order and a gone post is skipped, not removed`() =
