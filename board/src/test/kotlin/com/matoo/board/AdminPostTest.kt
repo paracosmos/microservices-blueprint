@@ -188,6 +188,35 @@ class AdminPostTest {
         }
 
     @Test
+    fun `an edit records what changed and keeps the author and the hidden state`() =
+        runBlocking {
+            admin().hide("root", "p1", reason)
+            admin().edit("root", "p1", "Title 100% p1", " text ")
+            assertEquals(1, events(), "the same text changes nothing")
+            admin().edit("root", "p1", " new ", "text")
+            admin().edit("root", "p1", "new", "new text")
+            assertEquals(3, events())
+            val post = admin().get("root", "p1")
+            assertEquals(listOf("new", "new text", "kim"), listOf(post.summary.title, post.content, post.summary.authorId))
+            assertEquals(PostStatus.HIDDEN, statusOf("p1"))
+            val edits = entries("p1").filter { it.first == "post.edit" }.map { it.second }
+            assertEquals(
+                setOf(
+                    mapOf("authorId" to "kim", "changed" to listOf("title")),
+                    mapOf("authorId" to "kim", "changed" to listOf("content")),
+                ),
+                edits.toSet(),
+            )
+            for ((title, content) in listOf(" " to "text", "t".repeat(201) to "text", "title" to "")) {
+                assertEquals(ErrorCode.BAD_REQUEST, refused { admin().edit("root", "p1", title, content) })
+            }
+            admin().remove("root", "p1")
+            for (id in listOf("p1", "none")) {
+                assertEquals(ErrorCode.NOT_FOUND, refused { admin().edit("root", id, "x", "y") })
+            }
+        }
+
+    @Test
     fun `a removal takes the comments along, also from a hidden post`() =
         runBlocking {
             admin().hide("root", "p1", reason)
@@ -218,10 +247,11 @@ class AdminPostTest {
             for (change in listOf<suspend () -> Unit>(
                 { admin(broken).hide("root", "p1", reason) },
                 { admin(broken).remove("root", "p1") },
+                { admin(broken).edit("root", "p1", "new", "new") },
             )) {
                 assertFailsWith<IllegalStateException> { change() }
             }
-            assertNotNull(tx.readTx { reads.findPost("p1") })
+            assertEquals("Title 100% p1", tx.readTx { reads.findPost("p1") }?.title)
             assertEquals(0, events())
         }
 
@@ -311,6 +341,7 @@ class AdminPostTest {
                 for (call in listOf<suspend () -> Unit>(
                     { admin().search(id, PostFilter(), PageQuery.of(), newest) },
                     { admin().get(id, "none") },
+                    { admin().edit(id, "none", "t", "c") },
                     { admin().hide(id, "none", reason) },
                     { admin().unhide(id, "none", reason) },
                     { admin().remove(id, "none") },
@@ -318,6 +349,7 @@ class AdminPostTest {
                 )) {
                     assertEquals(code, refused(call))
                 }
+                assertEquals(ErrorCode.BAD_REQUEST, refused { admin().edit(id, "none", " ", "c") }, "the text comes first")
             }
         }
 

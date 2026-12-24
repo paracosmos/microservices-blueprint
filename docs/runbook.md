@@ -291,6 +291,7 @@ curl -s "localhost:8080/api/v1/admin/audit/content?targetId=$POST" -H "Authoriza
 
 Expected: the posts with "sale" in the title, `204`, `404`, and one `post.hide` entry with the reason. `POST …/unhide` with a reason shows the post again; `DELETE /api/v1/admin/posts/{id}` removes it with its comments for good and takes no reason, so hide it first when the reason matters.
 
+- `PUT /api/v1/admin/posts/{id}` with `title` and `content` replaces the text of anyone's post, also a hidden one, which stays hidden. The author stays the same, and the `post.edit` entry names what changed but not the old text.
 - A hidden post is missing for everyone but administrators: the lists, the search, its comments, and its author, who can neither edit nor delete it. Its images still open at their own addresses: remove those files too.
 - `GET /api/v1/admin/comments` lists comments by `postId`, `authorId`, `status` and text, and `DELETE /api/v1/admin/comments/{id}` removes one. A removed post takes its comments along; they count as deleted.
 - `GET /api/v1/admin/files` lists files by `ownerId` and `status`, and `DELETE /api/v1/admin/files/{id}` deletes the object, then the record (503 and no change when file storage is off or fails). Posts that show the file keep a broken image. An upload address works for up to 2 hours, also after the removal: the sweep (3-4) deletes a file uploaded again within 3 and a half hours of its creation, and repeating the request deletes it at once. Suspending the uploader stops new addresses only.

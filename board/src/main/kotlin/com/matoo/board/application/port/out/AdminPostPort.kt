@@ -23,6 +23,12 @@ interface AdminPostPort {
     /** The post, hidden or not, locked until the transaction ends; null when missing or deleted. */
     fun lock(id: IdType): LockedPost?
 
+    fun setText(
+        id: IdType,
+        title: String,
+        content: String,
+    )
+
     /** Hides the post from [at], or shows it again for null. */
     fun setHidden(
         id: IdType,
@@ -32,5 +38,7 @@ interface AdminPostPort {
     data class LockedPost(
         val authorId: IdType,
         val hidden: Boolean,
+        val title: String,
+        val content: String,
     )
 }

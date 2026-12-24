@@ -27,6 +27,14 @@ interface AdminPostUseCase {
         postId: String,
     ): AdminPost
 
+    /** Replaces title and content; the author stays the same and a hidden post stays hidden. Nothing changes for the same text. */
+    suspend fun edit(
+        adminId: String,
+        postId: String,
+        title: String,
+        content: String,
+    )
+
     /** Takes the post off every public page and the search index. Nothing changes when it is hidden already. */
     suspend fun hide(
         adminId: String,

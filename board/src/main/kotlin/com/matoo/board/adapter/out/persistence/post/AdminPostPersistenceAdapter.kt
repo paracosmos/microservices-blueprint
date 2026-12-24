@@ -51,10 +51,27 @@ class AdminPostPersistenceAdapter(
     override fun lock(id: IdType): AdminPostPort.LockedPost? =
         jdbc
             .query(
-                "select author_id, hidden_at from posts where id = :id and deleted_at is null for update",
+                "select author_id, hidden_at, title, content from posts where id = :id and deleted_at is null for update",
                 mapOf("id" to id),
-            ) { rs, _ -> AdminPostPort.LockedPost(rs.getString("author_id"), rs.instant("hidden_at") != null) }
-            .firstOrNull()
+            ) { rs, _ ->
+                AdminPostPort.LockedPost(
+                    authorId = rs.getString("author_id"),
+                    hidden = rs.instant("hidden_at") != null,
+                    title = rs.getString("title"),
+                    content = rs.getString("content"),
+                )
+            }.firstOrNull()
+
+    override fun setText(
+        id: IdType,
+        title: String,
+        content: String,
+    ) {
+        jdbc.update(
+            "update posts set title = :title, content = :content, updated_at = now() where id = :id",
+            mapOf("id" to id, "title" to title, "content" to content),
+        )
+    }
 
     override fun setHidden(
         id: IdType,

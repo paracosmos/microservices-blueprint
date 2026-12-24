@@ -45,6 +45,13 @@ class AdminPostControllerTest {
                 postId: String,
             ) = AdminPost(AdminPostSummary(postId, "kim", null, "title", at, hiddenAt = at), "text")
 
+            override suspend fun edit(
+                adminId: String,
+                postId: String,
+                title: String,
+                content: String,
+            ) = record("edit $adminId $postId $title $content", postId)
+
             override suspend fun hide(
                 adminId: String,
                 postId: String,
@@ -123,6 +130,16 @@ class AdminPostControllerTest {
     }
 
     @Test
+    fun `an edit passes the title and content on`() {
+        val body = """{"title":"new","content":"text"}"""
+        call(HttpMethod.PUT, "posts/p-1", body).expectStatus().isNoContent
+        assertEquals(listOf("edit root p-1 new text"), calls)
+        call(HttpMethod.PUT, "posts/p-1", "{}").expectStatus().isBadRequest
+        call(HttpMethod.PUT, "posts/none", body).expectStatus().isNotFound
+        call(HttpMethod.PUT, "posts/p-1", """{"title":" ","content":"c"}""", role = null).expectStatus().isForbidden
+    }
+
+    @Test
     fun `hiding needs a reason, removing does not`() {
         for (change in listOf("hide", "unhide")) {
             call(HttpMethod.POST, "posts/p-1/$change", """{"reason":" spam "}""").expectStatus().isNoContent
@@ -150,6 +167,7 @@ class AdminPostControllerTest {
         for ((method, path, body) in listOf(
             Triple(HttpMethod.GET, "posts", null),
             Triple(HttpMethod.GET, "posts/none", null),
+            Triple(HttpMethod.PUT, "posts/none", """{"title":"t","content":"c"}"""),
             Triple(HttpMethod.POST, "posts/none/hide", reason),
             Triple(HttpMethod.POST, "posts/none/unhide", reason),
             Triple(HttpMethod.DELETE, "posts/none", null),
