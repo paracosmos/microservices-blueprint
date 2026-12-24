@@ -150,6 +150,9 @@ class PostQueryDslAdapterTest {
         stats.clear()
         assertEquals("kim", adapter.findComment("p-from-c0")?.authorNickname)
         assertEquals(1, stats.prepareStatementCount, "the post check is part of the statement")
+        assertEquals("https://photos.test/kim", adapter.findComment("p-from-c0")?.authorAvatarUrl)
+        assertEquals("https://photos.test/kim", adapter.findPost("p-from")?.authorAvatarUrl)
+        assertNull(adapter.findPost("p-w")?.authorAvatarUrl, "withdrawn author")
         assertNull(adapter.findComment("c-n")?.authorNickname, "not in the copy yet")
     }
 
@@ -186,9 +189,11 @@ class PostQueryDslAdapterTest {
     ) {
         em
             .createNativeQuery(
-                "insert into member_profiles (user_id, nickname, status, version, updated_at) values (:u, :n, :s, 1, now())",
+                "insert into member_profiles (user_id, nickname, avatar_url, status, version, updated_at) " +
+                    "values (:u, :n, :a, :s, 1, now())",
             ).setParameter("u", userId)
             .setParameter("n", nickname)
+            .setParameter("a", "https://photos.test/$nickname")
             .setParameter("s", status)
             .executeUpdate()
     }

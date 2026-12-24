@@ -36,18 +36,20 @@ class MemberChangedHandlerTest {
     @Test
     fun `a snapshot from user is applied`(): Unit =
         runBlocking {
-            assertTrue(handler.handleJson(json(MemberChangedEvent("u-1", "kim", MemberStatus.ACTIVE, 3))))
-            assertEquals(listOf(AuthorSnapshot("u-1", "kim", MemberStatus.ACTIVE, 3)), applied)
+            assertTrue(handler.handleJson(json(MemberChangedEvent("u-1", "kim", "https://photos.test/1", MemberStatus.ACTIVE, 3))))
+            assertEquals(listOf(AuthorSnapshot("u-1", "kim", "https://photos.test/1", MemberStatus.ACTIVE, 3)), applied)
         }
 
     @Test
     fun `another source, a malformed body or an invalid snapshot is rejected`(): Unit =
         runBlocking {
             assertThrows<RejectedEventException> {
-                handler.handleJson(json(MemberChangedEvent("u-1", "admin", MemberStatus.ACTIVE, 9), source = "board"))
+                handler.handleJson(json(MemberChangedEvent("u-1", "admin", null, MemberStatus.ACTIVE, 9), source = "board"))
             }
             assertThrows<RejectedEventException> { handler.handleJson("""{"eventType":"user.member.changed","payload":1}""") }
-            assertThrows<RejectedEventException> { handler.handleJson(json(MemberChangedEvent("u-1", "kim", MemberStatus.ACTIVE, 0))) }
+            assertThrows<RejectedEventException> {
+                handler.handleJson(json(MemberChangedEvent("u-1", "kim", null, MemberStatus.ACTIVE, 0)))
+            }
             assertTrue(applied.isEmpty())
         }
 }

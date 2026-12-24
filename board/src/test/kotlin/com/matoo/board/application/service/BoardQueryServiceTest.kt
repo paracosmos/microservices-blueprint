@@ -76,7 +76,16 @@ class BoardQueryServiceTest {
     }
 
     private val post =
-        PostView(id = "p-1", authorId = "u-1", authorNickname = null, title = "t", content = "c", createdAt = Instant.EPOCH, likeCount = 0)
+        PostView(
+            id = "p-1",
+            authorId = "u-1",
+            authorNickname = null,
+            authorAvatarUrl = null,
+            title = "t",
+            content = "c",
+            createdAt = Instant.EPOCH,
+            likeCount = 0,
+        )
 
     @Test
     fun `a page carries its number, its size and the total of the same range`() =

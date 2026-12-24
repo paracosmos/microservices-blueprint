@@ -25,7 +25,7 @@ import org.springframework.aot.hint.annotation.RegisterReflection
 import org.springframework.stereotype.Component
 
 /**
- * Query side: reads live posts and comments as views, joining each author's nickname from the author
+ * Query side: reads live posts and comments as views, joining each author's nickname and photo from the author
  * copy (`member_profiles`, active members only). Dates are UTC days; projection targets are registered for
  * the native image.
  */
@@ -48,6 +48,7 @@ class PostQueryDslAdapter(
             post.postId,
             post.userId,
             author.nickname,
+            author.avatarUrl,
             post.title,
             post.content,
             post.createdAt,
@@ -61,6 +62,7 @@ class PostQueryDslAdapter(
             comment.postId,
             comment.userId,
             author.nickname,
+            author.avatarUrl,
             comment.content,
             comment.createdAt,
         )

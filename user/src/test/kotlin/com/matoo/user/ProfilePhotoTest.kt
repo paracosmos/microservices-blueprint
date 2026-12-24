@@ -1,5 +1,6 @@
 package com.matoo.user
 
+import com.matoo.core.event.EventSerde
 import com.matoo.core.storage.ObjectStoragePort
 import com.matoo.core.support.exception.GlobalExceptionHandler
 import com.matoo.core.support.transaction.TxExecutor
@@ -8,9 +9,12 @@ import com.matoo.core.testsupport.PostgresTest
 import com.matoo.user.adapter.`in`.web.AvatarController
 import com.matoo.user.application.port.`in`.UserUseCase
 import com.matoo.user.application.port.out.UploadedPhotoPort
+import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.application.service.AvatarApplicationService
 import com.matoo.user.application.service.MemberChangeLock
+import com.matoo.user.contracts.MemberChangedEvent
+import com.matoo.user.domain.model.provider.ProviderKey
 import com.matoo.user.support.PhotoSamples
 import com.matoo.user.support.RecordingSessions
 import kotlinx.coroutines.runBlocking
@@ -20,6 +24,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.web.reactive.server.WebTestClient
+import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -32,6 +37,9 @@ class ProfilePhotoTest {
 
     @Autowired
     lateinit var queries: UserQueryPort
+
+    @Autowired
+    lateinit var commands: UserCommandPort
 
     @Autowired
     lateinit var users: UserUseCase
@@ -55,6 +63,7 @@ class ProfilePhotoTest {
 
     @BeforeEach
     fun member() {
+        jdbc.execute("delete from outbox_events")
         jdbc.execute("delete from user_avatars")
         jdbc.execute("delete from user_identities where user_id = 'photo-kim'")
         jdbc.execute("delete from users where id = 'photo-kim'")
@@ -64,7 +73,7 @@ class ProfilePhotoTest {
         )
         jdbc.execute(
             "insert into user_identities (id, user_id, provider, provider_uid, provider_picture, created_at) " +
-                "values ('photo-id', 'photo-kim', 'google', 'photo-uid', 'https://lh3.googleusercontent.com/a', now())",
+                "values ('photo-id', 'photo-kim', 'google', 'photo-uid', '$GOOGLE', now())",
         )
     }
 
@@ -76,6 +85,12 @@ class ProfilePhotoTest {
             .contentType(MediaType.parseMediaType("image/webp"))
             .bodyValue(image)
             .exchange()
+
+    /** The photo in each member snapshot recorded, oldest first. */
+    private fun sent(): List<String?> =
+        jdbc
+            .queryForList("select body from outbox_events order by created_at", String::class.java)
+            .map { EventSerde.deserializeEnvelope(checkNotNull(it), MemberChangedEvent::class.java).payload.avatarUrl }
 
     private fun source() = runBlocking { users.me("photo-kim") }.avatar?.source
 
@@ -103,6 +118,28 @@ class ProfilePhotoTest {
     }
 
     @Test
+    fun `each change of the photo shown is recorded once with its address`() {
+        put(PhotoSamples.webp(512)).expectStatus().isOk
+        val upload = photos.shown("photo-kim")
+        assertEquals(listOf(upload), sent())
+        val kim = checkNotNull(queries.findById("photo-kim"))
+        runBlocking { tx.tx { commands.save(kim) } }
+        assertEquals(listOf(upload), sent(), "the same photo")
+
+        runBlocking { service.remove("photo-kim") }
+        assertEquals(listOf(upload, GOOGLE), sent())
+        runBlocking { tx.tx { commands.unlinkIdentity("photo-kim", ProviderKey.GOOGLE) } }
+        assertEquals(listOf(upload, GOOGLE, null), sent())
+    }
+
+    @Test
+    fun `a withdrawn member's snapshot has no photo and a restored one has it again`() {
+        runBlocking { tx.tx { commands.deleteById("photo-kim") } }
+        runBlocking { tx.tx { commands.restoreWithdrawn("photo-kim", Instant.EPOCH) } }
+        assertEquals(listOf(null, GOOGLE), sent())
+    }
+
+    @Test
     fun `an image of the wrong size or type is refused`() {
         put(ByteArray(512 * 1024 + 1)).expectStatus().isEqualTo(413)
         put(ByteArray(512 * 1024)).expectStatus().isEqualTo(415)
@@ -121,5 +158,9 @@ class ProfilePhotoTest {
         runBlocking { service.sweep() }
         assertNull(photos.find("photo-kim"))
         assertEquals(emptyMap(), store.stored)
+    }
+
+    private companion object {
+        const val GOOGLE = "https://lh3.googleusercontent.com/a"
     }
 }

@@ -20,6 +20,9 @@ class AuthorService(
     companion object {
         /** The longest nickname user accepts. */
         const val MAX_NICKNAME = 50
+
+        /** The longest photo address user keeps, and the width of the stored column. */
+        const val MAX_AVATAR_URL = 2048
     }
 
     override suspend fun apply(snapshot: AuthorSnapshot): Boolean {
@@ -56,6 +59,8 @@ class AuthorService(
                 0,
                 nickname.length,
             ) > MAX_NICKNAME -> "nickname longer than $MAX_NICKNAME characters"
+
+            (snapshot.avatarUrl?.length ?: 0) > MAX_AVATAR_URL -> "photo address longer than $MAX_AVATAR_URL characters"
 
             else -> null
         }

@@ -15,6 +15,8 @@ class MemberProfileEntity(
     val userId: String,
     @Column(name = "nickname", length = 50)
     val nickname: String?,
+    @Column(name = "avatar_url", length = 2048)
+    val avatarUrl: String?,
     @Column(name = "status", nullable = false, length = 20)
     val status: String,
     @Column(name = "version", nullable = false)

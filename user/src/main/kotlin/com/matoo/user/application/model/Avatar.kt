@@ -32,16 +32,23 @@ private val PHOTO_HOSTS =
     )
 
 /** The photo to show: [upload], else that of the provider linked last that has one. */
-fun User.avatar(upload: String?): AvatarView? {
-    if (upload != null) return AvatarView(upload, AvatarView.UPLOAD)
-    return providers()
-        .sortedWith(compareByDescending<Provider> { it.createdAt }.thenBy { it.providerKey.name })
-        .firstNotNullOfOrNull { provider ->
-            provider.providerPicture
-                ?.takeIf { isProviderPhoto(provider.providerKey, it) }
-                ?.let { AvatarView(it, provider.providerKey.name.lowercase()) }
+fun User.avatar(upload: String?): AvatarView? =
+    shownPhoto(
+        upload,
+        providers()
+            .sortedWith(compareByDescending<Provider> { it.createdAt }.thenBy { it.providerKey.name })
+            .map { it.providerKey to it.providerPicture },
+    )
+
+/** As [avatar], from the providers' photos with the one linked last first. */
+fun shownPhoto(
+    upload: String?,
+    linked: List<Pair<ProviderKey, String?>>,
+): AvatarView? =
+    upload?.let { AvatarView(it, AvatarView.UPLOAD) }
+        ?: linked.firstNotNullOfOrNull { (provider, url) ->
+            url?.takeIf { isProviderPhoto(provider, it) }?.let { AvatarView(it, provider.name.lowercase()) }
         }
-}
 
 private fun isProviderPhoto(
     provider: ProviderKey,

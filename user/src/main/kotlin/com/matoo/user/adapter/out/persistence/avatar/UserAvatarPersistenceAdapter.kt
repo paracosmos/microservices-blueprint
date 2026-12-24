@@ -1,6 +1,7 @@
 package com.matoo.user.adapter.out.persistence.avatar
 
 import com.matoo.core.constant.IdType
+import com.matoo.user.adapter.out.persistence.user.MemberEventRecorder
 import com.matoo.user.application.model.OrphanedPhoto
 import com.matoo.user.application.port.out.UploadedPhotoPort
 import org.springframework.data.repository.findByIdOrNull
@@ -10,6 +11,7 @@ import java.time.Instant
 @Repository
 class UserAvatarPersistenceAdapter(
     private val avatars: UserAvatarJpaRepository,
+    private val memberEvents: MemberEventRecorder,
 ) : UploadedPhotoPort {
     override fun shown(userId: IdType): String? = avatars.findByIdOrNull(userId)?.takeIf { it.ready }?.url
 
@@ -27,11 +29,12 @@ class UserAvatarPersistenceAdapter(
         userId: IdType,
         url: String,
     ) {
-        check(avatars.finish(userId, url, Instant.now()) == 1) { "no upload was begun" }
+        val finished = memberEvents.recordingPhoto(userId) { avatars.finish(userId, url, Instant.now()) }
+        check(finished == 1) { "no upload was begun" }
     }
 
     override fun hide(userId: IdType) {
-        avatars.hide(userId, Instant.now())
+        memberEvents.recordingPhoto(userId) { avatars.hide(userId, Instant.now()) }
     }
 
     override fun forget(userId: IdType) = avatars.deleteById(userId)
