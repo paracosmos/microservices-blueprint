@@ -72,6 +72,10 @@ dependencies {
     implementation("software.amazon.awssdk:sesv2")
     implementation("org.springframework.boot:spring-boot-starter-thymeleaf")
 
+    // object storage (core), for profile photos
+    implementation("software.amazon.awssdk:s3")
+    implementation("software.amazon.awssdk:apache-client")
+
     // resilience4j
     implementation("io.github.resilience4j:resilience4j-circuitbreaker")
     implementation("io.github.resilience4j:resilience4j-retry")

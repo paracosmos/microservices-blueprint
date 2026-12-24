@@ -1,0 +1,125 @@
+package com.matoo.user
+
+import com.matoo.core.storage.ObjectStoragePort
+import com.matoo.core.support.exception.GlobalExceptionHandler
+import com.matoo.core.support.transaction.TxExecutor
+import com.matoo.core.testsupport.FakeObjectStorage
+import com.matoo.core.testsupport.PostgresTest
+import com.matoo.user.adapter.`in`.web.AvatarController
+import com.matoo.user.application.port.`in`.UserUseCase
+import com.matoo.user.application.port.out.UploadedPhotoPort
+import com.matoo.user.application.port.out.UserQueryPort
+import com.matoo.user.application.service.AvatarApplicationService
+import com.matoo.user.application.service.MemberChangeLock
+import com.matoo.user.support.PhotoSamples
+import com.matoo.user.support.RecordingSessions
+import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.http.MediaType
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.test.web.reactive.server.WebTestClient
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+
+/** A member's photo through the controller, on the migrated PostgreSQL schema. */
+@PostgresTest
+class ProfilePhotoTest {
+    @Autowired
+    lateinit var photos: UploadedPhotoPort
+
+    @Autowired
+    lateinit var queries: UserQueryPort
+
+    @Autowired
+    lateinit var users: UserUseCase
+
+    @Autowired
+    lateinit var tx: TxExecutor
+
+    @Autowired
+    lateinit var jdbc: JdbcTemplate
+
+    private val store = FakeObjectStorage()
+    private val service by lazy { service(store) }
+    private val path = "/api/v1/users/me/avatar"
+
+    private fun service(store: ObjectStoragePort) =
+        AvatarApplicationService(queries, photos, store, MemberChangeLock(RecordingSessions()), tx)
+
+    private val client by lazy {
+        WebTestClient.bindToController(AvatarController(service)).controllerAdvice(GlobalExceptionHandler()).build()
+    }
+
+    @BeforeEach
+    fun member() {
+        jdbc.execute("delete from user_avatars")
+        jdbc.execute("delete from user_identities where user_id = 'photo-kim'")
+        jdbc.execute("delete from users where id = 'photo-kim'")
+        jdbc.execute(
+            "insert into users (id, email, nickname, created_at, updated_at) " +
+                "values ('photo-kim', 'photo-kim@example.com', 'kim', now(), now())",
+        )
+        jdbc.execute(
+            "insert into user_identities (id, user_id, provider, provider_uid, provider_picture, created_at) " +
+                "values ('photo-id', 'photo-kim', 'google', 'photo-uid', 'https://lh3.googleusercontent.com/a', now())",
+        )
+    }
+
+    private fun put(image: ByteArray) =
+        client
+            .put()
+            .uri(path)
+            .header("X-User-Id", "photo-kim")
+            .contentType(MediaType.parseMediaType("image/webp"))
+            .bodyValue(image)
+            .exchange()
+
+    private fun source() = runBlocking { users.me("photo-kim") }.avatar?.source
+
+    @Test
+    fun `an upload takes the place of the provider's photo until it is deleted`() {
+        assertEquals("google", source())
+        put(PhotoSamples.webp(512))
+            .expectStatus()
+            .isOk
+            .expectBody()
+            .jsonPath("$.source")
+            .isEqualTo("upload")
+        assertEquals("upload", source())
+        put(PhotoSamples.jpeg(256, 256)).expectStatus().isOk
+
+        client
+            .delete()
+            .uri(path)
+            .header("X-User-Id", "photo-kim")
+            .exchange()
+            .expectStatus()
+            .isNoContent
+        assertEquals("google", source())
+        assertEquals(emptyMap(), store.stored)
+    }
+
+    @Test
+    fun `an image of the wrong size or type is refused`() {
+        put(ByteArray(512 * 1024 + 1)).expectStatus().isEqualTo(413)
+        put(ByteArray(512 * 1024)).expectStatus().isEqualTo(415)
+        put(PhotoSamples.webp(100, 200)).expectStatus().isBadRequest
+    }
+
+    @Test
+    fun `the photo of a withdrawn member stays until the member is purged`() {
+        put(PhotoSamples.webp(512)).expectStatus().isOk
+        jdbc.execute("update users set deleted_at = now() where id = 'photo-kim'")
+        runBlocking { service.sweep() }
+        assertNotNull(photos.find("photo-kim"))
+
+        jdbc.execute("delete from user_identities where user_id = 'photo-kim'")
+        jdbc.execute("delete from users where id = 'photo-kim'")
+        runBlocking { service.sweep() }
+        assertNull(photos.find("photo-kim"))
+        assertEquals(emptyMap(), store.stored)
+    }
+}

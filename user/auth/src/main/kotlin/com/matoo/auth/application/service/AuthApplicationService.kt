@@ -104,6 +104,7 @@ class AuthApplicationService(
                     oauthProvider = link.provider,
                     email = EmailType.of(link.email),
                     providerUid = link.subject,
+                    providerPicture = link.picture,
                 ),
             )
         logger.info("provider {} at sign-in: {}", link.provider, result)
@@ -152,7 +153,13 @@ class AuthApplicationService(
             is ExternalSignIn.LinkRequired -> {
                 val token =
                     pendingLinkPort.save(
-                        PendingLink(outcome.memberId, model.provider, identity.providerUid, identity.email.value),
+                        PendingLink(
+                            outcome.memberId,
+                            model.provider,
+                            identity.providerUid,
+                            identity.email.value,
+                            identity.providerPicture,
+                        ),
                     )
                 logger.info("sign-in needed to link {}", model.provider)
                 OAuthOutcome.LinkRequired(model.provider, token)

@@ -126,6 +126,8 @@ services:
       password-reset-request: { path: /api/v1/users/password-reset/request, match: Exact, public: true, perMinute: 20 }
       password-reset-confirm: { path: /api/v1/users/password-reset/confirm, match: Exact, public: true, perMinute: 20 }
       terms: { path: /api/v1/terms, public: true }
+      # A photo passes through user to the store; PUT and DELETE share one bucket.
+      avatar: { path: /api/v1/users/me/avatar, match: Exact, perMinute: 10 }
       users: { path: /api/v1/users }
       admin-members: { path: /api/v1/admin/members }
       admin-terms: { path: /api/v1/admin/terms }

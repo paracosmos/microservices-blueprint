@@ -59,7 +59,8 @@ class User private constructor(
             )
             touched = touch()
         } else {
-            if (provider.hasNameTouched(providerName) || provider.hasPictureTouched(providerPicture)) {
+            val nameTouched = provider.hasNameTouched(providerName)
+            if (provider.hasPictureTouched(providerPicture) || nameTouched) {
                 touched = touch()
             }
         }

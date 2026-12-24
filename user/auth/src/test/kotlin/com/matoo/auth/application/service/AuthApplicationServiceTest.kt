@@ -47,6 +47,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** Sign-in, refresh, sign-out and OAuth orchestration against in-memory fakes. */
+private const val PHOTO = "https://lh3.googleusercontent.com/a"
+
 class AuthApplicationServiceTest {
     private class Members : MemberPort {
         val byId = mutableMapOf("m-1" to Member("m-1"), "admin-1" to Member("admin-1", "admin"))
@@ -381,26 +383,21 @@ class AuthApplicationServiceTest {
         runBlocking {
             val unverifiedClient =
                 OAuthClientPort { _, _, provider, _ ->
-                    OAuthUserInfo(id = "g-7", email = "unverified@example.com", provider = provider, name = "Kim")
+                    OAuthUserInfo(id = "g-7", email = "unverified@example.com", provider = provider, name = "Kim", picture = PHOTO)
                 }
             val linking = authService(unverifiedClient)
             val model = OAuthRequestModel(code = "c", codeVerifier = "a".repeat(43), provider = OAuthProvider.GOOGLE)
             val outcome = linking.oauth(model) as OAuthOutcome.LinkRequired
             assertEquals(OAuthProvider.GOOGLE, outcome.provider)
-            assertEquals(PendingLink("m-1", OAuthProvider.GOOGLE, "g-7", "unverified@example.com"), store.pending[outcome.linkToken])
+            assertEquals(PendingLink("m-1", OAuthProvider.GOOGLE, "g-7", "unverified@example.com", PHOTO), store.pending[outcome.linkToken])
 
             assertFailsWith<DomainException> { linking.signInTokens("kim@example.com", "wrong", outcome.linkToken) }
             assertEquals(emptyList(), members.links, "a wrong password links nothing")
 
             val session = linking.signInTokens("kim@example.com", "long-enough-passphrase", outcome.linkToken)
             assertEquals(OAuthProvider.GOOGLE, session.linkedProvider)
-            assertEquals(
-                "g-7",
-                members.links
-                    .single()
-                    .second
-                    .providerUid,
-            )
+            val linked = members.links.single().second
+            assertEquals("g-7" to PHOTO, linked.providerUid to linked.providerPicture)
             assertEquals(
                 null,
                 linking

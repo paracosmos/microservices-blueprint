@@ -18,6 +18,7 @@ import com.matoo.user.application.model.supportedLocale
 import com.matoo.user.application.model.toView
 import com.matoo.user.application.port.`in`.UserUseCase
 import com.matoo.user.application.port.out.TermsPort
+import com.matoo.user.application.port.out.UploadedPhotoPort
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.domain.model.provider.ProviderKey
@@ -42,6 +43,7 @@ class UserApplicationService(
     private val passwordEncoder: PasswordEncoder,
     private val txExecutor: TxExecutor,
     private val termsPort: TermsPort,
+    private val uploadedPhotos: UploadedPhotoPort,
     // Password hashing is CPU work; it runs here, off the event loop.
     private val hashing: CoroutineDispatcher = Dispatchers.Default,
 ) : UserUseCase {
@@ -250,7 +252,7 @@ class UserApplicationService(
         txExecutor.readTx { userQueryPort.findById(userId) }?.takeUnless { it.suspended }?.toQuery()
 
     override suspend fun me(userId: IdType): MemberView =
-        txExecutor.readTx { userQueryPort.findById(userId) }?.toView()
+        txExecutor.readTx { userQueryPort.findById(userId)?.toView(uploadedPhotos.shown(userId)) }
             ?: throw DomainException(ErrorCode.NOT_FOUND)
 
     override suspend fun changeProfile(
@@ -264,8 +266,8 @@ class UserApplicationService(
         return txExecutor
             .tx {
                 if (!userCommandPort.updateProfile(userId, newNickname, newLocale)) throw DomainException(ErrorCode.NOT_FOUND)
-                userQueryPort.findById(userId)
-            }?.toView() ?: throw DomainException(ErrorCode.NOT_FOUND)
+                userQueryPort.findById(userId)?.toView(uploadedPhotos.shown(userId))
+            } ?: throw DomainException(ErrorCode.NOT_FOUND)
     }
 
     override suspend fun republishMembers(): Int {

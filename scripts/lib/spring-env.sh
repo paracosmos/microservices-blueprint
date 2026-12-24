@@ -84,6 +84,21 @@ pass() {
   done
 }
 
+# KEY=VALUE lines of user's file storage, which has names of its own in the
+# shared list because board reads the same settings.
+user_storage() {
+  echo "APP__STORAGE__ENABLED=$(val USER_STORAGE__ENABLED)"
+  echo "APP__STORAGE__PROVIDER=$(val USER_STORAGE__PROVIDER)"
+  echo "APP__STORAGE__BUCKET=$(val USER_STORAGE__BUCKET)"
+  echo "APP__STORAGE__PUBLIC_BASE_URL=$(val USER_STORAGE__PUBLIC_BASE_URL)"
+  echo "APP__STORAGE__SUPABASE__URL=$(val USER_STORAGE__SUPABASE__URL)"
+  echo "APP__STORAGE__SUPABASE__SECRET_KEY=$(val USER_STORAGE__SUPABASE__SECRET_KEY)"
+  echo "APP__STORAGE__S3__REGION=$(val USER_STORAGE__S3__REGION)"
+  echo "APP__STORAGE__S3__ENDPOINT=$(val USER_STORAGE__S3__ENDPOINT)"
+  echo "APP__STORAGE__S3__ACCESS_KEY_ID=$(val USER_STORAGE__S3__ACCESS_KEY_ID)"
+  echo "APP__STORAGE__S3__SECRET_ACCESS_KEY=$(val USER_STORAGE__S3__SECRET_ACCESS_KEY)"
+}
+
 env_user() {
   shared_env
   echo "APP__DATABASE__URL=$(with_schema "$(val USER_DATABASE_URL)" "${prefix}_user")"
@@ -95,6 +110,7 @@ env_user() {
   [ -n "$APP__AUTH__JWT__PRIVATE_KEY_PEM" ] || eval "$("$root/scripts/gen-jwt-keys.sh" "$root/.keys")"
   printf '%s\n' "APP__AUTH__JWT__PRIVATE_KEY_PEM=$APP__AUTH__JWT__PRIVATE_KEY_PEM"
   pass user
+  user_storage
 }
 
 env_board() {

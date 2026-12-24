@@ -5,6 +5,7 @@ import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.transaction.TxExecutor
 import com.matoo.user.application.model.Restorable
+import com.matoo.user.application.port.`in`.AvatarUseCase
 import com.matoo.user.application.port.`in`.WithdrawalUseCase
 import com.matoo.user.application.port.out.SessionPort
 import com.matoo.user.application.port.out.UserCommandPort
@@ -24,6 +25,7 @@ class WithdrawalApplicationService(
     private val sessionPort: SessionPort,
     private val changes: MemberChangeLock,
     private val txExecutor: TxExecutor,
+    private val avatars: AvatarUseCase,
     private val properties: WithdrawalProperties,
     private val clock: Clock = Clock.systemUTC(),
 ) : WithdrawalUseCase {
@@ -72,6 +74,7 @@ class WithdrawalApplicationService(
             val purged = txExecutor.tx { userCommandPort.purgeWithdrawnBefore(cutoff, PURGE_BATCH) }
             total += purged
         } while (purged == PURGE_BATCH)
+        avatars.sweep()
         return total
     }
 

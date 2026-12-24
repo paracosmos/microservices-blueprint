@@ -12,6 +12,7 @@ import com.matoo.user.domain.model.SupportedLocale
 import com.matoo.user.domain.model.provider.Provider
 import com.matoo.user.domain.model.provider.ProviderKey
 import com.matoo.user.domain.model.user.User
+import com.matoo.user.support.FakeUploadedPhotos
 import com.matoo.user.support.NoopTxExecutor
 import com.matoo.user.support.RecordingTermsPort
 import kotlinx.coroutines.runBlocking
@@ -123,7 +124,7 @@ class UserApplicationServiceSignupLocalTest {
     }
 
     private fun service(ports: FakePorts) =
-        UserApplicationService(ports, ports, FakePasswordEncoder(), NoopTxExecutor(), RecordingTermsPort())
+        UserApplicationService(ports, ports, FakePasswordEncoder(), NoopTxExecutor(), RecordingTermsPort(), FakeUploadedPhotos())
 
     @Test
     fun `signupLocal rejects an already-registered active email with 409 CONFLICT`() {
