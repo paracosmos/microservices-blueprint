@@ -7,6 +7,7 @@ import com.matoo.core.support.transaction.TxExecutor
 import com.matoo.core.testsupport.FakeObjectStorage
 import com.matoo.core.testsupport.PostgresTest
 import com.matoo.user.adapter.`in`.web.AvatarController
+import com.matoo.user.application.model.OAuthSigninCommand
 import com.matoo.user.application.port.`in`.UserUseCase
 import com.matoo.user.application.port.out.UploadedPhotoPort
 import com.matoo.user.application.port.out.UserCommandPort
@@ -14,17 +15,23 @@ import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.application.service.AvatarApplicationService
 import com.matoo.user.application.service.MemberChangeLock
 import com.matoo.user.contracts.MemberChangedEvent
+import com.matoo.user.domain.model.SupportedLocale
 import com.matoo.user.domain.model.provider.ProviderKey
 import com.matoo.user.support.PhotoSamples
 import com.matoo.user.support.RecordingSessions
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.web.reactive.server.WebTestClient
 import java.time.Instant
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import javax.sql.DataSource
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -49,6 +56,9 @@ class ProfilePhotoTest {
 
     @Autowired
     lateinit var jdbc: JdbcTemplate
+
+    @Autowired
+    lateinit var dataSource: DataSource
 
     private val store = FakeObjectStorage()
     private val service by lazy { service(store) }
@@ -132,6 +142,49 @@ class ProfilePhotoTest {
         assertEquals(listOf(upload, GOOGLE, null), sent())
     }
 
+    private fun signIn(picture: String) =
+        runBlocking {
+            users.signinOAuth(
+                OAuthSigninCommand("photo-kim@example.com", ProviderKey.GOOGLE, "photo-uid", "kim", picture, SupportedLocale.KO),
+            )
+        }
+
+    @Test
+    fun `a sign-in records a new provider photo only while it is the one shown`() {
+        signIn(GOOGLE)
+        assertEquals(emptyList(), sent(), "the same photo")
+        signIn(NEW_GOOGLE)
+        assertEquals(listOf<String?>(NEW_GOOGLE), sent())
+        put(PhotoSamples.webp(512)).expectStatus().isOk
+        val upload = photos.shown("photo-kim")
+        signIn(GOOGLE)
+        assertEquals(listOf(NEW_GOOGLE, upload), sent(), "behind the upload")
+    }
+
+    @Test
+    fun `a password reset that removes the provider records the member without its photo`() {
+        jdbc.execute("update users set password_hash = 'old' where id = 'photo-kim'")
+        runBlocking { tx.tx { commands.resetPassword("photo-kim", "old", "new", Instant.now()) } }
+        assertEquals(listOf<String?>(null), sent())
+    }
+
+    @Test
+    fun `a sign-in waits for an upload being removed, so the photo shown last is recorded`() {
+        put(PhotoSamples.webp(512)).expectStatus().isOk
+        dataSource.connection.use { removal ->
+            removal.autoCommit = false
+            removal.createStatement().use {
+                it.execute("select id from users where id = 'photo-kim' for update")
+                it.execute("update user_avatars set ready = false where user_id = 'photo-kim'")
+            }
+            val signIn = CompletableFuture.runAsync { signIn(NEW_GOOGLE) }
+            assertThrows<TimeoutException> { signIn.get(300, TimeUnit.MILLISECONDS) }
+            removal.commit()
+            signIn.get(10, TimeUnit.SECONDS)
+        }
+        assertEquals(NEW_GOOGLE, sent().last())
+    }
+
     @Test
     fun `a withdrawn member's snapshot has no photo and a restored one has it again`() {
         runBlocking { tx.tx { commands.deleteById("photo-kim") } }
@@ -162,5 +215,6 @@ class ProfilePhotoTest {
 
     private companion object {
         const val GOOGLE = "https://lh3.googleusercontent.com/a"
+        const val NEW_GOOGLE = "https://lh3.googleusercontent.com/b"
     }
 }

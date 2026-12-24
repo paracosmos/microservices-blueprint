@@ -38,6 +38,8 @@ class AuthorProfilePersistenceAdapterTest {
         assertNull(photo("u-1"))
         adapter.apply(AuthorSnapshot("u-1", "lee", "https://photos.test/1", MemberStatus.ACTIVE, 4))
         assertEquals("https://photos.test/1", photo("u-1"))
+        adapter.apply(AuthorSnapshot("u-1", "lee", null, MemberStatus.ACTIVE, 5))
+        assertNull(photo("u-1"), "removed")
         adapter.apply(AuthorSnapshot("u-2", "park", "https://photos.test/2", MemberStatus.ACTIVE, 1))
         assertEquals("https://photos.test/2", photo("u-2"), "with the first copy")
     }
