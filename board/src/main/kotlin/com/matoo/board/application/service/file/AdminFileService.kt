@@ -8,11 +8,11 @@ import com.matoo.board.application.port.`in`.AdminFileUseCase
 import com.matoo.board.application.port.out.MemberPort
 import com.matoo.board.application.port.out.file.AdminFilePort
 import com.matoo.board.application.port.out.file.FileCommandPort
-import com.matoo.board.application.port.out.file.FileStoragePort
 import com.matoo.board.application.port.out.requireActive
 import com.matoo.board.domain.model.File
 import com.matoo.core.audit.AuditEntry
 import com.matoo.core.audit.AuditPort
+import com.matoo.core.storage.ObjectStoragePort
 import com.matoo.core.support.exception.orNotFound
 import com.matoo.core.support.query.Page
 import com.matoo.core.support.query.PageQuery
@@ -25,7 +25,7 @@ import java.time.Instant
 class AdminFileService(
     private val adminFilePort: AdminFilePort,
     private val fileCommandPort: FileCommandPort,
-    private val storagePort: FileStoragePort,
+    private val storagePort: ObjectStoragePort,
     private val memberPort: MemberPort,
     private val auditPort: AuditPort,
     private val txExecutor: TxExecutor,

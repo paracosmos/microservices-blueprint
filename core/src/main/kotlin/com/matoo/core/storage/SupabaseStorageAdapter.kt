@@ -1,16 +1,16 @@
-package com.matoo.board.adapter.out.storage
-
-import com.matoo.board.adapter.out.client.SupabaseStorageClient
-import com.matoo.board.application.model.StoredObjectHead
-import com.matoo.board.application.model.UploadInstructions
-import com.matoo.board.application.port.out.file.FileStoragePort
-import com.matoo.board.domain.model.StorageProvider
+package com.matoo.core.storage
 
 /** File storage on Supabase Storage; StorageConfig builds it when the provider is supabase. */
 class SupabaseStorageAdapter(
     private val client: SupabaseStorageClient,
-) : FileStoragePort {
+) : ObjectStoragePort {
     override fun provider(): StorageProvider = StorageProvider.SUPABASE
+
+    override suspend fun put(
+        key: String,
+        contentType: String,
+        bytes: ByteArray,
+    ) = client.putObject(key, contentType, bytes)
 
     override suspend fun delete(key: String) = client.deleteObject(key)
 

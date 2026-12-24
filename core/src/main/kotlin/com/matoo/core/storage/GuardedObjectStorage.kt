@@ -1,8 +1,5 @@
-package com.matoo.board.adapter.out.storage
+package com.matoo.core.storage
 
-import com.matoo.board.application.model.StoredObjectHead
-import com.matoo.board.application.model.UploadInstructions
-import com.matoo.board.application.port.out.file.FileStoragePort
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.exception.requireStatus
@@ -10,11 +7,17 @@ import kotlinx.coroutines.CancellationException
 import org.slf4j.LoggerFactory
 
 /** SERVICE_UNAVAILABLE for every call while storage is off, and for a store that fails or does not answer. */
-class GuardedFileStorage(
-    private val store: FileStoragePort,
+class GuardedObjectStorage(
+    private val store: ObjectStoragePort,
     override val enabled: Boolean,
-) : FileStoragePort by store {
+) : ObjectStoragePort by store {
     private val logger = LoggerFactory.getLogger(javaClass)
+
+    override suspend fun put(
+        key: String,
+        contentType: String,
+        bytes: ByteArray,
+    ) = guarded { store.put(key, contentType, bytes) }
 
     override suspend fun delete(key: String) = guarded { store.delete(key) }
 

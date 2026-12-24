@@ -1,15 +1,18 @@
-package com.matoo.board.application.port.out.file
+package com.matoo.core.storage
 
-import com.matoo.board.application.model.StoredObjectHead
-import com.matoo.board.application.model.UploadInstructions
-import com.matoo.board.domain.model.StorageProvider
-
-/** Object storage for uploaded files; the client uploads the bytes itself with [signUpload]. */
-interface FileStoragePort {
+/** The service's object storage, one bucket. A client uploads large files itself with [signUpload]. */
+interface ObjectStoragePort {
     /** False while file storage is off; every call to the store then fails. */
     val enabled: Boolean get() = true
 
     fun provider(): StorageProvider
+
+    /** Stores [bytes] under [key], over an object already there; gives up before a waiting client does. */
+    suspend fun put(
+        key: String,
+        contentType: String,
+        bytes: ByteArray,
+    )
 
     /** Removes the object; removing a missing object is not an error. */
     suspend fun delete(key: String)

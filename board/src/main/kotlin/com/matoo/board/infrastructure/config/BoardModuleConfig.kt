@@ -8,6 +8,7 @@ import com.matoo.core.audit.jpa.AuditPersistenceAdapter
 import com.matoo.core.event.EventsProperties
 import com.matoo.core.event.outbox.jpa.OutboxJpa
 import com.matoo.core.filter.ReactiveContextFilter
+import com.matoo.core.storage.StorageConfig
 import com.matoo.core.support.client.WebClientProfileConfig
 import com.matoo.core.support.client.WebClientRootConfig
 import com.matoo.core.support.exception.GlobalExceptionHandler
@@ -28,6 +29,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
     WebClientRootConfig::class,
     WebClientProfileConfig::class,
     GlobalExceptionHandler::class,
+    StorageConfig::class,
     TxSupportConfig::class,
     TelemetryAppenders::class,
 )

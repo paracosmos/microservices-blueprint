@@ -1,15 +1,15 @@
 package com.matoo.board.application.service.file
 
 import com.matoo.board.application.model.PresignCommand
-import com.matoo.board.application.model.StoredObjectHead
-import com.matoo.board.application.model.UploadInstructions
 import com.matoo.board.application.port.out.file.FileCommandPort
 import com.matoo.board.application.port.out.file.FileQueryPort
-import com.matoo.board.application.port.out.file.FileStoragePort
 import com.matoo.board.domain.model.File
-import com.matoo.board.domain.model.StorageProvider
 import com.matoo.board.testsupport.FakeMemberPort
 import com.matoo.core.constant.IdType
+import com.matoo.core.storage.ObjectStoragePort
+import com.matoo.core.storage.StorageProvider
+import com.matoo.core.storage.StoredObjectHead
+import com.matoo.core.storage.UploadInstructions
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.testsupport.NoopTxExecutor
@@ -23,13 +23,19 @@ import kotlin.test.assertTrue
 
 /** Presign signs only allowlisted content within the limit under server-made keys; delete is the owner's alone. */
 class FileServicePresignTest {
-    private class RecordingStorage : FileStoragePort {
+    private class RecordingStorage : ObjectStoragePort {
         val signed = mutableListOf<Pair<String, String>>()
         val deleted = mutableListOf<String>()
 
         override fun provider(): StorageProvider = StorageProvider.SUPABASE
 
         override fun publicUrl(key: String): String = "https://example/$key"
+
+        override suspend fun put(
+            key: String,
+            contentType: String,
+            bytes: ByteArray,
+        ) = error("not used")
 
         override suspend fun delete(key: String) {
             deleted += key

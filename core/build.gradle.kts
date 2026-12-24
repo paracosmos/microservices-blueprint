@@ -68,17 +68,21 @@ dependencies {
     compileOnly("org.springframework.boot:spring-boot-starter-rabbitmq")
     compileOnly("org.springframework.boot:spring-boot-starter-data-redis-reactive")
     compileOnly("org.springframework.boot:spring-boot-starter-data-jpa")
+    // Object storage on S3, for a service that keeps files.
+    compileOnly("software.amazon.awssdk:s3")
 
     testImplementation(libs.bundles.test)
     testImplementation("org.springframework.boot:spring-boot-starter-rabbitmq")
     testImplementation("org.springframework.boot:spring-boot-starter-data-redis-reactive")
     testImplementation("org.springframework:spring-jdbc")
+    testImplementation("software.amazon.awssdk:s3")
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
 dependencyManagement {
     imports {
         mavenBom("org.springframework.boot:spring-boot-dependencies:${libs.versions.springBootVersion.get()}")
+        mavenBom("software.amazon.awssdk:bom:${property("awssdk")}")
     }
 }
 

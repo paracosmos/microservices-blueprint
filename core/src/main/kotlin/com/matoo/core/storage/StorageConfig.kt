@@ -1,13 +1,5 @@
-package com.matoo.board.infrastructure.storage
+package com.matoo.core.storage
 
-import com.matoo.board.adapter.out.client.S3StorageClient
-import com.matoo.board.adapter.out.client.SupabaseStorageClient
-import com.matoo.board.adapter.out.client.dto.SignedUploadResponse
-import com.matoo.board.adapter.out.storage.GuardedFileStorage
-import com.matoo.board.adapter.out.storage.S3StorageAdapter
-import com.matoo.board.adapter.out.storage.SupabaseStorageAdapter
-import com.matoo.board.application.port.out.file.FileStoragePort
-import com.matoo.board.domain.model.StorageProvider
 import io.netty.channel.ChannelOption
 import org.springframework.aot.hint.annotation.RegisterReflectionForBinding
 import org.springframework.beans.factory.DisposableBean
@@ -31,7 +23,7 @@ import java.net.URI
 import java.time.Duration
 
 /**
- * Builds the one storage adapter that APP__STORAGE__PROVIDER names.
+ * Builds the one storage adapter that APP__STORAGE__PROVIDER names, for a service that imports it.
  * Chosen at run time in the bean method, not by a bean condition: a native image fixes conditions at build time.
  */
 @Configuration
@@ -41,20 +33,20 @@ class StorageConfig : DisposableBean {
     private val closeables = mutableListOf<AutoCloseable>()
 
     @Bean
-    fun fileStoragePort(
+    fun objectStoragePort(
         props: StorageProperties,
         @Qualifier("externalWebClientBuilder") webClientBuilder: WebClient.Builder,
-    ): FileStoragePort {
+    ): ObjectStoragePort {
         val missing = props.missing()
         check(!props.enabled || missing.isEmpty()) { "File storage is on (APP__STORAGE__ENABLED) but needs ${missing.joinToString()}" }
         val store = store(props, webClientBuilder)
-        return GuardedFileStorage(store, props.enabled)
+        return GuardedObjectStorage(store, props.enabled)
     }
 
     private fun store(
         props: StorageProperties,
         webClientBuilder: WebClient.Builder,
-    ): FileStoragePort =
+    ): ObjectStoragePort =
         when (props.provider) {
             StorageProvider.SUPABASE -> SupabaseStorageAdapter(supabaseClient(props, webClientBuilder))
             StorageProvider.S3 -> S3StorageAdapter(s3Client(props))

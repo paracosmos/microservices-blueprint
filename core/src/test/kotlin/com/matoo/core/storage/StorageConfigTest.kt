@@ -1,6 +1,5 @@
-package com.matoo.board.infrastructure.storage
+package com.matoo.core.storage
 
-import com.matoo.board.domain.model.StorageProvider
 import io.netty.channel.ChannelOption
 import kotlinx.coroutines.runBlocking
 import org.springframework.http.HttpHeaders
@@ -36,35 +35,35 @@ class StorageConfigTest {
     @Test
     fun `the provider setting picks the adapter`() {
         StorageConfig().use { config ->
-            assertEquals(StorageProvider.SUPABASE, config.fileStoragePort(supabase("eyJ.service_role"), builder).provider())
+            assertEquals(StorageProvider.SUPABASE, config.objectStoragePort(supabase("eyJ.service_role"), builder).provider())
             val s3 =
                 StorageProperties(
                     provider = StorageProvider.S3,
                     bucket = "files",
                     s3 = StorageProperties.S3(endpoint = "http://localhost:4566"),
                 )
-            val off = config.fileStoragePort(s3, builder)
+            val off = config.objectStoragePort(s3, builder)
             assertEquals(StorageProvider.S3 to false, off.provider() to off.enabled)
         }
     }
 
     @Test
     fun `storage on with a needed key empty stops startup with its name`() {
-        val error = assertFailsWith<IllegalStateException> { StorageConfig().fileStoragePort(supabase(""), builder) }
+        val error = assertFailsWith<IllegalStateException> { StorageConfig().objectStoragePort(supabase(""), builder) }
 
         assertTrue(error.message!!.contains("APP__STORAGE__SUPABASE__SECRET_KEY"))
     }
 
     @Test
     fun `the service_role key goes in apikey and as a bearer token`() {
-        runBlocking { StorageConfig().fileStoragePort(supabase("eyJ.service_role"), builder).delete("k") }
+        runBlocking { StorageConfig().objectStoragePort(supabase("eyJ.service_role"), builder).delete("k") }
         assertEquals("eyJ.service_role", last?.headers()?.getFirst("apikey"))
         assertEquals("Bearer eyJ.service_role", last?.headers()?.getFirst(HttpHeaders.AUTHORIZATION))
     }
 
     @Test
     fun `an sb_ key stops startup`() {
-        val error = assertFailsWith<IllegalStateException> { StorageConfig().fileStoragePort(supabase("sb_secret_x"), builder) }
+        val error = assertFailsWith<IllegalStateException> { StorageConfig().objectStoragePort(supabase("sb_secret_x"), builder) }
 
         assertTrue(error.message!!.contains("service_role"))
     }

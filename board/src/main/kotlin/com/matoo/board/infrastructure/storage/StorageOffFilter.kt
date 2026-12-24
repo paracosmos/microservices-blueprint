@@ -1,5 +1,6 @@
 package com.matoo.board.infrastructure.storage
 
+import com.matoo.core.storage.StorageProperties
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Component
 import org.springframework.web.server.ServerWebExchange

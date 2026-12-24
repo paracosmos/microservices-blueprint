@@ -1,10 +1,10 @@
-package com.matoo.board.adapter.out.client
+package com.matoo.core.storage
 
-import com.matoo.board.application.model.StoredObjectHead
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.springframework.web.util.UriUtils
+import software.amazon.awssdk.core.sync.RequestBody
 import software.amazon.awssdk.services.s3.S3Client
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest
 import software.amazon.awssdk.services.s3.model.GetObjectRequest
@@ -15,7 +15,7 @@ import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignReques
 import java.nio.charset.StandardCharsets
 import java.time.Duration
 
-/** S3 (or an S3-compatible store) for one bucket: presigned PUT, ranged head read, delete. */
+/** S3 (or an S3-compatible store) for one bucket: put, presigned PUT, ranged head read, delete. */
 class S3StorageClient(
     private val s3Client: S3Client,
     private val s3Presigner: S3Presigner,
@@ -24,6 +24,24 @@ class S3StorageClient(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     fun publicUrl(key: String): String = "$publicBaseUrl/${UriUtils.encodePath(key, StandardCharsets.UTF_8)}"
+
+    suspend fun putObject(
+        key: String,
+        contentType: String,
+        bytes: ByteArray,
+    ) {
+        val request =
+            PutObjectRequest
+                .builder()
+                .bucket(bucketName)
+                .key(key)
+                .contentType(contentType)
+                .contentDisposition(CONTENT_DISPOSITION)
+                .cacheControl(PUT_CACHE_CONTROL)
+                .overrideConfiguration { it.apiCallTimeout(PUT_TIMEOUT).apiCallAttemptTimeout(PUT_TIMEOUT) }
+                .build()
+        withContext(ioDispatcher) { s3Client.putObject(request, RequestBody.fromBytes(bytes)) }
+    }
 
     suspend fun deleteObject(key: String) {
         val request =
