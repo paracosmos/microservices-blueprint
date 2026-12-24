@@ -3,6 +3,7 @@ package com.matoo.user.adapter.out.persistence.provider
 import com.matoo.user.adapter.out.persistence.user.UserEntity
 import com.matoo.user.domain.model.provider.Provider
 import org.springframework.stereotype.Component
+import java.time.Instant
 
 @Component
 object ProviderMapper {
@@ -26,5 +27,6 @@ object ProviderMapper {
             providerUid = entity.providerUid,
             providerName = entity.providerName,
             providerPicture = entity.providerPicture,
+            createdAt = entity.createdAt ?: Instant.EPOCH,
         )
 }

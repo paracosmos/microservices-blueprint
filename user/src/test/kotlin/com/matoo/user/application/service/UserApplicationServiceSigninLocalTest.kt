@@ -18,6 +18,7 @@ import com.matoo.user.domain.model.provider.ProviderKey
 import com.matoo.user.domain.model.user.LinkOutcome
 import com.matoo.user.domain.model.user.UnlinkOutcome
 import com.matoo.user.domain.model.user.User
+import com.matoo.user.support.FakeUploadedPhotos
 import com.matoo.user.support.NoopTxExecutor
 import com.matoo.user.support.RecordingTermsPort
 import kotlinx.coroutines.runBlocking
@@ -181,6 +182,7 @@ class UserApplicationServiceSigninLocalTest {
             encoder,
             NoopTxExecutor(),
             RecordingTermsPort(),
+            FakeUploadedPhotos(),
         )
 
     private fun signIn(

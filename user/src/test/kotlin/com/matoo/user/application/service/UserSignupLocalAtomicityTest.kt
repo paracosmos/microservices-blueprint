@@ -13,6 +13,7 @@ import com.matoo.user.domain.model.SupportedLocale
 import com.matoo.user.domain.model.provider.Provider
 import com.matoo.user.domain.model.provider.ProviderKey
 import com.matoo.user.domain.model.user.User
+import com.matoo.user.support.FakeUploadedPhotos
 import com.matoo.user.support.RecordingTermsPort
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
@@ -182,7 +183,7 @@ class UserSignupLocalAtomicityTest {
         val events = mutableListOf<String>()
         val tx = RecordingTxExecutor(events)
         val ports = FakePorts(events)
-        val service = UserApplicationService(ports, ports, FakePasswordEncoder(), tx, RecordingTermsPort())
+        val service = UserApplicationService(ports, ports, FakePasswordEncoder(), tx, RecordingTermsPort(), FakeUploadedPhotos())
 
         val member = runBlocking { service.signupLocal(command()) }
 
@@ -199,7 +200,7 @@ class UserSignupLocalAtomicityTest {
         val events = mutableListOf<String>()
         val tx = RecordingTxExecutor(events)
         val ports = FakePorts(events, existing = existingLocalUser("taken@example.com"))
-        val service = UserApplicationService(ports, ports, FakePasswordEncoder(), tx, RecordingTermsPort())
+        val service = UserApplicationService(ports, ports, FakePasswordEncoder(), tx, RecordingTermsPort(), FakeUploadedPhotos())
 
         val ex =
             assertFailsWith<DomainException> {
@@ -218,7 +219,7 @@ class UserSignupLocalAtomicityTest {
         val events = mutableListOf<String>()
         val tx = RecordingTxExecutor(events)
         val ports = FakePorts(events, onSave = { throw IllegalStateException("db down") })
-        val service = UserApplicationService(ports, ports, FakePasswordEncoder(), tx, RecordingTermsPort())
+        val service = UserApplicationService(ports, ports, FakePasswordEncoder(), tx, RecordingTermsPort(), FakeUploadedPhotos())
 
         val thrown =
             assertFailsWith<IllegalStateException> {
@@ -243,7 +244,7 @@ class UserSignupLocalAtomicityTest {
                 existsByEmailResult = true,
                 onSave = { throw DataIntegrityViolationException("unique violation") },
             )
-        val service = UserApplicationService(ports, ports, FakePasswordEncoder(), tx, RecordingTermsPort())
+        val service = UserApplicationService(ports, ports, FakePasswordEncoder(), tx, RecordingTermsPort(), FakeUploadedPhotos())
 
         val ex =
             assertFailsWith<DomainException> {
@@ -273,7 +274,7 @@ class UserSignupLocalAtomicityTest {
                 existsByEmailResult = false,
                 onSave = { throw DataIntegrityViolationException("some other violation") },
             )
-        val service = UserApplicationService(ports, ports, FakePasswordEncoder(), tx, RecordingTermsPort())
+        val service = UserApplicationService(ports, ports, FakePasswordEncoder(), tx, RecordingTermsPort(), FakeUploadedPhotos())
 
         assertFailsWith<DataIntegrityViolationException> {
             runBlocking { service.signupLocal(command()) }

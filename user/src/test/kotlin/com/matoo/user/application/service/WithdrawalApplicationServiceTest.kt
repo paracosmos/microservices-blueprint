@@ -6,6 +6,7 @@ import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.transaction.TxExecutor
 import com.matoo.user.application.model.PasswordReset
 import com.matoo.user.application.model.Restorable
+import com.matoo.user.application.port.`in`.AvatarUseCase
 import com.matoo.user.application.port.out.SessionPort
 import com.matoo.user.application.port.out.UserCommandPort
 import com.matoo.user.application.port.out.UserQueryPort
@@ -213,6 +214,8 @@ class WithdrawalApplicationServiceTest {
         override suspend fun <T> readTx(block: () -> T): T = tx(block)
     }
 
+    private var sweeps = 0
+
     private fun service(
         users: Users,
         sessions: Sessions = Sessions(),
@@ -223,6 +226,18 @@ class WithdrawalApplicationServiceTest {
         sessions,
         MemberChangeLock(sessions),
         tx,
+        object : AvatarUseCase {
+            override suspend fun upload(
+                userId: IdType,
+                image: ByteArray,
+            ) = error("not used")
+
+            override suspend fun remove(userId: IdType) = error("not used")
+
+            override suspend fun sweep() {
+                sweeps++
+            }
+        },
         WithdrawalProperties(withdrawnMemberDays = 30),
         Clock.fixed(now, ZoneOffset.UTC),
     )
@@ -391,5 +406,6 @@ class WithdrawalApplicationServiceTest {
             assertEquals(listOf(WithdrawalApplicationService.PURGE_BATCH, 1), users.batches)
             assertEquals(setOf("recent"), users.withdrawnAt.keys)
             assertEquals(0, service(users).purgeWithdrawn())
+            assertEquals(2, sweeps, "photos go after each purge")
         }
 }

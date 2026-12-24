@@ -14,6 +14,6 @@ interface WithdrawalUseCase {
     /** The member with [email] withdrawn within the retention, or null. */
     suspend fun findRestorable(email: String): Restorable?
 
-    /** Deletes members withdrawn before the retention, in batches; returns how many. */
+    /** Deletes members withdrawn before the retention, in batches, then the photos they uploaded; returns how many members. */
     suspend fun purgeWithdrawn(): Int
 }

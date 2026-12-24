@@ -89,6 +89,22 @@ admin:
 retention:
   withdrawn-member-days: ${APP__RETENTION__WITHDRAWN_MEMBER_DAYS:30}
 
+# Uploaded profile photos, in a bucket of user's own. Off by default (APP__STORAGE__ENABLED): an upload
+# answers 503, photos of sign-in providers still show. On with a needed value empty, startup fails.
+storage:
+  enabled: ${APP__STORAGE__ENABLED:false}
+  provider: ${APP__STORAGE__PROVIDER:supabase}
+  bucket: ${APP__STORAGE__BUCKET:}
+  public-base-url: ${APP__STORAGE__PUBLIC_BASE_URL:}
+  supabase:
+    url: ${APP__STORAGE__SUPABASE__URL:}
+    secret-key: ${APP__STORAGE__SUPABASE__SECRET_KEY:}
+  s3:
+    region: ${APP__STORAGE__S3__REGION:ap-northeast-2}
+    endpoint: ${APP__STORAGE__S3__ENDPOINT:}
+    access-key-id: ${APP__STORAGE__S3__ACCESS_KEY_ID:}
+    secret-access-key: ${APP__STORAGE__S3__SECRET_ACCESS_KEY:}
+
 # Web push. Off by default (APP__PUSH__ENABLED): the service only logs that it would send.
 webpush:
   enabled: ${APP__PUSH__ENABLED:false}

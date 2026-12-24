@@ -15,7 +15,7 @@ import java.util.Base64
 
 /**
  * Pending links under `auth:link:<hash>`, the same key and JSON as the Rust services
- * (`{"member_id","provider","subject","email"}`, provider in upper case). Redis keeps only the
+ * (`{"member_id","provider","subject","email","picture"}`, provider in upper case). Redis keeps only the
  * token's SHA-256; GETDEL makes a token single-use even for two requests at once.
  */
 @Component
@@ -35,6 +35,7 @@ class RedisPendingLinkAdapter(
                     "provider" to link.provider.name,
                     "subject" to link.subject,
                     "email" to link.email,
+                    "picture" to link.picture,
                 ),
             )
         redis.opsForValue().set(key(token), value, TTL).awaitSingle()
@@ -47,12 +48,13 @@ class RedisPendingLinkAdapter(
     }
 
     /** Throws for a value this format does not describe; the caller drops it. */
-    private fun parse(fields: Map<String, String>): PendingLink =
+    private fun parse(fields: Map<String, String?>): PendingLink =
         PendingLink(
-            memberId = fields.getValue("member_id"),
-            provider = OAuthProvider.valueOf(fields.getValue("provider")),
-            subject = fields.getValue("subject"),
-            email = fields.getValue("email"),
+            memberId = checkNotNull(fields["member_id"]),
+            provider = OAuthProvider.valueOf(checkNotNull(fields["provider"])),
+            subject = checkNotNull(fields["subject"]),
+            email = checkNotNull(fields["email"]),
+            picture = fields["picture"],
         )
 
     private fun key(token: String) = "auth:link:${RedisSessionStoreAdapter.hash(token)}"
@@ -60,6 +62,6 @@ class RedisPendingLinkAdapter(
     companion object {
         private const val TOKEN_BYTES = 32
         val TTL: Duration = Duration.ofMinutes(10)
-        private val FIELDS = object : TypeReference<Map<String, String>>() {}
+        private val FIELDS = object : TypeReference<Map<String, String?>>() {}
     }
 }

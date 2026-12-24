@@ -9,6 +9,7 @@ data class PendingLink(
     val subject: String,
     /** The provider's verified email. */
     val email: String,
+    val picture: String? = null,
 )
 
 /** Short-lived pending links, handed to the client as an opaque token. */

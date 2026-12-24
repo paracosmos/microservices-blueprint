@@ -48,12 +48,11 @@ class Provider(
         return touched
     }
 
+    /** Follows the provider, also when it has no picture any more. */
     fun hasPictureTouched(picture: String? = null): Boolean {
-        var touched = false
-        if (!picture.isNullOrBlank() && picture != providerPicture) {
-            providerPicture = picture
-            touched = true
-        }
+        val current = picture?.takeIf { it.isNotBlank() }
+        val touched = current != providerPicture
+        providerPicture = current
         return touched
     }
 }

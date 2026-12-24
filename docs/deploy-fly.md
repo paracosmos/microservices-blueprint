@@ -88,6 +88,7 @@ The shared settings are listed once, in `.env.prod.sample`, the same file in the
 | `APP__MAIL__*` (runbook 3-5a), `RESEND_API_KEY`, `GMAIL_*`, `SES_FROM`, `AWS_SES_*`, `APP__NOTIFICATION__POST_URL_BASE` | As they are (user) |
 | `APP__PUSH__ENABLED`, `APP__PUSH__SUBJECT`, `VAPID_*` | As they are (user) |
 | `APP__STORAGE__*`, `APP__SEARCH__*` | As they are (board) |
+| `USER_STORAGE__*` | `APP__STORAGE__*` (user: uploaded profile photos) |
 | `APP__ADMIN__JOB_TOKEN` | As it is (user and board: the internal operations API) |
 
 - The services read `APP_PROFILE`, `APP__DATABASE__URL` and `APP__EVENTS__REDIS__URL` themselves (`core/.../support/env/AppEnvironment.kt`), as the Rust services do. Without `APP_PROFILE` a service does not start.
