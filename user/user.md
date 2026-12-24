@@ -27,6 +27,7 @@ com.matoo.user
 │   │       ├─ AdminMemberController.kt
 │   │       ├─ AdminTermsController.kt
 │   │       ├─ EmailVerificationController.kt
+│   │       ├─ NotificationController.kt
 │   │       ├─ PasswordResetController.kt
 │   │       ├─ PushController.kt
 │   │       ├─ SuspendedMemberFilter.kt  (403 for the tokens still valid)
@@ -39,6 +40,7 @@ com.matoo.user
 │   │           ├─ EmailVerificationConfirmRequest.kt
 │   │           ├─ GoogleSignupRequest.kt
 │   │           ├─ LocalSignupRequest.kt
+│   │           ├─ NotificationDtos.kt
 │   │           ├─ PasswordResetRequest.kt
 │   │           ├─ PushSubscribeRequest.kt
 │   │           ├─ RecoveryConfirmRequest.kt
@@ -57,6 +59,10 @@ com.matoo.user
 │       │   └─ WebPushClientAdapter.kt
 │       ├─ persistence
 │       │   ├─ KeyRepositoryRedis.kt
+│       │   ├─ notification
+│       │   │   ├─ NotificationEntity.kt
+│       │   │   ├─ NotificationJpaRepository.kt
+│       │   │   └─ NotificationPersistenceAdapter.kt
 │       │   ├─ provider
 │       │   │   ├─ ProviderEntity.kt
 │       │   │   ├─ ProviderKeyConverter.kt
@@ -108,6 +114,7 @@ com.matoo.user
 │   │   │   ├─ EmailUseCase.kt
 │   │   │   ├─ EmailVerificationUseCase.kt
 │   │   │   ├─ LocalLinkUseCase.kt
+│   │   │   ├─ NotificationInboxUseCase.kt
 │   │   │   ├─ PasswordResetUseCase.kt
 │   │   │   ├─ PushUseCase.kt
 │   │   │   ├─ TermsUseCase.kt
@@ -118,6 +125,7 @@ com.matoo.user
 │   │       ├─ EmailSenderPort.kt
 │   │       ├─ LocalPasswordPort.kt
 │   │       ├─ NotificationDedupPort.kt
+│   │       ├─ NotificationPort.kt
 │   │       ├─ PushSubscriptionCommandPort.kt
 │   │       ├─ PushSubscriptionQueryPort.kt
 │   │       ├─ RecoveryCodeStorePort.kt
@@ -139,6 +147,7 @@ com.matoo.user
 │       ├─ EmailVerificationApplicationService.kt
 │       ├─ LocalLinkApplicationService.kt
 │       ├─ MemberChangeLock.kt  (one change to a member at a time)
+│       ├─ NotificationInboxApplicationService.kt
 │       ├─ PasswordResetApplicationService.kt
 │       ├─ PushApplicationService.kt
 │       ├─ TermsApplicationService.kt
@@ -149,6 +158,7 @@ com.matoo.user
 │   └─ model
 │       ├─ notification
 │       │   ├─ EmailMessage.kt
+│       │   ├─ Notification.kt
 │       │   └─ PushSubscription.kt
 │       ├─ provider
 │       │   ├─ Provider.kt
