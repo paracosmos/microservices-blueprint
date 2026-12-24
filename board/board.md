@@ -60,12 +60,15 @@ com.matoo.board
 │       │   │   ├─ PostLikeJpaRepository.kt
 │       │   │   └─ PostLikePersistenceAdapter.kt
 │       │   ├─ outbox
+│       │   ├─ report
+│       │   │   └─ PostReportPersistenceAdapter.kt
 │       │   └─ post
 │       │       ├─ AdminPostPersistenceAdapter.kt
 │       │       ├─ PostEntity.kt
 │       │       ├─ PostJpaRepository.kt
 │       │       ├─ PostMapper.kt
 │       │       ├─ PostQueryDslAdapter.kt
+│       │       ├─ PostRowLock.kt
 │       │       └─ PostRepositoryAdapter.kt
 │       ├─ redis
 │       │   └─ MemberRevocationRedisAdapter.kt

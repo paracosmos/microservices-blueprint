@@ -35,15 +35,22 @@ interface AdminPostUseCase {
         content: String,
     )
 
-    /** Takes the post off every public page and the search index. Nothing changes when it is hidden already. */
+    /** Takes the post off every public page and the search index. Settles its open reports, also when it is hidden already. */
     suspend fun hide(
         adminId: String,
         postId: String,
         reason: Reason,
     )
 
-    /** Undoes [hide]. Nothing changes when the post is visible. */
+    /** Undoes [hide] and settles the open reports. Nothing changes when the post is visible. */
     suspend fun unhide(
+        adminId: String,
+        postId: String,
+        reason: Reason,
+    )
+
+    /** Settles the open reports and shows the post again if they hid it. Nothing changes without open reports. */
+    suspend fun dismissReports(
         adminId: String,
         postId: String,
         reason: Reason,

@@ -22,17 +22,28 @@ data class AdminPostSummary(
     val createdAt: Instant,
     val hiddenAt: Instant? = null,
     val deletedAt: Instant? = null,
+    /** Members' reports no administrator has dealt with; none once deleted. */
+    val openReports: Long = 0,
 )
 
 data class AdminPost(
     val summary: AdminPostSummary,
     val content: String,
+    /** The open reports by reason, most first. */
+    val reportReasons: List<ReasonCount> = emptyList(),
+)
+
+data class ReasonCount(
+    val reason: String,
+    val count: Long,
 )
 
 /** Which posts to list; null matches all. */
 data class PostFilter(
     val status: PostStatus? = null,
     val authorId: String? = null,
+    /** Only posts with open reports, which leaves deleted ones out. */
+    val reported: Boolean = false,
     /** Part of the title. */
     val title: SearchText? = null,
     val period: DateRange = DateRange.ALL,

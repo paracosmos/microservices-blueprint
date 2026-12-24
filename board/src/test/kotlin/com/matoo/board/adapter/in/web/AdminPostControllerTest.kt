@@ -5,6 +5,7 @@ import com.matoo.board.application.model.AdminPostSummary
 import com.matoo.board.application.model.PostFilter
 import com.matoo.board.application.model.PostSort
 import com.matoo.board.application.model.PostStatus
+import com.matoo.board.application.model.ReasonCount
 import com.matoo.board.application.port.`in`.AdminPostUseCase
 import com.matoo.board.application.port.`in`.ContentAuditUseCase
 import com.matoo.core.audit.AuditEntry
@@ -43,7 +44,11 @@ class AdminPostControllerTest {
             override suspend fun get(
                 adminId: String,
                 postId: String,
-            ) = AdminPost(AdminPostSummary(postId, "kim", null, "title", at, hiddenAt = at), "text")
+            ) = AdminPost(
+                AdminPostSummary(postId, "kim", null, "title", at, hiddenAt = at, openReports = 2),
+                "text",
+                listOf(ReasonCount("spam", 2)),
+            )
 
             override suspend fun edit(
                 adminId: String,
@@ -63,6 +68,12 @@ class AdminPostControllerTest {
                 postId: String,
                 reason: Reason,
             ) = record("unhide $adminId $postId ${reason.value}", postId)
+
+            override suspend fun dismissReports(
+                adminId: String,
+                postId: String,
+                reason: Reason,
+            ) = record("reports/dismiss $adminId $postId ${reason.value}", postId)
 
             override suspend fun remove(
                 adminId: String,
@@ -112,15 +123,22 @@ class AdminPostControllerTest {
             .expectBody()
             .json(
                 """{"items":[{"id":"p-1","authorId":"kim","authorNickname":null,"title":"title","createdAt":1800000000000,
-                    "hiddenAt":1800000000000,"deletedAt":null}],"page":0,"size":20,"totalElements":1}""",
+                    "hiddenAt":1800000000000,"deletedAt":null,"openReports":2}],"page":0,"size":20,"totalElements":1}""",
             ).jsonPath("$.items[0].content")
             .doesNotExist()
         assertEquals(listOf(PostStatus.HIDDEN, null, "tit"), filter?.let { listOf(it.status, it.authorId, it.title?.value) })
+        assertEquals(false, filter?.reported)
+        call(HttpMethod.GET, "posts?reported=true").expectStatus().isOk
+        assertEquals(true, filter?.reported)
+        call(HttpMethod.GET, "posts?reported=false").expectStatus().isBadRequest
         call(HttpMethod.GET, "posts/p-1")
             .expectStatus()
             .isOk
             .expectBody()
-            .json("""{"id":"p-1","content":"text","createdAt":1800000000000,"hiddenAt":1800000000000,"deletedAt":null}""")
+            .json(
+                """{"id":"p-1","content":"text","createdAt":1800000000000,"hiddenAt":1800000000000,"deletedAt":null,
+                    "openReports":2,"reportReasons":[{"reason":"spam","count":2}]}""",
+            )
         call(HttpMethod.GET, "posts?status=gone")
             .expectStatus()
             .isBadRequest
@@ -141,7 +159,7 @@ class AdminPostControllerTest {
 
     @Test
     fun `hiding needs a reason, removing does not`() {
-        for (change in listOf("hide", "unhide")) {
+        for (change in listOf("hide", "unhide", "reports/dismiss")) {
             call(HttpMethod.POST, "posts/p-1/$change", """{"reason":" spam "}""").expectStatus().isNoContent
             assertEquals("$change root p-1 spam", calls.removeLast())
             call(HttpMethod.POST, "posts/p-1/$change", "{}").expectStatus().isBadRequest
@@ -170,6 +188,7 @@ class AdminPostControllerTest {
             Triple(HttpMethod.PUT, "posts/none", """{"title":"t","content":"c"}"""),
             Triple(HttpMethod.POST, "posts/none/hide", reason),
             Triple(HttpMethod.POST, "posts/none/unhide", reason),
+            Triple(HttpMethod.POST, "posts/none/reports/dismiss", reason),
             Triple(HttpMethod.DELETE, "posts/none", null),
             Triple(HttpMethod.GET, "audit/content", null),
         )) {

@@ -5,6 +5,7 @@ import com.matoo.board.application.model.InvalidSnapshotException
 import com.matoo.board.application.port.`in`.AuthorUseCase
 import com.matoo.board.application.port.out.AuthorProfilePort
 import com.matoo.board.application.port.out.PostLikePort
+import com.matoo.board.application.port.out.PostReportPort
 import com.matoo.core.support.transaction.TxExecutor
 import com.matoo.user.contracts.MemberStatus
 import org.springframework.stereotype.Service
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Service
 class AuthorService(
     private val authorProfilePort: AuthorProfilePort,
     private val postLikePort: PostLikePort,
+    private val postReportPort: PostReportPort,
     private val txExecutor: TxExecutor,
 ) : AuthorUseCase {
     companion object {
@@ -24,7 +26,10 @@ class AuthorService(
         invalidReason(snapshot)?.let { throw InvalidSnapshotException(it) }
         val stored = txExecutor.tx { authorProfilePort.apply(snapshot) }
         // On every delivery, not only the first: a failed cleanup is retried with the same event.
-        if (snapshot.status == MemberStatus.DELETED) forgetLikes(snapshot.userId)
+        if (snapshot.status == MemberStatus.DELETED) {
+            forgetLikes(snapshot.userId)
+            txExecutor.tx { postReportPort.forgetMember(snapshot.userId) }
+        }
         return stored
     }
 

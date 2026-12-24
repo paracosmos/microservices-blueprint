@@ -12,6 +12,7 @@ import com.matoo.board.application.service.AuthorService
 import com.matoo.board.application.service.post.PostLikeService
 import com.matoo.board.application.service.post.PostService
 import com.matoo.board.testsupport.FakeMemberPort
+import com.matoo.board.testsupport.FakePostReportPort
 import com.matoo.core.event.outbox.OutboxPort
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
@@ -76,7 +77,7 @@ class PostLikeTest {
 
     @BeforeEach
     fun posts() {
-        for (table in listOf("post_likes", "posts", "outbox_events", "member_profiles")) jdbc.execute("delete from $table")
+        for (table in listOf("post_likes", "post_reports", "posts", "outbox_events", "member_profiles")) jdbc.execute("delete from $table")
         for (id in listOf("p1", "p2", "hidden", "deleted")) {
             jdbc.update(
                 "insert into posts (id, author_id, title, content, created_at, updated_at) " +
@@ -162,7 +163,7 @@ class PostLikeTest {
     @Test
     fun `a purged member loses every like once, a withdrawn one keeps them`() =
         runBlocking {
-            val authors = AuthorService(profiles, port, tx)
+            val authors = AuthorService(profiles, port, FakePostReportPort(), tx)
             for (id in listOf("p1", "p2")) likes.like(id, "gone")
             likes.like("p1", "stays")
             likes.like("p2", "away")

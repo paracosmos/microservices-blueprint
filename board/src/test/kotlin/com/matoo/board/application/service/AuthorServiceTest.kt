@@ -3,7 +3,9 @@ package com.matoo.board.application.service
 import com.matoo.board.application.model.AuthorSnapshot
 import com.matoo.board.application.model.InvalidSnapshotException
 import com.matoo.board.application.port.out.AuthorProfilePort
+import com.matoo.board.domain.model.ReportReason
 import com.matoo.board.testsupport.FakePostLikePort
+import com.matoo.board.testsupport.FakePostReportPort
 import com.matoo.core.testsupport.NoopTxExecutor
 import com.matoo.user.contracts.MemberStatus
 import kotlinx.coroutines.runBlocking
@@ -17,12 +19,15 @@ class AuthorServiceTest {
 
     private val likes = FakePostLikePort(visible = setOf("p1", "p2", "p3"))
 
+    private val reports = FakePostReportPort()
+
     private val service =
         AuthorService(
             object : AuthorProfilePort {
                 override fun apply(snapshot: AuthorSnapshot): Boolean = stored.add(snapshot)
             },
             likes,
+            reports,
             NoopTxExecutor(),
         )
 
@@ -40,11 +45,12 @@ class AuthorServiceTest {
         }
 
     @Test
-    fun `a purged member's likes go once, also on a redelivery, and a withdrawn member keeps them`(): Unit =
+    fun `a purged member's likes and reports go once, also on a redelivery, and a withdrawn member keeps them`(): Unit =
         runBlocking {
             for ((post, member) in listOf("p2" to "gone", "p1" to "gone", "p1" to "stays", "p3" to "away")) {
                 likes.add(post, member)
                 likes.countUp(post)
+                reports.add(post, member, ReportReason.SPAM)
             }
 
             service.apply(AuthorSnapshot("away", "lee", MemberStatus.WITHDRAWN, 2))
@@ -52,6 +58,7 @@ class AuthorServiceTest {
             service.apply(AuthorSnapshot("gone", null, MemberStatus.DELETED, 3))
 
             assertEquals(listOf("p1" to "stays", "p3" to "away"), likes.rows.toList())
+            assertEquals(setOf("p1" to "stays", "p3" to "away"), reports.rows)
             assertEquals(mapOf("p1" to 1L, "p2" to 0L, "p3" to 1L), likes.counts.toMap())
         }
 }
