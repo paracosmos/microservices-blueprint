@@ -22,7 +22,7 @@ package tree in its own `*.md` (`user/auth/auth.md`, `user/user.md`, `board/boar
 
 | Path | What |
 | --- | --- |
-| `core` | shared library: events, ports, JWT helpers, tracing, logging, exception handling, WebClient config |
+| `core` | shared library: events, ports, JWT helpers, tracing, logging, exception handling, WebClient config, object storage |
 | `auth` | auth module: sign-in, OAuth, token issuance, JWKS. A library the user service runs in-process; it reaches user only through `MemberPort`, so it can become its own service again |
 | `user` (:8082) | members, terms, email (Resend or SMTP), web push, account recovery, password reset, email verification; hosts the auth module |
 | `board` (:8083) | posts, comments, file uploads (S3/Supabase), commands and queries split in the application layer (CQRS on one database), author nicknames from a copy of user's member data kept from its events (Event-Carried State Transfer), post search from an OpenSearch index kept from board's events (optional) |

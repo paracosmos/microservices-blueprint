@@ -54,6 +54,7 @@ class PhotoTest {
             PhotoSamples.webp(512, 511) to size,
             PhotoSamples.webp(0) to size,
             PhotoSamples.losslessWebp(1024) to size,
+            PhotoSamples.webpWithLongHeader(256) to damaged,
             PhotoSamples.animatedWebp(256) to "the photo must not move",
             "\u0089PNG\r\n".toByteArray(Charsets.ISO_8859_1) to format,
             ByteArray(0) to format,
