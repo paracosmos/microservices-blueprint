@@ -528,6 +528,21 @@ curl -s "localhost:8080/api/v1/posts/$POST" | jq .likeCount
 - **Compromise**: a guest can see a count up to 60 seconds old (3-9).
 - **Purged members**: when board receives a member's `deleted` event (3-7), it removes that member's likes and lowers the counts, one post at a time; a redelivered event removes nothing twice. A withdrawn member who can still restore keeps them.
 
+### 3-11. Reports of posts
+
+A member reports someone else's post with `POST /api/v1/posts/{id}/reports`; the answer is `204`, also when the member reported it before. When 3 members (`APP__REPORTS__HIDE_THRESHOLD`) have open reports on a post, it is hidden until an admin decides. The API is the same as the Rust services'.
+
+```sh
+curl -si -X POST "localhost:8080/api/v1/posts/$POST/reports" -H "Authorization: Bearer $AT" -H 'content-type: application/json' -d '{"reason":"spam"}' | head -1   # 204
+curl -s "localhost:8080/api/v1/admin/posts?reported=true" -H "Authorization: Bearer $ADMIN" | jq '.items[] | {id, hiddenAt, openReports}'
+```
+
+- **Reasons**: `spam`, `abuse`, `sexual`, `privacy`, `illegal`, `other`. Admins see how many reports give each reason (`reportReasons` of one post), not who reported.
+- **Deciding**: `POST /api/v1/admin/posts/{id}/hide` settles the open reports and keeps the post hidden; `POST /api/v1/admin/posts/{id}/reports/dismiss` settles them and shows the post again if they hid it, but not a post an admin hid meanwhile. Both take a reason, and the audit entry carries the number of reports settled.
+- **After a decision**: settled reports no longer count and a member reports a post once, so hiding it again takes new reports from other members, also when the author has edited it since.
+- **Limits**: a report takes the post row's lock like a like (3-10), with the same `503` and `Retry-After: 1` on a busy post, but without a counter. The edge allows 10 reports a minute per client.
+- **Purged members**: their reports are removed with their likes (3-10); a post they helped to hide stays hidden, found with `status=hidden`. Without open reports left, only `unhide` shows it.
+
 ## 4. Images
 
 ```sh

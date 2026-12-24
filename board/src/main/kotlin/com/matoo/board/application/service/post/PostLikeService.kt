@@ -2,12 +2,10 @@ package com.matoo.board.application.service.post
 
 import com.matoo.board.application.port.`in`.PostLikeUseCase
 import com.matoo.board.application.port.out.MemberPort
-import com.matoo.board.application.port.out.PostBusyException
 import com.matoo.board.application.port.out.PostLikePort
 import com.matoo.board.application.port.out.requireActive
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
-import com.matoo.core.support.exception.ServiceUnavailableException
 import com.matoo.core.support.transaction.TxExecutor
 import org.springframework.stereotype.Service
 
@@ -24,7 +22,7 @@ class PostLikeService(
     ) {
         checkId(postId)
         memberPort.requireActive(userId)
-        busy {
+        refusingBusy {
             txExecutor.tx {
                 postLikePort.limitLockWait()
                 if (postLikePort.add(postId, userId)) {
@@ -43,7 +41,7 @@ class PostLikeService(
     ) {
         checkId(postId)
         memberPort.requireActive(userId)
-        busy {
+        refusingBusy {
             txExecutor.tx {
                 postLikePort.limitLockWait()
                 if (postLikePort.remove(postId, userId)) {
@@ -61,18 +59,4 @@ class PostLikeService(
     }
 
     private fun notFound() = DomainException(ErrorCode.NOT_FOUND, "Not Found")
-
-    private suspend fun busy(block: suspend () -> Unit) =
-        try {
-            block()
-        } catch (e: PostBusyException) {
-            throw ServiceUnavailableException(RETRY_AFTER_SECS, e.message, e)
-        }
-
-    companion object {
-        const val MAX_POST_ID = 36
-
-        /** Seconds a client waits before retrying a like refused because its post was busy. */
-        const val RETRY_AFTER_SECS = 1L
-    }
 }

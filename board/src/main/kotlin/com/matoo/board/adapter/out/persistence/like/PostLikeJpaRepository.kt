@@ -1,19 +1,17 @@
 package com.matoo.board.adapter.out.persistence.like
 
+import com.matoo.board.adapter.out.persistence.post.LIMIT_LOCK_WAIT
 import com.matoo.core.constant.IdType
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 
-/** Longest wait for the post row's lock in a like or unlike. */
-const val LOCK_TIMEOUT_MS = 500
-
 /** Likes and posts.like_count, in PostgreSQL statements; the count changes only by one, never read and written back. */
 interface PostLikeJpaRepository : JpaRepository<PostLikeEntity, PostLikeId> {
     /** Bounds the wait for row locks to the rest of the transaction. */
     @Modifying
-    @Query(value = "set local lock_timeout = '${LOCK_TIMEOUT_MS}ms'", nativeQuery = true)
+    @Query(value = LIMIT_LOCK_WAIT, nativeQuery = true)
     fun limitLockWait()
 
     /** Returns 0 when the like is there already. */

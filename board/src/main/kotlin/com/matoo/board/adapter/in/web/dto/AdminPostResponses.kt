@@ -4,6 +4,8 @@ import com.matoo.board.application.model.AdminPost
 import com.matoo.board.application.model.AdminPostSummary
 import io.swagger.v3.oas.annotations.media.Schema
 
+private const val OPEN_REPORTS_NOTE = "Members' reports no administrator has dealt with; 0 for a deleted post"
+
 @Schema(description = "A post in the administrators' list; times are epoch milliseconds")
 data class AdminPostSummaryResponse(
     val id: String,
@@ -12,10 +14,12 @@ data class AdminPostSummaryResponse(
     val authorNickname: String?,
     val title: String,
     val createdAt: Long,
-    @field:Schema(description = "Null unless an administrator hid the post", nullable = true)
+    @field:Schema(description = "Null unless an administrator or enough reports hid the post", nullable = true)
     val hiddenAt: Long?,
     @field:Schema(description = "Null unless the post was deleted, which counts before hidden", nullable = true)
     val deletedAt: Long?,
+    @field:Schema(description = OPEN_REPORTS_NOTE)
+    val openReports: Long,
 ) {
     companion object {
         fun from(post: AdminPostSummary) =
@@ -27,6 +31,7 @@ data class AdminPostSummaryResponse(
                 post.createdAt.toEpochMilli(),
                 post.hiddenAt?.toEpochMilli(),
                 post.deletedAt?.toEpochMilli(),
+                post.openReports,
             )
     }
 }
@@ -40,10 +45,14 @@ data class AdminPostResponse(
     val title: String,
     val content: String,
     val createdAt: Long,
-    @field:Schema(description = "Null unless an administrator hid the post", nullable = true)
+    @field:Schema(description = "Null unless an administrator or enough reports hid the post", nullable = true)
     val hiddenAt: Long?,
     @field:Schema(description = "Null unless the post was deleted, which counts before hidden", nullable = true)
     val deletedAt: Long?,
+    @field:Schema(description = OPEN_REPORTS_NOTE)
+    val openReports: Long,
+    @field:Schema(description = "The open reports by reason, most first")
+    val reportReasons: List<ReportReasonCount>,
 ) {
     companion object {
         fun from(post: AdminPost): AdminPostResponse {
@@ -57,7 +66,14 @@ data class AdminPostResponse(
                 summary.createdAt,
                 summary.hiddenAt,
                 summary.deletedAt,
+                summary.openReports,
+                post.reportReasons.map { ReportReasonCount(it.reason, it.count) },
             )
         }
     }
 }
+
+data class ReportReasonCount(
+    val reason: String,
+    val count: Long,
+)

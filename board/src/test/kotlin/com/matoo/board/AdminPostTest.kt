@@ -10,6 +10,7 @@ import com.matoo.board.application.port.out.CommentLoadPort
 import com.matoo.board.application.port.out.PostCommandPort
 import com.matoo.board.application.port.out.PostLoadPort
 import com.matoo.board.application.port.out.PostReadPort
+import com.matoo.board.application.port.out.PostReportPort
 import com.matoo.board.application.service.ContentAuditService
 import com.matoo.board.application.service.comment.CommentService
 import com.matoo.board.application.service.post.AdminPostService
@@ -72,6 +73,9 @@ class AdminPostTest {
     lateinit var commentLoads: CommentLoadPort
 
     @Autowired
+    lateinit var reports: PostReportPort
+
+    @Autowired
     lateinit var repository: PostJpaRepository
 
     @Autowired
@@ -91,7 +95,9 @@ class AdminPostTest {
 
     @BeforeEach
     fun posts() {
-        for (table in listOf("posts", "comments", "outbox_events", "member_profiles")) jdbc.execute("delete from $table")
+        for (table in listOf("post_likes", "post_reports", "posts", "comments", "outbox_events", "member_profiles")) {
+            jdbc.execute("delete from $table")
+        }
         // Not a DELETE, which the table refuses.
         jdbc.execute("truncate admin_audit_log")
         for ((i, id) in listOf("p1", "p2", "p3").withIndex()) {
@@ -112,7 +118,8 @@ class AdminPostTest {
         )
     }
 
-    private fun admin(audit: AuditPort = this.audit) = AdminPostService(port, commands, comments, FakeMemberPort(), outbox, audit, tx)
+    private fun admin(audit: AuditPort = this.audit) =
+        AdminPostService(port, commands, comments, reports, FakeMemberPort(), outbox, audit, tx)
 
     private val author get() = PostService(commands, loads, comments, FakeMemberPort(), outbox, tx)
 
@@ -230,6 +237,7 @@ class AdminPostTest {
                 { admin().remove("root", "p1") },
                 { admin().hide("root", "p1", reason) },
                 { admin().unhide("root", "p1", reason) },
+                { admin().dismissReports("root", "p1", reason) },
                 { admin().remove("root", "none") },
             )) {
                 assertEquals(ErrorCode.NOT_FOUND, refused(change))
@@ -344,6 +352,7 @@ class AdminPostTest {
                     { admin().edit(id, "none", "t", "c") },
                     { admin().hide(id, "none", reason) },
                     { admin().unhide(id, "none", reason) },
+                    { admin().dismissReports(id, "none", reason) },
                     { admin().remove(id, "none") },
                     { ContentAuditService(audit, FakeMemberPort(), tx).list(id, AuditFilter(), PageQuery.of()) },
                 )) {

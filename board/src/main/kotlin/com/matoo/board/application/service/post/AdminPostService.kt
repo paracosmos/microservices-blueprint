@@ -9,6 +9,7 @@ import com.matoo.board.application.port.out.AdminPostPort
 import com.matoo.board.application.port.out.CommentCommandPort
 import com.matoo.board.application.port.out.MemberPort
 import com.matoo.board.application.port.out.PostCommandPort
+import com.matoo.board.application.port.out.PostReportPort
 import com.matoo.board.application.port.out.requireActive
 import com.matoo.board.domain.model.BoardText
 import com.matoo.core.audit.AuditEntry
@@ -31,6 +32,7 @@ class AdminPostService(
     @Qualifier("postRepositoryAdapter")
     private val postCommandPort: PostCommandPort,
     private val commentCommandPort: CommentCommandPort,
+    private val postReportPort: PostReportPort,
     private val memberPort: MemberPort,
     private val outboxPort: OutboxPort,
     private val auditPort: AuditPort,
@@ -83,31 +85,48 @@ class AdminPostService(
         adminId: String,
         postId: String,
         reason: Reason,
-    ) = setHidden(adminId, postId, hidden = true, reason)
+    ) = decide(adminId, postId, Decision.HIDE, reason)
 
     override suspend fun unhide(
         adminId: String,
         postId: String,
         reason: Reason,
-    ) = setHidden(adminId, postId, hidden = false, reason)
+    ) = decide(adminId, postId, Decision.UNHIDE, reason)
 
-    private suspend fun setHidden(
+    override suspend fun dismissReports(
         adminId: String,
         postId: String,
-        hidden: Boolean,
+        reason: Reason,
+    ) = decide(adminId, postId, Decision.DISMISS, reason)
+
+    private suspend fun decide(
+        adminId: String,
+        postId: String,
+        decision: Decision,
         reason: Reason,
     ) {
         memberPort.requireActive(adminId)
         txExecutor.tx {
             val post = adminPostPort.lock(postId).orNotFound()
-            if (post.hidden != hidden) {
-                adminPostPort.setHidden(postId, if (hidden) Instant.now() else null)
+            if (decision == Decision.UNHIDE && !post.hidden) return@tx
+            val reports = postReportPort.settle(postId)
+            val hide = decision == Decision.HIDE
+            // Without open reports an administrator hid the post, or its reporters were purged: dismissing must not show it.
+            val moves = post.hidden != hide && (reports > 0 || decision != Decision.DISMISS)
+            if (moves) {
+                adminPostPort.setHidden(postId, if (hide) Instant.now() else null)
                 outboxPort.postChanged(postId)
-                val action = if (hidden) "post.hide" else "post.unhide"
-                auditPort.append(AuditEntry(adminId, action, postId, mapOf("reason" to reason.value)))
+            }
+            if (moves || reports > 0) {
+                auditPort.append(AuditEntry(adminId, decision.action, postId, decisionDetail(reason, reports)))
             }
         }
     }
+
+    private fun decisionDetail(
+        reason: Reason,
+        settled: Int,
+    ): Map<String, Any> = mapOf("reason" to reason.value) + if (settled > 0) mapOf("reports" to settled) else emptyMap()
 
     override suspend fun remove(
         adminId: String,
@@ -121,5 +140,13 @@ class AdminPostService(
             outboxPort.postChanged(postId)
             auditPort.append(AuditEntry(adminId, "post.delete", postId, mapOf("authorId" to post.authorId)))
         }
+    }
+
+    private enum class Decision(
+        val action: String,
+    ) {
+        HIDE("post.hide"),
+        UNHIDE("post.unhide"),
+        DISMISS("post.dismiss_reports"),
     }
 }

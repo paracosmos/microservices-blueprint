@@ -58,6 +58,9 @@ class AdminPostController(
         @RequestParam(defaultValue = "0") size: Int,
         @Parameter(schema = Schema(allowableValues = ["visible", "hidden", "deleted"])) @RequestParam(required = false) status: String?,
         @RequestParam(required = false) authorId: String?,
+        @Parameter(description = "Only posts with open reports", schema = Schema(allowableValues = ["true"]))
+        @RequestParam(required = false)
+        reported: String?,
         @RequestParam(required = false) q: String?,
         @RequestParam(required = false) from: String?,
         @RequestParam(required = false) to: String?,
@@ -68,6 +71,7 @@ class AdminPostController(
             PostFilter(
                 status = oneOf("status", status, PostStatus.entries.associateBy { it.value }),
                 authorId = authorId?.ifEmpty { null },
+                reported = oneOf("reported", reported, mapOf("true" to true)) ?: false,
                 title = q?.ifEmpty { null }?.let(SearchText::parse),
                 period = DateRange.parse(from, to),
             )
@@ -100,7 +104,9 @@ class AdminPostController(
 
     @Operation(
         summary = "Hide a post",
-        description = "Everyone else, its author included, gets 404 until it is shown again. A hidden post stays as is.",
+        description =
+            "Everyone else, its author included, gets 404 until it is shown again. A hidden post stays hidden. " +
+                "Its open reports are settled.",
     )
     @PostMapping("/{postId}/hide")
     suspend fun hide(
@@ -113,7 +119,7 @@ class AdminPostController(
         return ResponseEntity.noContent().build()
     }
 
-    @Operation(summary = "Show a hidden post again", description = "A visible post stays as is.")
+    @Operation(summary = "Show a hidden post again", description = "Its open reports are settled. A visible post stays as is.")
     @PostMapping("/{postId}/unhide")
     suspend fun unhide(
         @RequestHeader(TraceConstants.HEADER_USER_ID, required = false) userId: String?,
@@ -122,6 +128,23 @@ class AdminPostController(
         @RequestBody req: ReasonRequest,
     ): ResponseEntity<Unit> {
         posts.unhide(AdminGuard.requireAdmin(userId, role), postId, Reason.parse(req.reason))
+        return ResponseEntity.noContent().build()
+    }
+
+    @Operation(
+        summary = "Dismiss a post's reports",
+        description =
+            "Settles the open reports and shows the post again if they hid it. Without open reports nothing changes: " +
+                "a post an administrator hid, or whose reporters were purged, is shown with unhide.",
+    )
+    @PostMapping("/{postId}/reports/dismiss")
+    suspend fun dismissReports(
+        @RequestHeader(TraceConstants.HEADER_USER_ID, required = false) userId: String?,
+        @RequestHeader(TraceConstants.HEADER_USER_ROLE, required = false) role: String?,
+        @PathVariable postId: String,
+        @RequestBody req: ReasonRequest,
+    ): ResponseEntity<Unit> {
+        posts.dismissReports(AdminGuard.requireAdmin(userId, role), postId, Reason.parse(req.reason))
         return ResponseEntity.noContent().build()
     }
 

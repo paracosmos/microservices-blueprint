@@ -5,6 +5,7 @@ import com.matoo.board.application.model.AdminPostSummary
 import com.matoo.board.application.model.PostFilter
 import com.matoo.board.application.model.PostSort
 import com.matoo.board.application.model.PostStatus
+import com.matoo.board.application.model.ReasonCount
 import com.matoo.board.application.port.out.AdminPostPort
 import com.matoo.core.constant.IdType
 import com.matoo.core.support.query.Page
@@ -31,6 +32,14 @@ class AdminPostPersistenceAdapter(
             .query("select $COLUMNS, p.content from $TABLE where p.id = :id", mapOf("id" to id)) { rs, _ ->
                 AdminPost(toSummary(rs), rs.getString("content"))
             }.firstOrNull()
+            ?.let { if (it.summary.openReports > 0) it.copy(reportReasons = reportReasons(id)) else it }
+
+    private fun reportReasons(id: IdType): List<ReasonCount> =
+        jdbc.query(
+            "select reason, count(*) as reports from post_reports where post_id = :id and resolved_at is null " +
+                "group by reason order by reports desc, reason",
+            mapOf("id" to id),
+        ) { rs, _ -> ReasonCount(rs.getString("reason"), rs.getLong("reports")) }
 
     override fun search(
         filter: PostFilter,
@@ -40,6 +49,7 @@ class AdminPostPersistenceAdapter(
         val rows = SqlFilter().within("p.created_at", filter.period)
         filter.status?.let { rows.and(condition(it)) }
         filter.authorId?.let { rows.and("p.author_id = :authorId", "authorId" to it) }
+        if (filter.reported) rows.and("p.deleted_at is null and p.id in (select post_id from post_reports where resolved_at is null)")
         filter.title?.let { rows.containing(it, "p.title") }
         val column =
             when (sort.field) {
@@ -97,10 +107,14 @@ class AdminPostPersistenceAdapter(
             createdAt = checkNotNull(rs.instant("created_at")),
             hiddenAt = rs.instant("hidden_at"),
             deletedAt = rs.instant("deleted_at"),
+            openReports = rs.getLong("open_reports"),
         )
 
     private companion object {
-        const val COLUMNS = "p.id, p.author_id, m.nickname, p.title, p.created_at, p.hidden_at, p.deleted_at"
+        const val COLUMNS =
+            "p.id, p.author_id, m.nickname, p.title, p.created_at, p.hidden_at, p.deleted_at, " +
+                "case when p.deleted_at is null then (select count(*) from post_reports r " +
+                "where r.post_id = p.id and r.resolved_at is null) else 0 end as open_reports"
         const val TABLE = "posts p left join member_profiles m on m.user_id = p.author_id and m.status = 'active'"
     }
 }

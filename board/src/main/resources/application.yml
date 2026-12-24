@@ -114,6 +114,11 @@ search:
     open-ms: ${APP__SEARCH__BREAKER__OPEN_MS:30000}
     half-open-calls: ${APP__SEARCH__BREAKER__HALF_OPEN_CALLS:3}
 
+# Members' reports of posts (docs/runbook.md 3-11).
+reports:
+  # Open reports, each from another member, that hide a post until an admin decides.
+  hide-threshold: ${APP__REPORTS__HIDE_THRESHOLD:3}
+
 admin:
   # Bearer token of the internal operations API (/internal/v1/posts/reindex-search); empty turns it off.
   job-token: ${APP__ADMIN__JOB_TOKEN:}
