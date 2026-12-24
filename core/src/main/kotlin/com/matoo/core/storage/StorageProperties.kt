@@ -1,12 +1,11 @@
-package com.matoo.board.infrastructure.storage
+package com.matoo.core.storage
 
-import com.matoo.board.domain.model.StorageProvider
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.web.util.UriUtils
 import java.net.URI
 import java.nio.charset.StandardCharsets
 
-/** File storage settings (APP__STORAGE__*). Off by default; the file endpoints then answer 503. */
+/** Object storage settings (APP__STORAGE__*). Off by default; every call then answers 503. */
 @ConfigurationProperties(prefix = "storage")
 data class StorageProperties(
     val enabled: Boolean = false,

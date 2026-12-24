@@ -1,15 +1,15 @@
 package com.matoo.board.application.service.file
 
-import com.matoo.board.application.model.StoredObjectHead
-import com.matoo.board.application.model.UploadInstructions
 import com.matoo.board.application.port.out.file.FileCommandPort
 import com.matoo.board.application.port.out.file.FileQueryPort
-import com.matoo.board.application.port.out.file.FileStoragePort
 import com.matoo.board.domain.model.File
 import com.matoo.board.domain.model.FileStatus
-import com.matoo.board.domain.model.StorageProvider
 import com.matoo.board.testsupport.FakeMemberPort
 import com.matoo.core.constant.IdType
+import com.matoo.core.storage.ObjectStoragePort
+import com.matoo.core.storage.StorageProvider
+import com.matoo.core.storage.StoredObjectHead
+import com.matoo.core.storage.UploadInstructions
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.testsupport.NoopTxExecutor
@@ -33,12 +33,18 @@ class FileServicePresignCallbackTest {
     private class FakeStoragePort(
         private val head: StoredObjectHead? = null,
         private val failDelete: Boolean = false,
-    ) : FileStoragePort {
+    ) : ObjectStoragePort {
         val deleted = mutableListOf<String>()
 
         override fun provider(): StorageProvider = StorageProvider.S3
 
         override fun publicUrl(key: String): String = "https://example/$key"
+
+        override suspend fun put(
+            key: String,
+            contentType: String,
+            bytes: ByteArray,
+        ) = error("not used")
 
         override suspend fun delete(key: String) {
             if (failDelete) error("store down")

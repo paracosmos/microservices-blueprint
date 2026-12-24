@@ -1,4 +1,4 @@
-package com.matoo.board.adapter.out.client
+package com.matoo.core.storage
 
 import kotlinx.coroutines.runBlocking
 import org.springframework.http.HttpHeaders
@@ -78,6 +78,19 @@ class SupabaseStorageClientReadHeadTest {
             runBlocking { client { ClientResponse.create(HttpStatus.SERVICE_UNAVAILABLE).build() }.readHead("files/a.png", 4) }
         }
     }
+
+    @Test
+    fun `put replaces an object already there`() =
+        runBlocking {
+            client { ClientResponse.create(HttpStatus.OK).body("{}").build() }.putObject("avatars/a", "image/webp", byteArrayOf(1))
+
+            assertEquals(HttpMethod.POST, last?.method())
+            assertEquals("$BASE/storage/v1/object/bucket/avatars/a", last?.url().toString())
+            assertEquals(
+                listOf("image/webp", "max-age=3600", "true"),
+                listOf(HttpHeaders.CONTENT_TYPE, HttpHeaders.CACHE_CONTROL, "x-upsert").map { last?.headers()?.getFirst(it) },
+            )
+        }
 
     @Test
     fun `delete uses the bulk remove endpoint, which accepts a missing object`() =

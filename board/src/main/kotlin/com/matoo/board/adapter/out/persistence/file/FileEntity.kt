@@ -2,7 +2,7 @@ package com.matoo.board.adapter.out.persistence.file
 
 import com.matoo.board.domain.model.FileStatus
 import com.matoo.board.domain.model.RelatedType
-import com.matoo.board.domain.model.StorageProvider
+import com.matoo.core.storage.StorageProvider
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType

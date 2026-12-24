@@ -1,16 +1,16 @@
-package com.matoo.board.adapter.out.storage
-
-import com.matoo.board.adapter.out.client.S3StorageClient
-import com.matoo.board.application.model.StoredObjectHead
-import com.matoo.board.application.model.UploadInstructions
-import com.matoo.board.application.port.out.file.FileStoragePort
-import com.matoo.board.domain.model.StorageProvider
+package com.matoo.core.storage
 
 /** File storage on S3 or an S3-compatible store; StorageConfig builds it when the provider is s3. */
 class S3StorageAdapter(
     private val client: S3StorageClient,
-) : FileStoragePort {
+) : ObjectStoragePort {
     override fun provider() = StorageProvider.S3
+
+    override suspend fun put(
+        key: String,
+        contentType: String,
+        bytes: ByteArray,
+    ) = client.putObject(key, contentType, bytes)
 
     override suspend fun delete(key: String) = client.deleteObject(key)
 

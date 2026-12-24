@@ -31,11 +31,6 @@ com.matoo.board
 │   │           ├─ CommentCreateRequest.kt
 │   │           └─ PostCreateRequest.kt
 │   └─ out
-│       ├─ client
-│       │   ├─ S3StorageClient.kt
-│       │   ├─ SupabaseStorageClient.kt
-│       │   └─ dto
-│       │       └─ SignedUploadResponse.kt
 │       ├─ event
 │       │   └─ amqp
 │       ├─ persistence
@@ -72,13 +67,9 @@ com.matoo.board
 │       │       └─ PostRepositoryAdapter.kt
 │       ├─ redis
 │       │   └─ MemberRevocationRedisAdapter.kt
-│       ├─ search
-│       │   ├─ DisabledPostSearch.kt
-│       │   └─ OpenSearchAdapter.kt
-│       └─ storage
-│           ├─ GuardedFileStorage.kt
-│           ├─ S3StorageAdapter.kt
-│           └─ SupabaseStorageAdapter.kt
+│       └─ search
+│           ├─ DisabledPostSearch.kt
+│           └─ OpenSearchAdapter.kt
 │
 ├─ application
 │   ├─ model
@@ -91,9 +82,7 @@ com.matoo.board
 │   │   ├─ Page.kt
 │   │   ├─ PostView.kt
 │   │   ├─ PresignCommand.kt
-│   │   ├─ PresignResult.kt
-│   │   ├─ StoredObjectHead.kt
-│   │   └─ UploadInstructions.kt
+│   │   └─ PresignResult.kt
 │   ├─ port
 │   │   ├─ in
 │   │   │   ├─ AdminCommentUseCase.kt
@@ -123,8 +112,7 @@ com.matoo.board
 │   │       └─ file
 │   │           ├─ AdminFilePort.kt
 │   │           ├─ FileCommandPort.kt
-│   │           ├─ FileQueryPort.kt
-│   │           └─ FileStoragePort.kt
+│   │           └─ FileQueryPort.kt
 │   └─ service
 │       ├─ AuthorService.kt
 │       ├─ BoardQueryService.kt
@@ -152,8 +140,7 @@ com.matoo.board
 │       ├─ FileStatus.kt
 │       ├─ FileType.kt
 │       ├─ Post.kt
-│       ├─ RelatedType.kt
-│       └─ StorageProvider.kt
+│       └─ RelatedType.kt
 │
 └─ infrastructure
     ├─ config
@@ -165,6 +152,4 @@ com.matoo.board
     │   ├─ SearchConfig.kt
     │   └─ SearchProperties.kt
     └─ storage
-        ├─ StorageConfig.kt
-        ├─ StorageOffFilter.kt
-        └─ StorageProperties.kt
+        └─ StorageOffFilter.kt

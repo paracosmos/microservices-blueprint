@@ -1,4 +1,4 @@
-package com.matoo.board.adapter.out.client
+package com.matoo.core.storage
 
 import kotlinx.coroutines.runBlocking
 import org.mockito.ArgumentMatchers.any

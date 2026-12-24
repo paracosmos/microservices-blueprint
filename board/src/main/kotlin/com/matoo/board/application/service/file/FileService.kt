@@ -3,16 +3,16 @@ package com.matoo.board.application.service.file
 import com.matoo.board.application.model.FileInfo
 import com.matoo.board.application.model.PresignCommand
 import com.matoo.board.application.model.PresignResult
-import com.matoo.board.application.model.StoredObjectHead
 import com.matoo.board.application.port.`in`.FileUseCase
 import com.matoo.board.application.port.out.MemberPort
 import com.matoo.board.application.port.out.file.FileCommandPort
 import com.matoo.board.application.port.out.file.FileQueryPort
-import com.matoo.board.application.port.out.file.FileStoragePort
 import com.matoo.board.application.port.out.requireActive
 import com.matoo.board.domain.model.File
 import com.matoo.board.domain.model.FileStatus
 import com.matoo.board.domain.model.FileType
+import com.matoo.core.storage.ObjectStoragePort
+import com.matoo.core.storage.StoredObjectHead
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.transaction.TxExecutor
@@ -26,7 +26,7 @@ import java.time.Instant
 /** Every request checks the member first, so a withdrawn one learns nothing about files; the sweep acts for no member. */
 @Service
 class FileService(
-    private val storagePort: FileStoragePort,
+    private val storagePort: ObjectStoragePort,
     private val fileCommandPort: FileCommandPort,
     private val fileQueryPort: FileQueryPort,
     private val txExecutor: TxExecutor,

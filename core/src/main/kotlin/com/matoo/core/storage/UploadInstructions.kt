@@ -1,4 +1,4 @@
-package com.matoo.board.application.model
+package com.matoo.core.storage
 
 /** How the client uploads the bytes itself: [method] to [uploadUrl] with [headers], within [expiresIn] seconds. */
 data class UploadInstructions(

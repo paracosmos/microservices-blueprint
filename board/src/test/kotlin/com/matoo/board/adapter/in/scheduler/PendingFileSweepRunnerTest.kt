@@ -4,7 +4,7 @@ import com.matoo.board.application.model.FileInfo
 import com.matoo.board.application.model.PresignCommand
 import com.matoo.board.application.model.PresignResult
 import com.matoo.board.application.port.`in`.FileUseCase
-import com.matoo.board.infrastructure.storage.StorageProperties
+import com.matoo.core.storage.StorageProperties
 import java.time.Instant
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit

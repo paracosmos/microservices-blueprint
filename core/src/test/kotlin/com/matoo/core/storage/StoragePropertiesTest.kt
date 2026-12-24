@@ -1,6 +1,5 @@
-package com.matoo.board.infrastructure.storage
+package com.matoo.core.storage
 
-import com.matoo.board.domain.model.StorageProvider
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

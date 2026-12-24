@@ -1,5 +1,6 @@
 package com.matoo.board.domain.model
 
+import com.matoo.core.storage.StorageProvider
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import java.time.Duration

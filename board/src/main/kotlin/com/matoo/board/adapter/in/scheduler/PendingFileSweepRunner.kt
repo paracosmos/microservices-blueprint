@@ -1,7 +1,7 @@
 package com.matoo.board.adapter.`in`.scheduler
 
 import com.matoo.board.application.port.`in`.FileUseCase
-import com.matoo.board.infrastructure.storage.StorageProperties
+import com.matoo.core.storage.StorageProperties
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

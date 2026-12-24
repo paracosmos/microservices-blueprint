@@ -1,7 +1,5 @@
-package com.matoo.board.adapter.out.client
+package com.matoo.core.storage
 
-import com.matoo.board.adapter.out.client.dto.SignedUploadResponse
-import com.matoo.board.application.model.StoredObjectHead
 import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.reactor.awaitSingleOrNull
 import org.springframework.core.io.buffer.DataBuffer
@@ -25,6 +23,24 @@ class SupabaseStorageClient(
     private val baseUrl = supabaseUrl.trimEnd('/')
 
     fun publicUrl(key: String): String = "$publicBaseUrl/${encode(key)}"
+
+    suspend fun putObject(
+        key: String,
+        contentType: String,
+        bytes: ByteArray,
+    ) {
+        webClient
+            .post()
+            .uri("/storage/v1/object/${encode(bucketName)}/${encode(key)}")
+            .header(HttpHeaders.CONTENT_TYPE, contentType)
+            .header(HttpHeaders.CACHE_CONTROL, PUT_CACHE_CONTROL)
+            .header("x-upsert", "true")
+            .bodyValue(bytes)
+            .retrieve()
+            .toBodilessEntity()
+            .timeout(PUT_TIMEOUT)
+            .awaitSingle()
+    }
 
     // The bulk remove endpoint answers 200 for a missing object too, so a retried delete succeeds.
     suspend fun deleteObject(key: String) {

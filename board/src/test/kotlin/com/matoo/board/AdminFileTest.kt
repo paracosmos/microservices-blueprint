@@ -1,25 +1,25 @@
 package com.matoo.board
 
-import com.matoo.board.adapter.out.storage.GuardedFileStorage
 import com.matoo.board.application.model.FileFilter
 import com.matoo.board.application.model.FileSort
 import com.matoo.board.application.model.FileState
 import com.matoo.board.application.port.out.file.AdminFilePort
 import com.matoo.board.application.port.out.file.FileCommandPort
 import com.matoo.board.application.port.out.file.FileQueryPort
-import com.matoo.board.application.port.out.file.FileStoragePort
 import com.matoo.board.application.service.file.AdminFileService
 import com.matoo.board.application.service.file.FileService
-import com.matoo.board.testsupport.FakeFileStorage
 import com.matoo.board.testsupport.FakeMemberPort
 import com.matoo.core.audit.AuditFilter
 import com.matoo.core.audit.AuditPort
+import com.matoo.core.storage.GuardedObjectStorage
+import com.matoo.core.storage.ObjectStoragePort
 import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.query.DateRange
 import com.matoo.core.support.query.PageQuery
 import com.matoo.core.support.query.Sort
 import com.matoo.core.support.transaction.TxExecutor
+import com.matoo.core.testsupport.FakeObjectStorage
 import com.matoo.core.testsupport.PostgresTest
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.BeforeEach
@@ -56,9 +56,9 @@ class AdminFileTest {
     lateinit var jdbc: JdbcTemplate
 
     private val newest = Sort.desc(FileSort.CREATED_AT)
-    private val store = FakeFileStorage()
+    private val store = FakeObjectStorage()
 
-    private fun service(storage: FileStoragePort = store) = AdminFileService(port, commands, storage, FakeMemberPort(), audit, tx)
+    private fun service(storage: ObjectStoragePort = store) = AdminFileService(port, commands, storage, FakeMemberPort(), audit, tx)
 
     private val members get() = FileService(store, commands, queries, tx, FakeMemberPort())
 
@@ -148,14 +148,14 @@ class AdminFileTest {
     fun `nothing changes while storage is off or fails, and the list still works`() =
         runBlocking {
             for (storage in listOf(
-                GuardedFileStorage(store, enabled = false),
-                GuardedFileStorage(FakeFileStorage(IOException("down")), enabled = true),
+                GuardedObjectStorage(store, enabled = false),
+                GuardedObjectStorage(FakeObjectStorage(IOException("down")), enabled = true),
             )) {
                 assertEquals(ErrorCode.SERVICE_UNAVAILABLE, refused { service(storage).remove("root", "active") })
             }
             assertEquals(FileState.ACTIVE, tx.readTx { port.find("active") }?.state)
             assertEquals(emptyList(), audited())
-            val off = service(GuardedFileStorage(store, enabled = false)).search("root", FileFilter(), PageQuery.of(), newest)
+            val off = service(GuardedObjectStorage(store, enabled = false)).search("root", FileFilter(), PageQuery.of(), newest)
             assertEquals(4 to setOf(null), off.items.size to off.items.map { it.url }.toSet())
         }
 
