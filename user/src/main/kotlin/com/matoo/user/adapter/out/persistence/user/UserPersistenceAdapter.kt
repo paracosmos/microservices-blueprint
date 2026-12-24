@@ -1,6 +1,7 @@
 package com.matoo.user.adapter.out.persistence.user
 
 import com.matoo.core.constant.IdType
+import com.matoo.user.adapter.out.persistence.notification.NotificationJpaRepository
 import com.matoo.user.application.model.PasswordReset
 import com.matoo.user.application.model.Restorable
 import com.matoo.user.application.port.out.UserCommandPort
@@ -20,6 +21,7 @@ class UserPersistenceAdapter(
     private val memberEventJpaRepository: MemberEventJpaRepository,
     private val identities: UserIdentityJpaRepository,
     private val recoveryCodes: MfaRecoveryCodeJpaRepository,
+    private val notifications: NotificationJpaRepository,
 ) : UserCommandPort,
     UserQueryPort {
     override fun save(data: User): User {
@@ -134,6 +136,7 @@ class UserPersistenceAdapter(
         val ids = members.map { it.getId() }
         userJpaRepository.deleteProviders(ids)
         userJpaRepository.deletePushSubscriptions(ids)
+        notifications.deleteByUsers(ids)
         recoveryCodes.deleteByUsers(ids)
         userJpaRepository.deleteConsents(ids)
         return userJpaRepository.deleteWithdrawn(ids, cutoff)

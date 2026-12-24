@@ -1,6 +1,7 @@
 package com.matoo.user.adapter.out.persistence.user
 
 import com.matoo.core.testsupport.FakeOutboxPort
+import com.matoo.user.adapter.out.persistence.notification.NotificationJpaRepository
 import com.matoo.user.application.model.PasswordReset
 import com.matoo.user.application.model.TotpSecret
 import org.junit.jupiter.api.Test
@@ -58,6 +59,9 @@ class UserPasswordResetPersistenceTest {
     lateinit var recoveryCodes: MfaRecoveryCodeJpaRepository
 
     @Autowired
+    lateinit var notifications: NotificationJpaRepository
+
+    @Autowired
     lateinit var transactions: PlatformTransactionManager
 
     private val adapter by lazy {
@@ -68,6 +72,7 @@ class UserPasswordResetPersistenceTest {
             memberEvents,
             identities,
             recoveryCodes,
+            notifications,
         )
     }
     private val totp by lazy { UserTotpPersistenceAdapter(users, totpRepository, recoveryCodes) }

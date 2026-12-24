@@ -7,22 +7,26 @@ import com.matoo.user.application.port.`in`.CommentNotificationUseCase
 import com.matoo.user.application.port.`in`.EmailUseCase
 import com.matoo.user.application.port.`in`.PushUseCase
 import com.matoo.user.application.port.out.NotificationDedupPort
+import com.matoo.user.application.port.out.NotificationPort
 import com.matoo.user.application.port.out.UserQueryPort
 import com.matoo.user.domain.model.SupportedLocale
+import com.matoo.user.domain.model.notification.Notification
 import com.matoo.user.infrastructure.config.notification.NotificationProperties
 import kotlinx.coroutines.CancellationException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.net.URLEncoder
+import java.time.Instant
 
 /**
- * Comment-created event consumer orchestration.
+ * Comment-created event consumer orchestration: keeps a notification, then sends mail and push.
  *
  * The application service owns the transaction boundary (AGENTS.md). Receiver and author resolution happen in readTx,
  * and external I/O such as email and web push happens outside the tx.
  *
- * Ack policy: unprocessable events and send failures are logged and acked (true) as well. The board outbox delivers
- * at least once, so each comment is claimed through [NotificationDedupPort] before sending, and a redelivery would not send again.
+ * Ack policy: a notification that cannot be kept throws, and the event is delivered again. Unprocessable events and
+ * send failures are logged and acked (true). The board outbox delivers at least once, so a comment keeps one
+ * notification and is claimed through [NotificationDedupPort] before sending: a redelivery would not send again.
  */
 @Service
 class CommentNotificationApplicationService(
@@ -32,6 +36,7 @@ class CommentNotificationApplicationService(
     private val txExecutor: TxExecutor,
     private val notificationProperties: NotificationProperties,
     private val dedupPort: NotificationDedupPort,
+    private val notificationPort: NotificationPort,
 ) : CommentNotificationUseCase {
     companion object {
         private val logger = LoggerFactory.getLogger(CommentNotificationApplicationService::class.java)
@@ -73,7 +78,7 @@ class CommentNotificationApplicationService(
         }
 
     // The guard early returns (own comment / missing receiver) and the broad catch that isolates send failures
-    // are this use case's ack policy itself (true on every path), so the style is intended.
+    // are this use case's ack policy itself (true once the notification is kept), so the style is intended.
     @Suppress("TooGenericExceptionCaught", "ReturnCount", "LongMethod")
     override suspend fun notify(command: CommentNotificationCommand): Boolean {
         val postAuthorId = command.postAuthorId
@@ -84,13 +89,31 @@ class CommentNotificationApplicationService(
 
         // Resolve the receiver (post author).
         val recipient = txExecutor.readTx { userQueryPort.findById(postAuthorId) }
-        if (recipient == null || recipient.suspended) {
-            // If the receiver is gone (withdrawn, suspended and so on), retrying is pointless -> WARN, then ack.
+        if (recipient == null) {
+            // A withdrawn receiver stays withdrawn on a retry -> WARN, then ack.
             logger.warn(
-                "Skipping comment notification: recipient(post author) not found or suspended. postAuthorId={}, commentId={}",
+                "Skipping comment notification: recipient(post author) not found. postAuthorId={}, commentId={}",
                 postAuthorId,
                 command.commentId,
             )
+            return true
+        }
+
+        // Before the claim: when this fails the event is delivered again, and nothing was sent yet.
+        txExecutor.tx {
+            notificationPort.insertIfAbsent(
+                Notification(
+                    id = command.commentId,
+                    userId = postAuthorId,
+                    kind = Notification.COMMENT_ON_POST,
+                    payload = mapOf("postId" to command.postId, "commentId" to command.commentId),
+                    createdAt = Instant.now(),
+                ),
+            )
+        }
+
+        // A suspended member finds it once the suspension is lifted, but gets no mail or push.
+        if (recipient.suspended) {
             return true
         }
 

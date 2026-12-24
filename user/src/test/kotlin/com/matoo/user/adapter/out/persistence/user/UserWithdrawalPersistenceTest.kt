@@ -2,6 +2,7 @@ package com.matoo.user.adapter.out.persistence.user
 
 import com.matoo.core.event.EventSerde
 import com.matoo.core.testsupport.FakeOutboxPort
+import com.matoo.user.adapter.out.persistence.notification.NotificationJpaRepository
 import com.matoo.user.contracts.MemberChangedEvent
 import com.matoo.user.contracts.MemberStatus
 import com.matoo.user.domain.model.provider.ProviderKey
@@ -50,6 +51,9 @@ class UserWithdrawalPersistenceTest {
     @Autowired
     lateinit var recoveryCodes: MfaRecoveryCodeJpaRepository
 
+    @Autowired
+    lateinit var notifications: NotificationJpaRepository
+
     private val outbox = FakeOutboxPort()
 
     // Child rows of every kind the purge removes.
@@ -69,6 +73,11 @@ class UserWithdrawalPersistenceTest {
             ).setParameter(1, userId)
             .setParameter(2, "https://push.example/$userId")
             .setParameter(3, now)
+            .executeUpdate()
+        native
+            .createNativeQuery("insert into notifications (id, user_id, kind, payload, created_at) values (?1, ?1, 'k', '{}', ?2)")
+            .setParameter(1, userId)
+            .setParameter(2, now)
             .executeUpdate()
         native
             .createNativeQuery("insert into mfa_recovery_codes (user_id, code_hash, created_at) values (?1, ?2, ?3)")
@@ -97,6 +106,7 @@ class UserWithdrawalPersistenceTest {
             memberEvents,
             identities,
             recoveryCodes,
+            notifications,
         )
     }
     private val now = Instant.now().truncatedTo(ChronoUnit.SECONDS)
@@ -151,7 +161,9 @@ class UserWithdrawalPersistenceTest {
         assertEquals(0, count("user_identities", "old-1"))
         assertEquals(0, count("push_subscriptions", "old-1"))
         assertEquals(0, count("mfa_recovery_codes", "old-1"))
+        assertEquals(0, count("notifications", "old-1"))
         assertEquals(1, count("user_identities", "recent"))
+        assertEquals(1, count("notifications", "recent"))
         assertEquals(1, adapter.purgeWithdrawnBefore(cutoff, 500))
         assertEquals(0, adapter.purgeWithdrawnBefore(cutoff, 500))
         assertEquals(2, userRepository.countIncludingDeleted())

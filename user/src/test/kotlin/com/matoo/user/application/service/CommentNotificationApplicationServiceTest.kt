@@ -13,11 +13,13 @@ import com.matoo.user.domain.model.SupportedLocale
 import com.matoo.user.domain.model.notification.EmailMessage
 import com.matoo.user.domain.model.user.User
 import com.matoo.user.infrastructure.config.notification.NotificationProperties
+import com.matoo.user.support.InMemoryNotifications
 import com.matoo.user.support.NoopTxExecutor
 import kotlinx.coroutines.runBlocking
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -25,8 +27,9 @@ import kotlin.test.assertTrue
 /**
  * CommentNotificationApplicationService unit test (no infrastructure, fake ports).
  *
- * The ack policy is the core: unprocessable cases (old events, missing receiver) and send failures must all ack (true),
- * because a claimed comment would not be sent again on a redelivery. An own comment is a normal no-op without sending (ack true).
+ * The ack policy is the core: a notification that cannot be kept throws, while unprocessable cases (old events, missing
+ * receiver) and send failures must all ack (true), because a claimed comment would not be sent again on a redelivery.
+ * An own comment is a normal no-op without sending (ack true).
  */
 class CommentNotificationApplicationServiceTest {
     private class FakeUserQueryPort(
@@ -148,6 +151,8 @@ class CommentNotificationApplicationServiceTest {
     private val claimed = mutableSetOf<String>()
     private val dedup = NotificationDedupPort { claimed.add(it) }
 
+    private val kept = InMemoryNotifications()
+
     private fun user(
         id: String,
         email: String,
@@ -166,6 +171,7 @@ class CommentNotificationApplicationServiceTest {
         txExecutor = NoopTxExecutor(),
         notificationProperties = properties,
         dedupPort = dedupPort,
+        notificationPort = kept,
     )
 
     private fun command(
@@ -199,6 +205,27 @@ class CommentNotificationApplicationServiceTest {
             assertEquals("Commenter", email.lastCommenterName)
             assertEquals("https://example.test/posts/p-1", email.lastPostUrl)
             assertEquals(listOf("author-1"), push.sentUserIds)
+            val notification = kept.latest("author-1", 50).single()
+            assertEquals("COMMENT_ON_POST", notification.kind)
+            assertEquals(mapOf("postId" to "p-1", "commentId" to "c-1"), notification.payload)
+            assertNull(notification.readAt)
+        }
+
+    @Test
+    fun `nothing is sent or claimed when the notification cannot be kept`() =
+        runBlocking {
+            val email = RecordingEmailUseCase()
+            val query = FakeUserQueryPort(mapOf("author-1" to user("author-1", "author@example.test", "Author")))
+            kept.down = true
+            assertFailsWith<IllegalStateException> {
+                service(query, email, RecordingPushUseCase()).notify(command(postAuthorId = "author-1"))
+            }
+            assertTrue(email.sentTo.isEmpty())
+
+            kept.down = false
+            repeat(2) { service(query, email, RecordingPushUseCase()).notify(command(postAuthorId = "author-1")) }
+            assertEquals(listOf("author@example.test"), email.sentTo)
+            assertEquals(1, kept.latest("author-1", 50).size)
         }
 
     @Test
@@ -237,6 +264,7 @@ class CommentNotificationApplicationServiceTest {
             assertTrue(ack)
             assertTrue(email.sentTo.isEmpty())
             assertTrue(push.sentUserIds.isEmpty())
+            assertTrue(kept.latest("author-1", 50).isEmpty())
         }
 
     @Test
@@ -254,7 +282,7 @@ class CommentNotificationApplicationServiceTest {
         }
 
     @Test
-    fun `a suspended recipient is skipped and acked`() =
+    fun `a suspended recipient keeps the notification but gets no mail or push`() =
         runBlocking {
             val email = RecordingEmailUseCase()
             val push = RecordingPushUseCase()
@@ -266,6 +294,7 @@ class CommentNotificationApplicationServiceTest {
             assertTrue(ack)
             assertTrue(email.sentTo.isEmpty())
             assertTrue(push.sentUserIds.isEmpty())
+            assertEquals(1, kept.latest("author-1", 50).size)
         }
 
     @Test
