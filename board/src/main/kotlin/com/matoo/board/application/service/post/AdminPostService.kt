@@ -10,6 +10,7 @@ import com.matoo.board.application.port.out.CommentCommandPort
 import com.matoo.board.application.port.out.MemberPort
 import com.matoo.board.application.port.out.PostCommandPort
 import com.matoo.board.application.port.out.requireActive
+import com.matoo.board.domain.model.BoardText
 import com.matoo.core.audit.AuditEntry
 import com.matoo.core.audit.AuditPort
 import com.matoo.core.audit.Reason
@@ -51,6 +52,31 @@ class AdminPostService(
     ): AdminPost {
         memberPort.requireActive(adminId)
         return txExecutor.readTx { adminPostPort.find(postId) }.orNotFound()
+    }
+
+    override suspend fun edit(
+        adminId: String,
+        postId: String,
+        title: String,
+        content: String,
+    ) {
+        val newTitle = BoardText.title(title)
+        val newContent = BoardText.content(content)
+        memberPort.requireActive(adminId)
+        txExecutor.tx {
+            val post = adminPostPort.lock(postId).orNotFound()
+            val changed =
+                listOfNotNull(
+                    "title".takeIf { post.title != newTitle },
+                    "content".takeIf { post.content != newContent },
+                )
+            if (changed.isNotEmpty()) {
+                adminPostPort.setText(postId, newTitle, newContent)
+                outboxPort.postChanged(postId)
+                // Not the old text: the log can never be erased.
+                auditPort.append(AuditEntry(adminId, "post.edit", postId, mapOf("authorId" to post.authorId, "changed" to changed)))
+            }
+        }
     }
 
     override suspend fun hide(

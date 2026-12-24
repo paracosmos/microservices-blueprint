@@ -2,6 +2,7 @@ package com.matoo.board.adapter.`in`.web
 
 import com.matoo.board.adapter.`in`.web.dto.AdminPostResponse
 import com.matoo.board.adapter.`in`.web.dto.AdminPostSummaryResponse
+import com.matoo.board.adapter.`in`.web.dto.PostCreateRequest
 import com.matoo.board.application.model.PostFilter
 import com.matoo.board.application.model.PostSort
 import com.matoo.board.application.model.PostStatus
@@ -27,6 +28,7 @@ import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
@@ -80,6 +82,21 @@ class AdminPostController(
         @RequestHeader(TraceConstants.HEADER_USER_ROLE, required = false) role: String?,
         @PathVariable postId: String,
     ): AdminPostResponse = AdminPostResponse.from(posts.get(AdminGuard.requireAdmin(userId, role), postId))
+
+    @Operation(
+        summary = "Edit any post",
+        description = "Replaces title and content, also of a hidden post, which stays hidden. The author stays the same.",
+    )
+    @PutMapping("/{postId}")
+    suspend fun edit(
+        @RequestHeader(TraceConstants.HEADER_USER_ID, required = false) userId: String?,
+        @RequestHeader(TraceConstants.HEADER_USER_ROLE, required = false) role: String?,
+        @PathVariable postId: String,
+        @RequestBody req: PostCreateRequest,
+    ): ResponseEntity<Unit> {
+        posts.edit(AdminGuard.requireAdmin(userId, role), postId, req.title, req.content)
+        return ResponseEntity.noContent().build()
+    }
 
     @Operation(
         summary = "Hide a post",
