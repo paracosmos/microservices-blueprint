@@ -445,6 +445,15 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST $GW/api/v1/users/me/email-verif
 
 Each member has a `locale` (`ko`, the default, or `en`) that decides the language of their mail and push notifications. `POST /api/v1/users` and the first sign-in with a provider take an optional `locale`; `PATCH /api/v1/users/me` with `{"locale":"en"}` changes it, and an unknown value is a 400. To add a language, add a value to `SupportedLocale` in `user` (the compiler then names every text that lacks it) and a folder of templates in `user/src/main/resources/templates/mail`.
 
+### 3-5e. Notification inbox
+
+A comment also leaves a notification for the post's author, in `notifications` of the user database. A comment on one's own post leaves none, and an event delivered twice leaves one.
+
+| Call | Answer |
+|---|---|
+| `GET /api/v1/users/me/notifications` | the latest 50, newest first; `readAt` is null while unread |
+| `POST /api/v1/users/me/notifications/read {ids}` | 204, also for unknown ids; 400 for none or more than 50 |
+
 ### 3-6. Web push
 
 The browser subscribes with the Push API and sends `PushSubscription.toJSON()` to user, with the member's token:

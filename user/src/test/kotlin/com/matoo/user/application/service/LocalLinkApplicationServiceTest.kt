@@ -4,6 +4,7 @@ import com.matoo.core.support.exception.DomainException
 import com.matoo.core.support.exception.ErrorCode
 import com.matoo.core.support.exception.TooManyRequestsException
 import com.matoo.core.testsupport.FakeOutboxPort
+import com.matoo.user.adapter.out.persistence.notification.NotificationJpaRepository
 import com.matoo.user.adapter.out.persistence.user.LocalPasswordPersistenceAdapter
 import com.matoo.user.adapter.out.persistence.user.MemberEventJpaRepository
 import com.matoo.user.adapter.out.persistence.user.MemberEventRecorder
@@ -68,6 +69,9 @@ class LocalLinkApplicationServiceTest {
 
     @Autowired
     lateinit var recoveryCodes: MfaRecoveryCodeJpaRepository
+
+    @Autowired
+    lateinit var notifications: NotificationJpaRepository
 
     /** One code per email; [cooldown] refuses a new one. */
     private class Codes : RecoveryCodeStorePort {
@@ -183,6 +187,7 @@ class LocalLinkApplicationServiceTest {
                 memberEvents,
                 identities,
                 recoveryCodes,
+                notifications,
             )
         LocalLinkApplicationService(
             codes,
