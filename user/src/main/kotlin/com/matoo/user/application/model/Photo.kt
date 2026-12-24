@@ -193,6 +193,7 @@ private class WebpCleaner(
         val body = bytes.copyOfRange(at + HEADER, at + HEADER + length)
         when (String(bytes, at, 4, Charsets.ISO_8859_1)) {
             "VP8X" -> {
+                if (length != VP8X_LENGTH) damaged()
                 checkSize(body.littleEndian(4, 3) + 1, body.littleEndian(7, 3) + 1)
                 body[0] = (body.u8(0) and KEPT_FLAGS).toByte()
             }
@@ -232,6 +233,7 @@ private class WebpCleaner(
 
     private companion object {
         const val HEADER = 8
+        const val VP8X_LENGTH = 10
 
         /** Alpha and ICC profile, the flags whose chunks are kept. */
         const val KEPT_FLAGS = 0x30

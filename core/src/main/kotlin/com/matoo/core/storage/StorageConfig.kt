@@ -15,6 +15,7 @@ import software.amazon.awssdk.auth.credentials.AwsBasicCredentials
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider
+import software.amazon.awssdk.core.checksums.RequestChecksumCalculation
 import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.s3.S3Client
 import software.amazon.awssdk.services.s3.S3Configuration
@@ -110,8 +111,13 @@ class StorageConfig : DisposableBean {
             .region(region)
             .credentialsProvider(credentials)
             .overrideConfiguration { it.apiCallTimeout(CALL_TIMEOUT).apiCallAttemptTimeout(CALL_TIMEOUT) }
-            .apply { endpoint?.let { endpointOverride(it).forcePathStyle(true) } }
-            .build()
+            .apply {
+                endpoint?.let {
+                    endpointOverride(it).forcePathStyle(true)
+                    // Not every S3-compatible store reads the checksum trailer of newer SDKs.
+                    requestChecksumCalculation(RequestChecksumCalculation.WHEN_REQUIRED)
+                }
+            }.build()
 
     private fun credentials(s3: StorageProperties.S3): AwsCredentialsProvider =
         if (s3.accessKeyId.isBlank() || s3.secretAccessKey.isBlank()) {

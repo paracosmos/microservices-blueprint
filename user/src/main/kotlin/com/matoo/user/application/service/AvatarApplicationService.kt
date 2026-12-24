@@ -61,35 +61,37 @@ class AvatarApplicationService(
         var after: IdType? = null
         var left = 0
         var failedInARow = 0
+        var error: DomainException? = null
         do {
             val page = txExecutor.readTx { photos.orphaned(after, SWEEP_BATCH) }
             for (photo in page) {
                 if (failedInARow == SWEEP_FAILURES) break
-                if (sweepOne(photo.userId, photo.url)) {
+                val failure = sweepOne(photo.userId, photo.url)
+                if (failure == null) {
                     failedInARow = 0
                 } else {
                     failedInARow++
                     left++
+                    error = failure
                 }
             }
             after = page.lastOrNull()?.userId
         } while (after != null && failedInARow < SWEEP_FAILURES)
-        if (left > 0) log.error("photos of purged members not deleted; the next run tries again: count={}", left)
+        if (error != null) log.error("photos of purged members not deleted; the next run tries again: count={}", left, error)
     }
 
-    /** False when the file could not be deleted; the store logs why. */
+    /** The reason when the file could not be deleted; its record then stays. */
     private suspend fun sweepOne(
         userId: IdType,
         url: String,
-    ): Boolean {
+    ): DomainException? {
         try {
             deleteFile(url)
         } catch (e: DomainException) {
-            log.debug("photo stays: userId={}", userId, e)
-            return false
+            return e
         }
         txExecutor.tx { photos.forget(userId) }
-        return true
+        return null
     }
 
     /** Runs [change] of an active member under the member's lock, to its end even when the client goes away. */

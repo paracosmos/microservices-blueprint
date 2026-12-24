@@ -53,7 +53,8 @@ object PhotoSamples {
     private fun vp8x(
         flags: Int,
         side: Int,
-    ) = chunk("VP8X", concat(bytes(flags, 0, 0, 0), littleEndian(side - 1, 3), littleEndian(side - 1, 3)))
+        more: String = "",
+    ) = chunk("VP8X", concat(bytes(flags, 0, 0, 0), littleEndian(side - 1, 3), littleEndian(side - 1, 3), latin(more)))
 
     private fun vp8(
         width: Int,
@@ -75,6 +76,9 @@ object PhotoSamples {
             chunk("EXIF", latin("GPS-SECRET")),
             chunk("XMP ", latin("XMP-SECRET")),
         )
+
+    /** A header longer than the format has, with something hidden in it. */
+    fun webpWithLongHeader(side: Int): ByteArray = riff(vp8x(0, side, more = "SECRET"), vp8(side, side))
 
     fun losslessWebp(side: Int): ByteArray = riff(chunk("VP8L", concat(bytes(0x2F), littleEndian((side - 1) or ((side - 1) shl 14), 4))))
 
